@@ -1,0 +1,52 @@
+# 19 — Testing and hardware validation
+
+Host-side tests use simulated stores, parsers, and offscreen WPF rendering. **None of them are physical headset acceptance.** The existing physical checklist is [../research/HARDWARE-ACCEPTANCE.md](../research/HARDWARE-ACCEPTANCE.md); items below add what this audit introduced or found.
+
+## Automated coverage added on 2026-11-25
+
+| Area | Test class | Cases |
+| --- | --- | --- |
+| Theme resources, Expander, ScrollBar, Headset section, label wrapping | `ThemeResourceTests` | 13 |
+| Updater installer trust | `UpdateInstallerTrustTests` | 18 |
+| Restore clear, unsafe values, thermal status, latch, refresh release | `PropertyRestoreHardeningTests`, `ExperimentalRefreshReleaseTests` | 31 |
+| Thermal disclosure text | `ThermalDisclosureTests` | 1 |
+| Settings import review | `SettingsImportReviewTests` | 4 |
+
+## Physical validation requests for community testers
+
+Each request needs: headset model, Horizon OS build (`getprop ro.build.version.incremental`), Meta Horizon Link version, PC GPU and driver, connection (USB 2/3, Air Link), the app's support ZIP, and the exact steps run. Report failures as well as passes.
+
+| ID | Priority | What to verify | Hardware |
+| --- | --- | --- | --- |
+| HW-001 | P2 | Model strings and capability report for each headset variant | Quest 2, Pro, 3, 3S |
+| HW-002 | P1 | Standard CPU/GPU levels 0–4 apply, read back, and clear after reboot | Any Quest |
+| HW-003 | P1 | Restore of an originally unset `debug.oculus.gpuLevel`: after apply 7 → restore, `getprop` is empty and VrApi shows dynamic levels | Quest 3 |
+| HW-004 | P1 | `dumpsys thermalservice` contains `Thermal Status: N`. Record N and battery temperature every minute during 20 min of GPU-heavy play at level 4 and at level 7 | Quest 3 |
+| HW-005 | P1 | GPU level 7 full acceptance script (GPU-011) | 2× Quest 3, 2 builds |
+| HW-006 | P2 | `adb shell cat /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq` readable without root; value changes with load | Quest 2, 3, 3S |
+| HW-007 | P3 | Pins of GPU 5/6 and CPU 5/6/8: readback, `cur_freq`, VrApi level | Quest 2, Pro, 3, 3S |
+| HW-008 | P2 | Experimental 144/207 Hz: property, panel rate in `dumpsys display`, release when the option is turned off | Quest 3 |
+| HW-009 | P2 | Advanced & Experimental Options and all pages readable at 100/125/150/200 % scaling in all themes (UI-005) | Windows PC |
+| HW-010 | P3 | ALVR stopped-server edits and backup restore (PRV-002) | ALVR + Quest |
+| HW-011 | P4 | Pyrowave SetValues against a live dashboard (PRV-003) | Pyrowave + Quest 3 |
+| HW-012 | P2 | Negotiated USB speed detection on USB 2 and USB 3 ports (USB-001) | Any Quest + PC |
+| HW-013 | P2 | Rift / Rift S identification data: USB PIDs, ODT CLI headset enumeration, which pages work (LEG-001) | Rift CV1, Rift S |
+| HW-014 | P1 | Overlay companion in SteamVR (OVL-001) | SteamVR + any headset |
+| HW-015 | P2 | Updater from an installed build to the next published tag (REL-003) | Windows PC |
+
+---
+
+### TST-001 · Promote the page layout scan to a committed test
+- **Priority / Status:** P2 · READY FOR IMPLEMENTATION · same as UI-006.
+
+### TST-002 · Coverage floor
+- **Priority / Status:** P3 · PLANNED
+- **Description:** `scripts/Test-Coverage.ps1` enforces 8 %; measured coverage was ~16 % in the previous review. Raise the floor gradually, starting with `Services/Advanced`, with per-namespace targets rather than one number.
+
+### TST-003 · Thermal guard timing tests without sleeps
+- **Priority / Status:** P3 · PLANNED
+- **Description:** `ExperimentalGpuThermalGuard.Watch` uses `Thread.Sleep` slices. Inject a clock and wait function into the background watch, not only into `Run`, so retry and recovery loops can be tested deterministically.
+
+### TST-004 · Settings import end-to-end without touching %AppData%
+- **Priority / Status:** P3 · PLANNED
+- **Description:** `AppPaths` is static and points at the real profile. Allow an override for tests (environment variable read once at startup, or an injected path provider) so `SettingsService.Import` can be tested end-to-end.

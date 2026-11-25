@@ -1,0 +1,97 @@
+# 01 — Audit findings (2026-11-25)
+
+Independent engineering audit of `main`. Findings are classified by evidence, not by how interesting they are. "Fixed" means corrected and covered by host-side tests; it does not mean accepted on a headset.
+
+## Baseline
+
+| Item | Value |
+| --- | --- |
+| Branch | `main`, clean working tree, up to date with `origin/main` |
+| Starting commit | `6cdc3ee61e8acfae8618ce58ad6ca6d6d7e884a3` (`fix(release): publish the beta as the latest public release`) |
+| Latest public release | `v1.2.0-beta.1` → tag commit `81f2d888aaa39528ff8eb904fa6a8e710bd81433` |
+| HEAD vs release | 1 commit ahead: `UpdateService.cs` (beta tag handling), its tests, and docs. The published installer does **not** contain that updater change. |
+| SDK | `global.json` pins 8.0.424 with `latestPatch`; local SDK 8.0.426 |
+| Restore | `dotnet restore MetaQuestTrayTool.sln -r win-x64 --locked-mode` — succeeded |
+| Debug build (clean, `--no-incremental`) | succeeded, **0 warnings, 0 errors** |
+| Tests | **412 passed, 0 failed, 0 skipped** (Debug) |
+| Projects | `MetaQuestTrayTool` (WPF tray), `MetaQuestTrayTool.Overlay` (SteamVR companion), `MetaQuestTrayTool.Tests` (xUnit) |
+
+## Severity scale
+
+P0 critical security/corruption/safety · P1 major correctness/regression · P2 important correctness/usability/hardening · P3 minor/future · Info = reviewed, no defect.
+
+## Findings
+
+| ID | Sev | Title | Status | Commit / TODO |
+| --- | --- | --- | --- | --- |
+| AUD-001 | P1 | Headset "Experimental headset rendering" expander black-on-black in Pure Black | Fixed | `b744f3c` · UI-001 |
+| AUD-002 | P2 | Light system scroll bars on dark themes | Fixed | `b744f3c` · UI-002 |
+| AUD-003 | P2 | Controls drawn past the right edge at default/minimum window width | Fixed | `b744f3c` · UI-003 |
+| AUD-004 | P1 | Updater download step rejects every beta installer (unreleased regression) | Fixed | `ec2336e` · REL-001 |
+| AUD-005 | P1 | GPU level 7 thermal restore cannot clear an originally unset property | Fixed, HW pending | `a317f2a` · GPU-001, HW-003 |
+| AUD-006 | P2 | Restore values passed to the headset shell without validation | Fixed | `a317f2a` · SEC-001 |
+| AUD-007 | P1 | "Severe thermal status" safeguard could never fire | Fixed | `a317f2a` · GPU-002 |
+| AUD-008 | P2 | Locked/unreadable thermal latch throws during startup | Fixed | `a317f2a` · GPU-003 |
+| AUD-009 | P2 | Experimental refresh not restored when turned off; mismatch rollback also restored GPU level 7; no fingerprint gate | Fixed | `a317f2a` · GPU-004 |
+| AUD-010 | P1 | UI/docs claimed firmware thermal management is unchanged by a pin; Meta documents otherwise | Fixed | `4ea614f` · GPU-005 |
+| AUD-011 | P2 | Settings import trusted wholesale (opt-ins, shell commands, process kill list) | Fixed | `18a2ec0` · SEC-002 |
+| AUD-012 | P1 | Released v1.2.0-beta.1 updater cannot reach a `v1.2.0-beta.N` or `v1.2.0` release | Open (release decision) | REL-002 |
+| AUD-013 | P2 | Standard CPU/GPU pins 0–4 have no thermal watch although a pin overrides the OS severe-throttling step | Open | GPU-006 |
+| AUD-014 | P3 | "Reset live ADB overrides" writes `refreshRate` directly, leaving a stale snapshot entry | Open | GPU-008 |
+| AUD-015 | P3 | Pending restoration retries ADB every 20 s indefinitely, even with no PCVR session | Open | GPU-009 |
+| AUD-016 | P3 | Startup thermal recovery runs ADB on the UI thread when a lease exists | Open | SEC-006 |
+| AUD-017 | P3 | Monitor point labeled runtime evidence when only PC metrics were collected | Open | TEL-002 |
+| AUD-018 | P3 | ALVR editor, Pyrowave control, and provider classifier are library-only | Documented | PRV-002, PRV-003, PRV-004 |
+| AUD-019 | P3 | Rift / Rift S not identified; Quest-only pages shown without explanation | Open | LEG-001 |
+| AUD-020 | P3 | Voice Commands slider and ScrollViewer corner use system styling | Open | UI-004 |
+| AUD-021 | Info | Overlay pipe: 128-bit per-process token, fixed-time compare, current-user ACL, 1024-byte line limit | No defect | — |
+| AUD-022 | Info | Process termination limited to user-configured overlay names (with a never-kill list), owned children, and SteamVR runtime processes on restart | No defect | — |
+| AUD-023 | Info | No `adb kill-server`; `adb disconnect` only for the saved host:port | No defect | — |
+
+## Details
+
+### AUD-001 — Advanced headset section invisible in Pure Black (P1, fixed)
+- **Root cause:** No `Expander` style existed. WPF's default Expander template sets `Foreground` to `SystemColors.ControlTextBrush` (black), which blocks inheritance of `AppTextBrush`. The header and the plain labels inside ("Quest Pro local dimming", "Subsampled foveation") were black on `#0A0A0A`. Check boxes and combo boxes have their own templates, so only part of the content was visible and the GPU level 7 check box was hard to discover.
+- **Files:** `App.xaml`, `Views/Pages/HeadsetPage.xaml`.
+- **Reproduction:** Pure Black theme → Headset → look below Chromatic aberration.
+- **Correction:** Implicit themed `Expander` style (full-width toggle header, visible chevron, hover/pressed/focus/disabled states); section renamed **Advanced & Experimental Options** with a description.
+- **Verification:** `ThemeResourceTests` render the Expander from `App.xaml` in all three themes and require 4.5:1 text contrast. With the style removed, those tests fail. Offscreen renders of the Headset page inspected for Black, Dark, Light.
+
+### AUD-002 — Light scroll bars (P2, fixed)
+- **Root cause:** No `ScrollBar` style. **Correction:** implicit themed ScrollBar + `AppScrollThumbBrush`/`AppScrollThumbHoverBrush` per theme, ≥ 3:1 against every background brush. **Verification:** `ThemeResourceTests.ScrollBarsUseTheThemeInsteadOfTheLightSystemStyle`.
+
+### AUD-003 — Clipped controls (P2, fixed)
+- **Root cause:** Horizontal `StackPanel`s give children unlimited width. **Evidence:** offscreen layout scan at the real content width for the default 980 px window (~658 px) and the 860 px minimum (~538 px). It found the Headset GPU box and guardian buttons, Service & Startup "Start SteamVR over Link", the Game Settings "Auto-apply profiles", the Advanced update text, and the Capture FPS label past the edge. **Correction:** `WrapPanel`/`DockPanel` and `TextWrapping`. **Verification:** rescan clean; `FixedWidthHeadsetLabelsWrapInsteadOfClipping`.
+
+### AUD-004 — Updater rejects beta installers (P1, fixed, never released)
+- **Root cause:** `CheckLatestAsync` selects `MetaQuestTrayTool-Setup-1.2.0-beta.1.exe` for `v1.2.0-beta.1` (commit `6cdc3ee`), but `DownloadInstallerAsync` required `MetaQuestTrayTool-Setup-{Major}.{Minor}.{Build}.exe`. **Impact:** the next build would fail every beta update after the user accepted it. **Correction:** `IsTrustedInstallerAsset` derives the name from the tag and requires the exact release-download path. **Verification:** 18 `UpdateInstallerTrustTests`; 4 fail with the old rule.
+
+### AUD-005 — Thermal restore could not clear level 7 (P1, fixed, hardware pending)
+- **Root cause:** `debug.oculus.gpuLevel` is normally unset, so the snapshot recorded `AbsentOrEmpty`. `Restore` treated that as "setprop cannot delete it", returned `Incomplete`, and the guard retried every 20 s while level 7 stayed applied. Every existing thermal test seeded `gpuLevel=4`, so this path was never exercised.
+- **Correction:** when the current value is still the one this app applied, write an empty value (`setprop name ''`, Meta's documented clear) and accept only an empty readback. A foreign value becomes `Conflict`. Rollback uses the same clear.
+- **Verification:** `PropertyRestoreHardeningTests`. **Remaining:** confirm the adb quoting and runtime behavior on a Quest 3 (HW-003).
+
+### AUD-006 — Unvalidated restore values (P2, fixed)
+- **Root cause:** `AdbService.SetProp` runs `adb shell setprop name value`; adb joins arguments into one device shell command. Original values came from the device or the recovery JSON and were never validated, unlike applied values. A value with `;`, spaces, or `$(…)` would have been split or executed on the headset.
+- **Correction:** refuse to snapshot unrestorable originals; treat unsafe recovery entries as corrupt (write nothing); `ClearProp` accepts only plain `debug.*` names.
+
+### AUD-007 — Severe thermal status never detected (P1, fixed)
+- **Root cause:** the guard matched words (`severe|critical|emergency|shutdown`) in `dumpsys thermalservice`, but AOSP prints `Thermal Status: <int>` (S6 in the research record). **Correction:** parse the integer; restore at ≥ 3. **Verification:** status 0/2 continue, 3/6 restore.
+
+### AUD-008 — Latch read throws at startup (P2, fixed)
+- `ExperimentalGpuThermalGuard` is constructed in `App()`. An `IOException` or `UnauthorizedAccessException` from a locked latch escaped. Now it fails closed: reapply blocked, nothing written.
+
+### AUD-009 — Experimental refresh restoration gaps (P2, fixed)
+- Turning the option off had no restore path, unlike GPU level 7. A later standard rate was written outside the snapshot, so the entry turned into a conflict. A panel mismatch called `Restore(onlyNames: null)`, which also rolled back a GPU level 7 owned by the thermal watch. The refresh write did not require a firmware fingerprint. All three are corrected.
+
+### AUD-010 — Inaccurate thermal claim (P1, fixed)
+- Meta's CPU/GPU levels page (updated 2026-11-12) says a pin overrides the OS's one-level severe-throttling reduction. The app said "Firmware thermal management is unchanged." Disclaimer, refusal text, tooltips, and wiki are corrected. CPU/GPU combo boxes now explain the pin.
+
+### AUD-011 — Untrusted settings import (P2, fixed)
+- Importing a shared backup could opt the user into GPU level 7 or 144/207 Hz. It could also add headset shell commands or process names to terminate, which run automatically later. Import now turns experimental opt-ins off and reports command-capable content for review.
+
+### AUD-012 — Released beta updater cannot reach the next 1.2.0 build (P1, open)
+- `v1.2.0-beta.1` (`81f2d88`) rejects tags that are not exactly `vX.Y.Z`. It also compares only numbers after stripping its own suffix (`1.2.0-beta.1` → `1.2.0`). A `v1.2.0-beta.2` tag is therefore rejected, and a stable `v1.2.0` is reported as "up to date". Only a stable `v1.2.1` or later reaches beta.1 users through the updater. Fixing that is not possible in code that is already installed; it is a release-numbering decision. See REL-002.
+
+### AUD-013 … AUD-020
+See the linked TODO items; each has reproduction notes and acceptance criteria.

@@ -2,6 +2,8 @@
 
 Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 
+**Development planning lives in [docs/TODO/README.md](docs/TODO/README.md)**: audit findings, the ordered roadmap, every planned item with priority, status, and acceptance criteria, and hardware validation requests. This file stays the per-release checklist and shipped history.
+
 **Latest public release:** [v1.2.0-beta.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest). The version stays a beta.
 
 **Previous stable installer:** [v1.1.37](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.1.37). Its updater cannot install the beta tag.

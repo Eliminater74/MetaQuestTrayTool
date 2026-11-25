@@ -1,0 +1,40 @@
+# 13 — OpenXR, SteamVR, and the overlay companion
+
+## Current state (audited 2026-11-25)
+
+- **OpenXR:** active runtime read and switched through the 64-bit and 32-bit registry views (`OpenXrRuntimeService`); per-profile runtime (`GameProfile.OpenXrRuntime`). API layers are not enumerated.
+- **SteamVR:** detection, start, compositor-health check, Dash → SteamVR, read-only `steamvr.vrsettings` hints. No settings writes.
+- **Overlay companion:** separate `MetaQuestTrayTool.Overlay.exe` using Valve's unmodified OpenVR C# binding (tag v2.5.1); the tray does not load OpenVR. The pipe token goes to the companion's stdin, with a current-user ACL, a 128-bit token compared in fixed time, and a 1024-byte line limit. An elevated tray starts the companion with the interactive Explorer token. A missing SteamVR exits the companion only. **Not accepted inside a headset.**
+
+---
+
+### OXR-001 · Installed runtime inventory
+- **Priority / Status:** P3 · PLANNED
+- **Description:** List `AvailableRuntimes` (HKLM\SOFTWARE\Khronos\OpenXR\1\AvailableRuntimes, both views) with JSON manifest validity and library path existence.
+
+### OXR-002 · API layer inventory and conflict detection
+- **Priority / Status:** P2 · PLANNED
+- **Description:** Enumerate implicit layers (`ApiLayers\Implicit` in HKLM and HKCU, both views) and explicit layers; read each manifest; flag missing DLLs, disabled-environment variables, and known-conflicting overlays. Read-only.
+- **Motivation:** Broken implicit layers are a common cause of OpenXR games failing to start.
+- **Acceptance:** Shows each layer's name, path, enabled state, and manifest errors.
+
+### OXR-003 · Extension discovery
+- **Priority / Status:** P4 · RESEARCH REQUIRED
+- **Description:** Listing runtime extensions requires `xrEnumerateInstanceExtensionProperties`, which loads the runtime. Do it in a short-lived helper process, never in the tray. Useful for showing whether `XR_FB_display_refresh_rate`, `XR_EXT_performance_settings`, `XR_META_performance_metrics`, and `XR_FB_foveation` are available.
+
+### OXR-004 · Optional OpenXR API layer (separate project)
+- **Priority / Status:** P4 · RESEARCH REQUIRED
+- **Description:** Deeper instrumentation (frame timing, refresh requests) would need an API layer injected into games. Evaluate anti-cheat compatibility, application compatibility, signing, maintenance burden, and security before any code. Keep it a separate optional component.
+
+### OVL-001 · Overlay companion physical acceptance
+- **Priority / Status:** P1 (before promoting the feature) · HARDWARE VALIDATION REQUIRED
+- **Description:** CreateDashboardOverlay, mouse input, laser click, SteamVR quit handling, restart after SteamVR restarts, and installer upgrade with the companion running.
+- **Acceptance:** HARDWARE-ACCEPTANCE overlay checklist passed on two PCs.
+
+### OVL-002 · Recovery after SteamVR restart
+- **Priority / Status:** P3 · PLANNED
+- **Description:** The companion exits on SteamVR quit and does not restart itself. Offer a tray-side restart when SteamVR comes back, if the user enabled the overlay.
+
+### OVL-003 · Overlay content roadmap
+- **Priority / Status:** P4 · PLANNED
+- **Description:** Live FPS and frame timing (TEL-008), headset and controller battery, streaming bitrate when a provider exposes it, profile and audio quick controls, screenshot and benchmark controls, wrist-mounted mode. Every value keeps its provenance label.

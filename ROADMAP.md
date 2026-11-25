@@ -1,5 +1,7 @@
 # Roadmap
 
+The detailed engineering roadmap, with priorities, dependencies, and acceptance criteria, is in [docs/TODO/MASTER-TODO.md](docs/TODO/MASTER-TODO.md). This page is the product summary.
+
 Living plan for Meta Quest Tray Tool. Update this when a phase lands or the order changes.
 
 Inspired by [Oculus Tray Tool](https://techtipsvr.com/oculus-tray-tool/) (ApollyonVR), but this is a new C# app — not a decompiled port.

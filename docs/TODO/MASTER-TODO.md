@@ -1,0 +1,193 @@
+# Master TODO and roadmap
+
+Generated from the category files on 2026-11-25; edit the category file, then update this table. Statuses and priorities are defined in [README.md](README.md).
+
+## Summary
+
+| Measure | Count |
+| --- | --- |
+| Items tracked (category items + hardware validation requests) | 146 |
+| Completed | 1 |
+| Open (anything not COMPLETED) | 145 |
+| Open by priority | P1: 15 · P2: 47 · P3: 57 · P4: 26 |
+| Fixed this audit with automated tests, awaiting hardware or in-app confirmation | 10 (`AUTOMATED TESTS PASSED`) |
+| Needs physical hardware validation | 17 tracked as `HARDWARE VALIDATION REQUIRED`, plus 3 fixes marked "HW pending" |
+| P0 items | None open. No critical security, corruption, or safety defect was found. |
+
+Audit findings and fixes: [01-AUDIT-FINDINGS.md](01-AUDIT-FINDINGS.md).
+
+## Ordered roadmap
+
+Stages run roughly in order. A stage can start when its listed dependencies are met; later stages do not block earlier ones.
+
+| # | Stage | Key items | Depends on | Why this position |
+| --- | --- | --- | --- | --- |
+| 1 | Existing defect corrections | AUD-001…011 (done), REL-002 decision, REL-003, GPU-008, GPU-009, SEC-003, SEC-006, TEL-002 | — | Correctness and safety before features. REL-002 decides how beta.1 users get the next build. |
+| 2 | UI and theme | UI-004…UI-010, TST-001 | — | Small, low-risk, visible to every user. |
+| 3 | Hardware validation of shipped experiments | HW-002…HW-005, HW-008, HW-009, OVL-001/HW-014 | Testers | GPU level 7, 144/207 Hz, and the overlay must not stay "experimental, unverified" indefinitely. |
+| 4 | Capability discovery | CAP-001, CAP-004, CAP-005, UI-009, LEG-001 | Stage 3 data for verified states | The UI and every later optimization need an honest per-device capability model. |
+| 5 | CPU/GPU controls and thermal | GPU-006, GPU-010, then GPU-007 | GPU-001/HW-003, TEL-004, HW-006, HW-007 | Pins override the OS thermal step; watch them all before adding higher levels. |
+| 6 | Advanced telemetry | TEL-003, TEL-004, TEL-005, TEL-006, TEL-008, TEL-010 | OVL-001 for TEL-008 | Measurements are prerequisites for benchmarking, Doctor, and AutoTune. |
+| 7 | Provider improvements | PRV-006, PRV-001, PRV-004, PRV-002, PRV-005 | Stage 6 for telemetry items | Make the provider matrix accurate and extensible before automation uses it. |
+| 8 | Wireless diagnostics | NET-001, NET-002, NET-004, then NET-003/NET-005 | — | High user value for Air Link and VD; read-only first. |
+| 9 | USB diagnostics | USB-001, USB-003, USB-004, USB-005 | — | USB 2 vs 3 is the most common wired Link problem. |
+| 10 | Windows diagnostics | WIN-001, WIN-002, WIN-005, WIN-004 | — | WIN-001's change ledger is reused by AutoTune. |
+| 11 | Benchmarking expansion | BEN-001, BEN-002, BEN-003, BEN-004, BEN-006 | TEL-008, TEL-004 | Per-frame data and complete metadata make comparisons meaningful. |
+| 12 | AutoTune | AT-002, AT-005, AT-001, AT-003, AT-004, AT-006 | Stages 5–11, WIN-001 | Needs safe restore, real measurements, and a defined search space. |
+| 13 | PCVR Doctor | DOC-001, DOC-002, DOC-004, DOC-008, then DOC-003/005/007/006/009 | Stages 6–10 feed checks | Turns diagnostics into guided fixes. |
+| 14 | SteamVR overlay expansion | OVL-002, OVL-003 | OVL-001 | Only after physical acceptance. |
+| 15 | OpenXR expansion | OXR-002, OXR-001, OXR-003, OXR-004 (research) | — | Layer conflicts are a common failure; extensions need a helper process. |
+| 16 | Community profiles | PRF-001, PRF-006, PRF-003, PRF-002, PRF-004, PRF-005 | SEC-002 (done), BEN-001 | Untrusted input rules must be in place first. |
+| 17 | Legacy headsets | LEG-001…LEG-004 | HW-013 | Rift / Rift S users get an honest page set. |
+| 18 | Custom streaming engine research | PFL-001 | — | Research only; no implementation planned. |
+
+## All items
+
+| ID | Title | Priority | Status | File |
+| --- | --- | --- | --- | --- |
+| UI-001 | Advanced & Experimental Options readable and discoverable | P1 | AUTOMATED TESTS PASSED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
+| UI-002 | Themed scroll bars | P2 | AUTOMATED TESTS PASSED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
+| UI-003 | Controls clipped at default or minimum window width | P2 | AUTOMATED TESTS PASSED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
+| UI-004 | Remaining system-styled controls | P3 | PLANNED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
+| UI-005 | In-app verification at DPI scaling and resize | P2 | PLANNED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
+| UI-006 | Committed layout-overflow regression test for all pages | P2 | READY FOR IMPLEMENTATION | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
+| UI-007 | Live theme switch coverage | P3 | PLANNED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
+| UI-008 | Disabled-state readability | P3 | PLANNED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
+| UI-009 | Capability-driven Headset page | P2 | PLANNED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
+| UI-010 | Accessibility pass | P3 | PLANNED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
+| CAP-001 | Surface the capability report in the UI | P2 | PLANNED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
+| CAP-002 | Firmware-aware capability gating | P3 | RESEARCH REQUIRED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
+| CAP-003 | Unknown and future models default to safe | P2 | IMPLEMENTED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
+| CAP-004 | Model-string fixtures for every shipping variant | P3 | PLANNED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
+| CAP-005 | Charging-boost awareness | P3 | PLANNED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
+| GPU-001 | Clear an originally unset property on restore and rollback | P1 | AUTOMATED TESTS PASSED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-002 | Evaluate Android's numeric thermal status | P1 | AUTOMATED TESTS PASSED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-003 | Unreadable thermal latch fails closed | P2 | AUTOMATED TESTS PASSED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-004 | Experimental refresh restoration and fingerprint gate | P2 | AUTOMATED TESTS PASSED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-005 | Accurate thermal disclosure for pins | P1 | COMPLETED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-006 | Thermal watch for any pinned level | P2 | PLANNED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-007 | Documented levels above 4 (GPU 5/6, CPU 5/6/8) | P3 | RESEARCH REQUIRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-008 | "Reset live ADB overrides" uses documented clears and the snapshot | P2 | READY FOR IMPLEMENTATION | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-009 | Bounded restoration retry | P3 | PLANNED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-010 | Requested vs measured performance display | P2 | PLANNED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-011 | Level 7 hardware acceptance | P1 | HARDWARE VALIDATION REQUIRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-012 | Quest 3S level 7 | P4 | DEFERRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-013 | App-only performance features | P4 | DEFERRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| TEL-001 | Provenance labels on every metric | P1 | IMPLEMENTED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-002 | Monitor point evidence when no headset sample was taken | P3 | READY FOR IMPLEMENTATION | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-003 | NVML instead of spawning nvidia-smi | P2 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-004 | Measured headset GPU clock and thermal status | P2 | READY FOR IMPLEMENTATION | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-005 | Vendor-neutral Windows GPU counters | P2 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-006 | CPU per-core utilization and frequency | P3 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-007 | CPU temperature and package power | P4 | RESEARCH REQUIRED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-008 | SteamVR compositor frame timing | P2 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-009 | Meta runtime timing | P3 | RESEARCH REQUIRED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-010 | Continuous bounded VrApi parsing during a session | P3 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-011 | Frame-time statistics guardrail | P1 | IMPLEMENTED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-012 | Motion-to-photon latency | P4 | DEFERRED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| PRV-001 | Provider interface and capability descriptors | P3 | PLANNED | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
+| PRV-002 | ALVR editor in the UI | P3 | PLANNED | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
+| PRV-003 | Pyrowave dashboard control in the UI | P4 | RESEARCH REQUIRED | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
+| PRV-004 | Use `ProviderClassifier` or remove the duplicate | P3 | PLANNED | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
+| PRV-005 | Meta Link encode telemetry | P3 | RESEARCH REQUIRED | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
+| PRV-006 | Meta Link setting reference | P2 | PLANNED | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
+| PRV-007 | Virtual Desktop and Steam Link read-only status | P4 | RESEARCH REQUIRED | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
+| ENC-001 | Hardware encoder capability report | P3 | PLANNED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
+| ENC-002 | Stacked supersampling warning | P2 | PLANNED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
+| ENC-003 | Codec and bitrate A/B within one provider | P3 | PLANNED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
+| ENC-004 | Image-quality capture for comparisons | P4 | RESEARCH REQUIRED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
+| ENC-005 | Upscaling (FSR / NIS) and foveated rendering | P4 | RESEARCH REQUIRED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
+| NET-001 | Read-only wireless snapshot | P2 | PLANNED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
+| NET-002 | Latency and jitter probe | P3 | PLANNED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
+| NET-003 | Throughput and bufferbloat test | P4 | RESEARCH REQUIRED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
+| NET-004 | Adapter power management diagnostics | P3 | PLANNED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
+| NET-005 | Recommendations engine | P4 | PLANNED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
+| USB-001 | Negotiated USB speed for the headset | P2 | PLANNED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
+| USB-002 | Controller and topology | P3 | PLANNED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
+| USB-003 | Disconnect history | P3 | PLANNED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
+| USB-004 | Charging versus drain over Link | P3 | PLANNED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
+| USB-005 | Selective suspend diagnostics | P3 | PLANNED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
+| USB-006 | Throughput / cable stability test | P4 | RESEARCH REQUIRED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
+| WIN-001 | Session change ledger | P2 | PLANNED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
+| WIN-002 | Read-only diagnostics panel | P2 | PLANNED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
+| WIN-003 | Game process priority (opt-in, per profile) | P3 | PLANNED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
+| WIN-004 | Background interference report | P3 | PLANNED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
+| WIN-005 | GPU driver resets and crashes | P3 | PLANNED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
+| WIN-006 | DPC latency and storage stalls | P4 | RESEARCH REQUIRED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
+| WIN-007 | Resizable BAR, PCIe link, NVIDIA Reflex / AMD Anti-Lag | P4 | RESEARCH REQUIRED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
+| WIN-008 | Windows Update activity during sessions | P4 | PLANNED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
+| AT-001 | Search space definition | P3 | PLANNED | [11-AUTOTUNE.md](11-AUTOTUNE.md) |
+| AT-002 | Snapshot and restore of the full search space | P2 | PLANNED | [11-AUTOTUNE.md](11-AUTOTUNE.md) |
+| AT-003 | Measurement harness | P3 | PLANNED | [11-AUTOTUNE.md](11-AUTOTUNE.md) |
+| AT-004 | Scoring and explanation | P3 | PLANNED | [11-AUTOTUNE.md](11-AUTOTUNE.md) |
+| AT-005 | Safety rails | P2 | PLANNED | [11-AUTOTUNE.md](11-AUTOTUNE.md) |
+| AT-006 | Per-game AutoTune profiles | P4 | PLANNED | [11-AUTOTUNE.md](11-AUTOTUNE.md) |
+| DOC-001 | Findings model and scan runner | P2 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-002 | Runtime and service checks | P2 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-003 | Connection checks | P3 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-004 | Configuration integrity | P2 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-005 | Conflicting utilities | P3 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-006 | Performance regressions | P4 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-007 | Repair actions | P3 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-008 | Exportable support report | P2 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-009 | Diagnostic history | P4 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| OXR-001 | Installed runtime inventory | P3 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
+| OXR-002 | API layer inventory and conflict detection | P2 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
+| OXR-003 | Extension discovery | P4 | RESEARCH REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
+| OXR-004 | Optional OpenXR API layer (separate project) | P4 | RESEARCH REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
+| OVL-001 | Overlay companion physical acceptance | P1 | HARDWARE VALIDATION REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
+| OVL-002 | Recovery after SteamVR restart | P3 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
+| OVL-003 | Overlay content roadmap | P4 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
+| BEN-001 | Result metadata completeness | P2 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
+| BEN-002 | Per-frame benchmark source | P2 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
+| BEN-003 | Headset-side benchmark samples | P3 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
+| BEN-004 | Benchmark history per profile | P3 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
+| BEN-005 | Network and USB benchmark types | P4 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
+| BEN-006 | Report exports | P3 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
+| BEN-007 | Provider-level comparisons (bitrate, codec, refresh) | P4 | RESEARCH REQUIRED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
+| PRF-001 | Profile export/import format with schema version | P2 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
+| PRF-002 | Benchmark metadata on profiles | P3 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
+| PRF-003 | Settings backup review UI | P3 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
+| PRF-004 | Game identification | P3 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
+| PRF-005 | Community profile repository (optional) | P4 | RESEARCH REQUIRED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
+| PRF-006 | Profile rollback | P3 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
+| LEG-001 | Detect a connected Rift / Rift S | P2 | RESEARCH REQUIRED | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
+| LEG-002 | Hide or label Quest-only pages for Rift users | P2 | PLANNED | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
+| LEG-003 | Rift session state | P3 | PLANNED | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
+| LEG-004 | Rift-specific documentation | P3 | PLANNED | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
+| PFL-001 | Architecture options paper | P4 | RESEARCH REQUIRED | [17-PUREFUSION-LINK-RESEARCH.md](17-PUREFUSION-LINK-RESEARCH.md) |
+| SEC-001 | Validate restore values before they reach the headset shell | P2 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-002 | Untrusted settings import | P2 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-003 | Quote values in `AdbService.SetProp` | P3 | READY FOR IMPLEMENTATION | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-004 | Redact custom command lines in logs and support bundles | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-005 | Authenticode signing of releases | P3 | BLOCKED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-006 | Keep ADB off the UI thread at startup | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-007 | Dependency and supply-chain checks | P2 | IMPLEMENTED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| RES-001 | Measure idle CPU and memory | P2 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| RES-002 | Process spawn budget | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| RES-003 | Long-session stability | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| TST-001 | Promote the page layout scan to a committed test | P2 | READY FOR IMPLEMENTATION | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| TST-002 | Coverage floor | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| TST-003 | Thermal guard timing tests without sleeps | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| TST-004 | Settings import end-to-end without touching %AppData% | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| REL-001 | Updater accepts the beta installer name | P1 | AUTOMATED TESTS PASSED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-002 | Released beta.1 updater cannot reach the next 1.2.0 build | P1 | BLOCKED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-003 | Updater end-to-end test before release | P1 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-004 | Version and changelog consistency check in CI | P3 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-005 | Release notes discipline | P2 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-006 | Prerelease channel setting | P4 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| HW-001 | Model strings and capability report for each headset variant | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-002 | Standard CPU/GPU levels 0–4 apply, read back, and clear after reboot | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-003 | Restore of an originally unset `debug.oculus.gpuLevel`: after apply 7 → restore, `getprop` is empty and VrApi shows dynamic levels | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-004 | `dumpsys thermalservice` contains `Thermal Status: N`. Record N and battery temperature every minute during 20 min of GPU-heavy play at level 4 and at level 7 | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-005 | GPU level 7 full acceptance script (GPU-011) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-006 | `adb shell cat /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq` readable without root; value changes with load | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-007 | Pins of GPU 5/6 and CPU 5/6/8: readback, `cur_freq`, VrApi level | P3 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-008 | Experimental 144/207 Hz: property, panel rate in `dumpsys display`, release when the option is turned off | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-009 | Advanced & Experimental Options and all pages readable at 100/125/150/200 % scaling in all themes (UI-005) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-010 | ALVR stopped-server edits and backup restore (PRV-002) | P3 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-011 | Pyrowave SetValues against a live dashboard (PRV-003) | P4 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-012 | Negotiated USB speed detection on USB 2 and USB 3 ports (USB-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-013 | Rift / Rift S identification data: USB PIDs, ODT CLI headset enumeration, which pages work (LEG-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-014 | Overlay companion in SteamVR (OVL-001) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-015 | Updater from an installed build to the next published tag (REL-003) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |

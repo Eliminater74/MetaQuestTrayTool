@@ -2,6 +2,8 @@
 
 | Document | Description |
 | --- | --- |
+| [TODO/README.md](TODO/README.md) | **Development TODO system and roadmap** — start here for planned work, audit findings, priorities, and hardware validation requests |
+| [research/HEADSET-PERFORMANCE-LEVELS.md](research/HEADSET-PERFORMANCE-LEVELS.md) | Sourced CPU/GPU level, ADB pin/clear, and thermal research (2026-11-25) |
 | [investigations/issue-12-link-freeze.md](investigations/issue-12-link-freeze.md) | Issue #12 freeze call-path audit; ADB reconnect and session-edge suspects; no proven compositor freeze |
 | [investigations/issue-4-device-cache-selection.md](investigations/issue-4-device-cache-selection.md) | v1.1.30 detection repair, regressions and remaining tester-validation limits |
 | [investigations/issue-4-v1.1.29-follow-up.md](investigations/issue-4-v1.1.29-follow-up.md) | Hotkey layout repair and skipped-write diagnostics |
