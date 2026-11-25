@@ -275,7 +275,7 @@ public sealed class AdbPropertyTransactionService
                     }
 
                     details.Add("Cancelled.");
-                    return Rollback(serial, written, details, "Apply was cancelled. Completed writes were rolled back.");
+                    return Rollback(serial, written, details, "Apply was cancelled. Completed writes were rolled back.", existing);
                 }
 
                 var property = tracked[name];
@@ -286,7 +286,9 @@ public sealed class AdbPropertyTransactionService
                 catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException)
                 {
                     details.Add($"{property.Name}: write failed ({ex.GetType().Name}).");
-                    return Rollback(serial, written, details, "Apply stopped because a write failed.");
+                    // The write may have reached the device before the failure was reported (for example an
+                    // adb timeout after setprop ran). Roll it back only if it reads back as the value requested.
+                    return Rollback(serial, written, details, "Apply stopped because a write failed.", existing, uncertain: property);
                 }
 
                 var readback = ReadQuiet(serial, property.Name, out var readbackError);
@@ -294,7 +296,7 @@ public sealed class AdbPropertyTransactionService
                 {
                     details.Add($"{property.Name}: readback was '{readback ?? "<empty>"}', requested '{property.AppliedValue}'.");
                     written.Add(property);
-                    return Rollback(serial, written, details, "Apply stopped because readback did not match the requested value.");
+                    return Rollback(serial, written, details, "Apply stopped because readback did not match the requested value.", existing);
                 }
 
                 written.Add(property);
@@ -377,7 +379,15 @@ public sealed class AdbPropertyTransactionService
                 : snapshot.Properties.Where(property => onlyNames.Contains(property.Name, StringComparer.Ordinal)).ToList();
             if (onlyNames is not null && selected.Count == 0)
             {
-                return Fail("None of the requested properties are in the stored snapshot. Nothing was written.");
+                // The snapshot for this headset is the ownership record. If it does not track a name,
+                // this app does not own a value for it, so there is nothing to restore. Reporting this
+                // as a failure made callers record a restoration as pending that never existed.
+                return new PropertyTransactionResult
+                {
+                    Status = PropertyTransactionStatus.Restored,
+                    Summary = "None of the requested properties is tracked by this headset's snapshot, so this app owns nothing to restore. Nothing was written.",
+                    Snapshot = snapshot
+                };
             }
 
             var details = new List<string>();
@@ -663,15 +673,43 @@ public sealed class AdbPropertyTransactionService
         return null;
     }
 
+    /// <summary>
+    /// Writes the original value back for every property this apply touched. When every rollback verifies,
+    /// the recovery file returns to <paramref name="previous"/> (or is deleted when there was none), so a
+    /// fully rolled-back apply leaves no ownership record behind. An incomplete rollback keeps the new
+    /// snapshot so startup recovery and the thermal watch can still restore the property.
+    /// </summary>
     private PropertyTransactionResult Rollback(
         string serial,
         IReadOnlyList<TrackedHeadsetProperty> written,
         List<string> details,
-        string summary)
+        string summary,
+        AdbPropertySnapshot? previous,
+        TrackedHeadsetProperty? uncertain = null)
     {
         var incomplete = false;
-        foreach (var property in written)
+        var candidates = uncertain is null ? written : written.Append(uncertain).ToList();
+        foreach (var property in candidates)
         {
+            var current = ReadQuiet(serial, property.Name, out var currentError);
+            if (currentError is null
+                && (property.OriginalPresence == PropertyPresence.AbsentOrEmpty
+                    ? string.IsNullOrWhiteSpace(current)
+                    : string.Equals(current, property.OriginalValue, StringComparison.Ordinal)))
+            {
+                details.Add($"{property.Name}: still at its original value; nothing to roll back.");
+                continue;
+            }
+
+            if (ReferenceEquals(property, uncertain)
+                && currentError is null
+                && !string.Equals(current, property.AppliedValue, StringComparison.Ordinal))
+            {
+                // The failed write did not take effect, and the current value is not this app's.
+                details.Add($"{property.Name}: the failed write did not take effect; '{current}' was left unchanged.");
+                continue;
+            }
+
             if (property.OriginalPresence == PropertyPresence.AbsentOrEmpty)
             {
                 if (!TryClear(serial, property.Name, details))
@@ -704,6 +742,11 @@ public sealed class AdbPropertyTransactionService
             }
         }
 
+        if (!incomplete)
+        {
+            RevertRecovery(previous, details);
+        }
+
         return new PropertyTransactionResult
         {
             Status = incomplete ? PropertyTransactionStatus.Incomplete : PropertyTransactionStatus.RolledBack,
@@ -711,6 +754,29 @@ public sealed class AdbPropertyTransactionService
             Details = details,
             Snapshot = LoadRecovery()
         };
+    }
+
+    private void RevertRecovery(AdbPropertySnapshot? previous, List<string> details)
+    {
+        if (previous is null)
+        {
+            try
+            {
+                DeleteRecovery();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                details.Add("The rolled-back snapshot could not be removed (" + ex.GetType().Name + "). Startup recovery will find every property at its original value.");
+            }
+
+            return;
+        }
+
+        var error = SaveRecovery(previous);
+        if (error is not null)
+        {
+            details.Add("The previous snapshot could not be written back. Startup recovery will find the rolled-back properties at their original values.");
+        }
     }
 
     internal static bool IsRestorableValue(string? value) => value is not null && ValuePattern.IsMatch(value);

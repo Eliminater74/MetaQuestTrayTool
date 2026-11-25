@@ -47,6 +47,10 @@ P0 critical security/corruption/safety · P1 major correctness/regression · P2 
 | AUD-024 | P3 | Long check box labels could not wrap (template used a horizontal StackPanel) | Fixed | `7171689` · UI-003 |
 | AUD-025 | P2 | Parallel WPF STA test classes could deadlock the test host (intermittent CI hang) | Fixed | `1ec16f3` · TST-005 |
 | AUD-026 | P3 | `b90e1e8` self-review: clear required a recorded applied value; null imported profiles dropped | Fixed | `b90e1e8` · GPU-001, SEC-002 |
+| AUD-027 | P1 | "Apply when headset connects" rewrote GPU level 7 after the thermal watch removed it | Fixed (second review) | Phase 2 Stage 1 · GPU-006 |
+| AUD-028 | P2 | Turning level 7 off with an unrelated snapshot left a false "restoration pending" latch | Fixed (second review) | Phase 2 Stage 1 · GPU-001 |
+| AUD-029 | P3 | A fully rolled-back apply kept its snapshot, blocking other headsets and causing a false startup recovery | Fixed (second review) | Phase 2 Stage 1 · GPU-001 |
+| AUD-030 | P3 | Reapply-block text said "after a thermal restoration" when the watch had only ended | Fixed (second review) | Phase 2 Stage 1 · GPU-005 |
 | AUD-021 | Info | Overlay pipe: 128-bit per-process token, fixed-time compare, current-user ACL, 1024-byte line limit | No defect | — |
 | AUD-022 | Info | Process termination limited to user-configured overlay names (with a never-kill list), owned children, and SteamVR runtime processes on restart | No defect | — |
 | AUD-023 | Info | No `adb kill-server`; `adb disconnect` only for the saved host:port | No defect | — |
@@ -104,3 +108,31 @@ See the linked TODO items; each has reproduction notes and acceptance criteria.
 
 ### AUD-025 — WPF tests could deadlock in parallel (P2, fixed, test-only)
 - xUnit runs classes in parallel; `ThemeResourceTests` (new) and `HotKeysLayoutTests` both build WPF objects on their own STA threads. Under extra WPF load the host hung in 2 of 3 runs (blame hang dumps). All STA WPF test classes now share a non-parallel collection; 6 of 6 runs passed under the same load. The tray app has one UI dispatcher and is not affected.
+
+## Second independent review (Phase 2, 2026-11-25)
+
+Starting point `50642db` (11 audit commits ahead of `origin/main`, clean tree). Debug build 0 warnings; 481 tests passed, 0 failed, 0 skipped. Each previous commit's production diff was re-read; findings below were reproduced with host-side tests that fail on the earlier code (verified by temporarily re-introducing each defect, then restoring the fix; the defective variants were not committed).
+
+### AUD-027 — Automatic apply undid the thermal block (P1, fixed)
+- **Root cause:** `HeadsetSettingsService.Apply` had one path for every caller. `HeadsetWatchService` ("Apply when headset connects") called it, which re-ran the level 7 transaction and `BeginExplicit`, and `BeginExplicit` clears `_blocked`. Only `PcvrProfileLifecycle` consulted `AutomaticReapplyBlocked`. The apply-time gate checks battery temperature only, so after a trip on Android thermal status ≥ 3 with a battery under 45 °C, the next reconnect pinned level 7 again.
+- **Correction:** `HeadsetApplyOrigin` (Explicit / Automatic). Automatic applies write no CPU/GPU level while the block is set and say so in the summary. An explicit apply that writes no watched override clears an idle block (`ClearReapplyBlockAfterExplicitApply`) but never a pending restoration.
+- **Tests:** `ReviewRegressionTests.OnlyAnExplicitApplyMayWriteAThermallyBlockedOverride`, `AThermalTripLeavesTheBlockThatAutomaticApplyChecks`, `AnExplicitApplyClearsAnIdleBlockButKeepsAPendingRestoration`.
+
+### AUD-028 — False pending restoration (P2, fixed)
+- **Root cause:** With level 7 off, `Apply` called `Restore(onlyNames: [gpuLevel])` whenever the recovery file existed. If that file only tracked the experimental refresh rate, `Restore` returned `Failed` ("None of the requested properties…"), and `NoteRestoreResult` recorded a non-retryable failed restoration with a persistent latch, shown on the Headset page and tray at every start.
+- **Correction:** a snapshot that does not track a requested name means this app owns nothing for it; `Restore` reports that as a no-op `Restored`. `Apply` also checks `TracksProperty` first.
+- **Tests:** `RestoringAnUntrackedNameOwnsNothingAndRecordsNoPendingRestoration`.
+
+### AUD-029 — Rolled-back snapshot left behind (P3, fixed)
+- **Root cause:** `ApplyCore` saves the snapshot before writing. `Rollback` restored the device but never reverted that file. The old test `ReadbackMismatchRollsBackAndRecoveryFileSurvivesARestart` asserted the file still existed. Consequences: a different headset was refused ("snapshot for a different headset"), and the next startup ran a "recovery" that set the reapply block.
+- **Correction:** a rollback that verifies every property returns the file to the previous snapshot (or deletes it). An incomplete rollback keeps the new snapshot. A write that throws (for example an adb timeout after `setprop` ran) is rolled back only if it reads back as the requested value; otherwise it is left alone.
+- **Tests:** `AFullyRolledBackApplyRemovesItsSnapshot`, `ARolledBackApplyRestoresThePreviousSnapshotInsteadOfDroppingIt`, `AWriteThatFailsAfterReachingTheDeviceIsRolledBack`, `AnIncompleteRollbackKeepsTheSnapshotForRecovery`; the old readback test now expects no file.
+
+### AUD-030 — Block reason text (P3, fixed)
+- The guard blocks automatic reapply after any end of a level 7 watch (by design), but the message said "after a thermal restoration". It now says the watch ended or thermal protection removed it.
+
+### Re-reviewed with no new defect
+- `ec2336e` installer trust: name derived from tag, exact path, HTTPS github.com, no query, default port; SHA-256 and size come from GitHub's asset `digest` (integrity, not publisher authenticity; see SEC-005).
+- `b744f3c` / `7171689` theme resources and wrapping, `1ec16f3` STA collection: re-run, no regressions.
+- `18a2ec0` import review: correct for what it does, but imported commands still run automatically after import. Tracked as SEC-008 (Phase 2 Stage 3).
+

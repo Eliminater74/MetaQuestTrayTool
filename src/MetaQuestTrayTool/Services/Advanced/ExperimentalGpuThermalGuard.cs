@@ -144,6 +144,12 @@ public interface IExperimentalGpuSession
     void StopWithoutRestore(string reason);
     void NoteRestoreResult(string serial, PropertyTransactionResult result);
     ThermalSessionOutcome RestoreOwnedAndStop(string reason, TimeSpan timeout);
+
+    /// <summary>
+    /// An explicit apply that writes no thermally watched override still ends the automatic-reapply block,
+    /// as long as no restoration is pending. A pending restoration keeps its latch and its retry.
+    /// </summary>
+    void ClearReapplyBlockAfterExplicitApply();
 }
 
 public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisposable
@@ -212,6 +218,21 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
             _pending = false;
             _pendingSummary = null;
             _suspendRestore = false;
+            DeleteLatch();
+        }
+    }
+
+    public void ClearReapplyBlockAfterExplicitApply()
+    {
+        lock (_gate)
+        {
+            if (_pending)
+            {
+                return;
+            }
+
+            _blocked = false;
+            _pendingSummary = null;
             DeleteLatch();
         }
     }
@@ -490,7 +511,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
             return new ThermalSessionOutcome
             {
                 BlockedAutomaticReapply = true,
-                Summary = "Automatic reapplication of GPU level 7 is blocked after a thermal restoration. Apply it again from the Headset page if you still want it. " + ExperimentalGpuThermalPolicy.GateDisclaimer
+                Summary = "Automatic reapplication of GPU level 7 is blocked because its thermal watch ended or thermal protection removed it. Apply it again from the Headset page if you still want it. " + ExperimentalGpuThermalPolicy.GateDisclaimer
             };
         }
 

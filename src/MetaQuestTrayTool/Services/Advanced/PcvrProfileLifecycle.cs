@@ -135,7 +135,7 @@ public sealed class PcvrProfileLifecycle
 
         if (context.ThermalReapplyBlocked)
         {
-            notes.Add("Automatic reapplication of GPU level 7 is blocked after a thermal restoration. This profile did not write it.");
+            notes.Add("Automatic reapplication of GPU level 7 is blocked because its thermal watch ended or thermal protection removed it. This profile did not write it. Apply it from the Headset page to allow it again.");
             return new ProfilePlan(false, string.Join(" ", notes));
         }
 

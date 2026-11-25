@@ -56,6 +56,17 @@ internal sealed record HeadsetRecordingCandidate(
     long Bytes,
     string RemotePath);
 
+/// <summary>
+/// Who asked for a headset apply. Only an explicit request (the Headset page or the tray's
+/// "Apply to headset now") may write a CPU/GPU override again after the thermal watch removed one.
+/// Automatic paths (apply when the headset connects, game profiles) respect the reapply block.
+/// </summary>
+public enum HeadsetApplyOrigin
+{
+    Explicit,
+    Automatic
+}
+
 public sealed class HeadsetSettingsService
 {
     private static readonly string[] RecordingDirectories =
@@ -265,12 +276,15 @@ public sealed class HeadsetSettingsService
         return HeadsetPerformanceSample.Parse(output, duration);
     }
 
-    public string Apply(HeadsetSettings settings, IReadOnlyList<string>? extraAdb = null)
+    public string Apply(
+        HeadsetSettings settings,
+        IReadOnlyList<string>? extraAdb = null,
+        HeadsetApplyOrigin origin = HeadsetApplyOrigin.Explicit)
     {
         var quest = RequireReadyHeadset(settings);
         if (!HeadsetCapabilities.RefreshRates(quest.Model).Contains(settings.RefreshRate))
             throw new InvalidOperationException("The saved refresh rate is not supported by this headset model. Choose a supported rate or Device default.");
-        var gpuDecision = ResolveExperimentalGpu(settings, quest);
+        var gpuDecision = ResolveExperimentalGpu(settings, quest, origin);
         var refreshDecision = ExperimentalRefreshPolicy.Evaluate(
             settings.ExperimentalRefreshEnabled,
             quest.Model,
@@ -282,6 +296,15 @@ public sealed class HeadsetSettingsService
         }
 
         var performance = new Dictionary<string, string>(PerformanceOverridesForApply(settings, gpuDecision));
+        string? pinsSkipped = null;
+        if (!MayWriteThermalOverride(origin, ExperimentalSession) && performance.Count > 0)
+        {
+            // A lower pin also overrides the OS's severe-throttling step, so none is written automatically
+            // while the block is in place.
+            performance.Clear();
+            pinsSkipped = "CPU/GPU levels were not written automatically while the thermal reapply block is in place. Apply from the Headset page to write them again.";
+        }
+
         var foveation = FoveationOverrides(settings);
         var experimental = ExperimentalOverrides(settings, quest.Model);
 
@@ -324,7 +347,13 @@ public sealed class HeadsetSettingsService
         else if (!settings.ExperimentalGpuMaximumEnabled)
         {
             ExperimentalSession?.StopWithoutRestore("Experimental GPU level 7 was not requested.");
-            if (File.Exists(AppPaths.PropertyRecoveryFile))
+
+            // Only release a level 7 this app still tracks. Calling Restore for an untracked name used to
+            // be reported as a failed restoration and left a "restoration pending" latch behind.
+            var tracksGpu = File.Exists(AppPaths.PropertyRecoveryFile)
+                && new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile)
+                    .TracksProperty(quest.Serial, ExperimentalGpuPolicy.PropertyName);
+            if (tracksGpu)
             {
                 string? offFingerprint = null;
                 try
@@ -340,6 +369,10 @@ public sealed class HeadsetSettingsService
                     .Restore(quest.Serial, offFingerprint, [ExperimentalGpuPolicy.PropertyName], TryBootId(quest.Serial));
                 ExperimentalSession?.NoteRestoreResult(quest.Serial, restored);
                 applied.Add(restored.Summary);
+            }
+            else if (origin == HeadsetApplyOrigin.Explicit)
+            {
+                ExperimentalSession?.ClearReapplyBlockAfterExplicitApply();
             }
         }
 
@@ -513,6 +546,11 @@ public sealed class HeadsetSettingsService
             summary += Environment.NewLine + gpuDecision.Warning;
         }
 
+        if (pinsSkipped is not null)
+        {
+            summary += Environment.NewLine + pinsSkipped;
+        }
+
         if (!string.IsNullOrWhiteSpace(refreshDecision.Warning))
         {
             summary += Environment.NewLine + refreshDecision.Warning;
@@ -548,11 +586,27 @@ public sealed class HeadsetSettingsService
         return "Experimental refresh is not requested; restoring the rate this app wrote earlier. " + restored.Summary;
     }
 
-    private ExperimentalGpuDecision ResolveExperimentalGpu(HeadsetSettings settings, AdbDevice quest)
+    /// <summary>
+    /// The reapply block applies to every automatic path. Before this check only game profiles consulted it,
+    /// so "Apply when headset connects" wrote GPU level 7 again after the thermal watch had removed it, and
+    /// the apply-time gate checks only battery temperature, not the Android thermal status that tripped.
+    /// </summary>
+    internal static bool MayWriteThermalOverride(HeadsetApplyOrigin origin, IExperimentalGpuSession? session) =>
+        origin == HeadsetApplyOrigin.Explicit || session?.AutomaticReapplyBlocked != true;
+
+    internal const string AutomaticReapplyBlockedWarning =
+        "GPU level 7 was not reapplied automatically: its thermal watch ended or thermal protection removed it. Apply it from the Headset page if you still want it.";
+
+    private ExperimentalGpuDecision ResolveExperimentalGpu(HeadsetSettings settings, AdbDevice quest, HeadsetApplyOrigin origin)
     {
         if (!settings.ExperimentalGpuMaximumEnabled)
         {
             return ExperimentalGpuPolicy.Evaluate(false, quest.Model, null);
+        }
+
+        if (!MayWriteThermalOverride(origin, ExperimentalSession))
+        {
+            return new ExperimentalGpuDecision { Warning = AutomaticReapplyBlockedWarning };
         }
 
         double? temperature = null;

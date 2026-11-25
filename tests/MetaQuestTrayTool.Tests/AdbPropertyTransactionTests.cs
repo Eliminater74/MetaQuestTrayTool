@@ -133,10 +133,15 @@ public class AdbPropertyTransactionTests
             });
             Assert.Equal(PropertyTransactionStatus.RolledBack, result.Status);
             Assert.Equal("4", client.Read("quest", "debug.oculus.gpuLevel"));
-            Assert.True(File.Exists(path));
+            // A fully rolled-back apply owns nothing, so it leaves no recovery file (AUD-029).
+            Assert.False(File.Exists(path));
 
             client.RejectReadbackName = null;
-            client.Set("quest", "debug.oculus.gpuLevel", "7");
+            Assert.Equal(PropertyTransactionStatus.Verified, service.Apply("quest", "Quest 3", "fp", new Dictionary<string, string>
+            {
+                ["debug.oculus.gpuLevel"] = "7"
+            }).Status);
+            Assert.True(File.Exists(path));
             var reloaded = new AdbPropertyTransactionService(client, path);
             var snapshot = JsonSerializer.Deserialize<AdbPropertySnapshot>(File.ReadAllText(path));
             Assert.Equal("quest", snapshot!.Serial);

@@ -531,7 +531,7 @@ public sealed class HeadsetWatchService : IDisposable
 
         try
         {
-            var result = _app.Headset.Apply(_app.Settings.Current.Headset);
+            var result = _app.Headset.Apply(_app.Settings.Current.Headset, origin: HeadsetApplyOrigin.Automatic);
             if (!CanPoll(generation))
             {
                 return;
