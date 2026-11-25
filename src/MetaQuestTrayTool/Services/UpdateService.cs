@@ -231,18 +231,7 @@ public sealed class UpdateService
             throw new InvalidOperationException("No installer download URL.");
         }
 
-        if (update.LatestVersion is null
-            || !string.Equals(
-                update.InstallerFileName,
-                $"MetaQuestTrayTool-Setup-{update.LatestVersion.Major}.{update.LatestVersion.Minor}.{update.LatestVersion.Build}.exe",
-                StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(update.InstallerFileName, IOPath.GetFileName(update.InstallerFileName), StringComparison.Ordinal)
-            || update.InstallerDownloadUrl.Scheme != Uri.UriSchemeHttps
-            || !string.Equals(update.InstallerDownloadUrl.Host, "github.com", StringComparison.OrdinalIgnoreCase)
-            || string.IsNullOrWhiteSpace(update.TagName)
-            || !update.InstallerDownloadUrl.AbsolutePath.Contains(
-                $"/{Owner}/{Repo}/releases/download/{update.TagName}/",
-                StringComparison.OrdinalIgnoreCase))
+        if (!IsTrustedInstallerAsset(update))
         {
             throw new InvalidOperationException("Installer metadata is not a trusted GitHub release asset.");
         }
@@ -634,6 +623,45 @@ public sealed class UpdateService
         }
 
         return text[..(maxChars - 1)].TrimEnd() + "…";
+    }
+
+    /// <summary>
+    /// The download must be this repository's release asset for the checked tag, with the installer
+    /// name the release workflow publishes for that tag. A beta tag keeps its suffix in the file name
+    /// (MetaQuestTrayTool-Setup-1.2.0-beta.1.exe), so the name is derived from the tag rather than
+    /// from the numeric version.
+    /// </summary>
+    internal static bool IsTrustedInstallerAsset(UpdateCheckResult update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        var url = update.InstallerDownloadUrl;
+        var fileName = update.InstallerFileName;
+        var tag = update.TagName;
+        if (url is null
+            || string.IsNullOrWhiteSpace(fileName)
+            || update.LatestVersion is null
+            || !IsReleaseTag(tag))
+        {
+            return false;
+        }
+
+        var tagVersion = ParseVersion(tag);
+        if (tagVersion is null || tagVersion != update.LatestVersion)
+        {
+            return false;
+        }
+
+        return string.Equals(fileName, InstallerFileNameForTag(tag!), StringComparison.OrdinalIgnoreCase)
+            && string.Equals(fileName, IOPath.GetFileName(fileName), StringComparison.Ordinal)
+            && url.IsAbsoluteUri
+            && url.Scheme == Uri.UriSchemeHttps
+            && string.Equals(url.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+            && url.IsDefaultPort
+            && string.IsNullOrEmpty(url.Query)
+            && string.Equals(
+                url.AbsolutePath,
+                $"/{Owner}/{Repo}/releases/download/{tag}/{fileName}",
+                StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool IsReleaseTag(string? tag) =>
