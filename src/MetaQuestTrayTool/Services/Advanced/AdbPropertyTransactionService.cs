@@ -9,6 +9,14 @@ public interface IHeadsetPropertyStore
 {
     string? Read(string serial, string name);
     void Write(string serial, string name, string value);
+
+    /// <summary>
+    /// Sets the property to an empty value. Android setprop cannot delete a property, but an empty
+    /// value reads back as empty, which integer readers treat like an unset property. Stores that cannot
+    /// clear leave the default, and restoration then reports that a reboot is required.
+    /// </summary>
+    void Clear(string serial, string name) =>
+        throw new NotSupportedException("This property store cannot clear a property.");
 }
 
 public enum PropertyPresence
@@ -212,6 +220,11 @@ public sealed class AdbPropertyTransactionService
                     return Fail(readError);
                 }
 
+                if (!string.IsNullOrWhiteSpace(original) && !IsRestorableValue(original))
+                {
+                    return Fail($"The current value of {name} cannot be restored safely through setprop, so it was not snapshotted. Nothing was written.");
+                }
+
                 tracked[name] = new TrackedHeadsetProperty
                 {
                     Name = name,
@@ -300,6 +313,20 @@ public sealed class AdbPropertyTransactionService
 
     public PropertyTransactionResult Restore(string serial, string? fingerprint) =>
         Restore(serial, fingerprint, onlyNames: null);
+
+    /// <summary>True when a readable snapshot for this headset still tracks <paramref name="name"/>.</summary>
+    public bool TracksProperty(string serial, string name)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(serial);
+        lock (_gate)
+        {
+            var snapshot = LoadRecovery();
+            return _corruptDetail is null
+                && snapshot is not null
+                && string.Equals(snapshot.Serial, serial, StringComparison.Ordinal)
+                && snapshot.Properties.Any(property => string.Equals(property.Name, name, StringComparison.Ordinal));
+        }
+    }
 
     /// <summary>
     /// Restores a subset of the snapshot and leaves every other tracked property untouched.
@@ -398,8 +425,22 @@ public sealed class AdbPropertyTransactionService
                         continue;
                     }
 
+                    if (!string.IsNullOrWhiteSpace(property.AppliedValue)
+                        && !string.Equals(current, property.AppliedValue, StringComparison.Ordinal))
+                    {
+                        conflict = true;
+                        details.Add($"{property.Name}: current '{current}' is not the applied '{property.AppliedValue}' and the original was absent. Left unchanged.");
+                        continue;
+                    }
+
+                    if (TryClear(serial, property.Name, details))
+                    {
+                        restoredNames.Add(property.Name);
+                        continue;
+                    }
+
                     incomplete = true;
-                    details.Add($"{property.Name}: original value was absent or empty. setprop cannot delete it. Reboot the headset to clear '{current}'.");
+                    details.Add($"{property.Name}: original value was absent or empty and '{current}' could not be cleared. Reboot the headset to clear it.");
                     continue;
                 }
 
@@ -626,8 +667,12 @@ public sealed class AdbPropertyTransactionService
         {
             if (property.OriginalPresence == PropertyPresence.AbsentOrEmpty)
             {
-                incomplete = true;
-                details.Add($"{property.Name}: cannot delete the original absent value. Reboot to clear.");
+                if (!TryClear(serial, property.Name, details))
+                {
+                    incomplete = true;
+                    details.Add($"{property.Name}: the original was absent and the written value could not be cleared. Reboot to clear.");
+                }
+
                 continue;
             }
 
@@ -659,6 +704,35 @@ public sealed class AdbPropertyTransactionService
             Details = details,
             Snapshot = LoadRecovery()
         };
+    }
+
+    internal static bool IsRestorableValue(string? value) => value is not null && ValuePattern.IsMatch(value);
+
+    private bool TryClear(string serial, string name, List<string> details)
+    {
+        try
+        {
+            _store.Clear(serial, name);
+        }
+        catch (NotSupportedException)
+        {
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or TimeoutException or ArgumentException)
+        {
+            details.Add($"{name}: clear failed ({ex.GetType().Name}).");
+            return false;
+        }
+
+        var readback = ReadQuiet(serial, name, out var readbackError);
+        if (readbackError is null && string.IsNullOrWhiteSpace(readback))
+        {
+            details.Add($"{name}: cleared to an empty value because the original was absent; readback is empty.");
+            return true;
+        }
+
+        details.Add($"{name}: clear readback was '{readback ?? "<unread>"}'.");
+        return false;
     }
 
     private string? ReadQuiet(string serial, string name, out string? error)
@@ -735,6 +809,22 @@ public sealed class AdbPropertyTransactionService
                 {
                     _corruptDetail = "missing snapshot";
                     return null;
+                }
+
+                foreach (var property in parsed.Properties)
+                {
+                    var name = property?.Name;
+                    if (property is null
+                        || name is null
+                        || !NamePattern.IsMatch(name)
+                        || !(name.StartsWith("debug.oculus.", StringComparison.Ordinal) || name.StartsWith("debug.q3pw.", StringComparison.Ordinal))
+                        || (property.OriginalPresence == PropertyPresence.Present && !IsRestorableValue(property.OriginalValue))
+                        || (property.OriginalPresence == PropertyPresence.AbsentOrEmpty && !string.IsNullOrEmpty(property.OriginalValue))
+                        || (property.AppliedValue is not null && !IsRestorableValue(property.AppliedValue)))
+                    {
+                        _corruptDetail = "unsafe property entry";
+                        return null;
+                    }
                 }
 
                 _memory = parsed;

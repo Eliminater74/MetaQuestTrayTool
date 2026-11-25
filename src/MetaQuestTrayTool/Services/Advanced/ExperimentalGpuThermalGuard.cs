@@ -51,6 +51,30 @@ public static class ExperimentalGpuThermalPolicy
         @"\b(severe|critical|emergency|shutdown)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>
+    /// AOSP ThermalManagerService prints the overall status as an integer ("Thermal Status: 3").
+    /// 0 none, 1 light, 2 moderate, 3 severe, 4 critical, 5 emergency, 6 shutdown.
+    /// </summary>
+    private static readonly Regex NumericStatus = new(
+        @"(?im)^\s*Thermal Status:\s*(?<n>\d+)\s*$",
+        RegexOptions.Compiled);
+
+    public const int SevereThermalStatus = 3;
+
+    /// <summary>Parses the overall Android thermal status from a dumpsys thermalservice dump.</summary>
+    public static int? ParseThermalStatus(string? dump)
+    {
+        if (string.IsNullOrWhiteSpace(dump))
+        {
+            return null;
+        }
+
+        var match = NumericStatus.Match(dump);
+        return match.Success && int.TryParse(match.Groups["n"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var status)
+            ? status
+            : null;
+    }
+
     public static ThermalGuardDecision Evaluate(ThermalReading? reading, DateTimeOffset nowUtc)
     {
         if (reading is null || !reading.HeadsetReachable)
@@ -72,6 +96,11 @@ public static class ExperimentalGpuThermalPolicy
         {
             return Restore(
                 $"Battery temperature is {temperature.ToString("0.0", CultureInfo.InvariantCulture)} C, which is at or above the {ExperimentalGpuPolicy.RefuseAtOrAboveCelsius.ToString("0", CultureInfo.InvariantCulture)} C application gate. {GateDisclaimer}");
+        }
+
+        if (ParseThermalStatus(reading.ThermalStatusText) is int status && status >= SevereThermalStatus)
+        {
+            return Restore($"Android thermal status is {status.ToString(CultureInfo.InvariantCulture)} (3 = severe or higher). " + GateDisclaimer);
         }
 
         if (!string.IsNullOrWhiteSpace(reading.ThermalStatusText) && SevereStatus.IsMatch(reading.ThermalStatusText))
@@ -832,10 +861,12 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
         {
             return JsonSerializer.Deserialize<ThermalLatchFile>(File.ReadAllText(_latchPath));
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
+            // Fail closed: an unreadable latch blocks automatic reapplication and writes nothing.
+            // The guard is created during application startup, so this must not throw.
             _pending = true;
-            _pendingSummary = "The thermal recovery file is unreadable. Automatic GPU level 7 reapplication stays blocked and nothing was written.";
+            _pendingSummary = "The thermal recovery file is unreadable (" + ex.GetType().Name + "). Automatic GPU level 7 reapplication stays blocked and nothing was written.";
             return null;
         }
     }

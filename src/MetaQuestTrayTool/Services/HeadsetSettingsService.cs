@@ -365,6 +365,11 @@ public sealed class HeadsetSettingsService
                 fingerprint = null;
             }
 
+            if (string.IsNullOrWhiteSpace(fingerprint))
+            {
+                throw new InvalidOperationException("Firmware fingerprint was not read. The experimental refresh rate was not written.");
+            }
+
             var transaction = transactions.Apply(quest.Serial, quest.Model, fingerprint, new Dictionary<string, string>
             {
                 [ExperimentalRefreshPolicy.RefreshProperty] = experimentalHz.ToString(CultureInfo.InvariantCulture)
@@ -390,7 +395,8 @@ public sealed class HeadsetSettingsService
                 displayDump);
             if (verification.Panel == PanelEvidence.Differs)
             {
-                var restored = transactions.Restore(quest.Serial, fingerprint, onlyNames: null, bootId: TryBootId(quest.Serial));
+                // Restore only the refresh property. A GPU level 7 override in the same snapshot is owned by the thermal watch.
+                var restored = transactions.Restore(quest.Serial, fingerprint, [ExperimentalRefreshPolicy.RefreshProperty], bootId: TryBootId(quest.Serial));
                 throw new InvalidOperationException(verification.Summary + Environment.NewLine + restored.ToDisplayText());
             }
 
@@ -398,6 +404,14 @@ public sealed class HeadsetSettingsService
         }
         else
         {
+            // No experimental rate is requested now. Release one this app wrote earlier before any
+            // standard rate is written, so the snapshot does not go stale and turn into a conflict.
+            var released = ReleaseOwnedExperimentalRefresh(quest.Serial);
+            if (released is not null)
+            {
+                applied.Add(released);
+            }
+
             var refresh = settings.RefreshRate switch
             {
                 HeadsetRefreshRate.Hz60 => 60,
@@ -507,6 +521,33 @@ public sealed class HeadsetSettingsService
         return summary;
     }
 
+    private string? ReleaseOwnedExperimentalRefresh(string serial)
+    {
+        if (!File.Exists(AppPaths.PropertyRecoveryFile))
+        {
+            return null;
+        }
+
+        var transactions = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile);
+        if (!transactions.TracksProperty(serial, ExperimentalRefreshPolicy.RefreshProperty))
+        {
+            return null;
+        }
+
+        string? fingerprint;
+        try
+        {
+            fingerprint = _adb.GetProp(serial, "ro.build.fingerprint");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
+        {
+            fingerprint = null;
+        }
+
+        var restored = transactions.Restore(serial, fingerprint, [ExperimentalRefreshPolicy.RefreshProperty], TryBootId(serial));
+        return "Experimental refresh is not requested; restoring the rate this app wrote earlier. " + restored.Summary;
+    }
+
     private ExperimentalGpuDecision ResolveExperimentalGpu(HeadsetSettings settings, AdbDevice quest)
     {
         if (!settings.ExperimentalGpuMaximumEnabled)
@@ -564,6 +605,7 @@ public sealed class HeadsetSettingsService
         public AdbHeadsetPropertyStore(AdbService adb) => _adb = adb;
         public string? Read(string serial, string name) => _adb.GetProp(serial, name);
         public void Write(string serial, string name, string value) => _adb.SetProp(serial, name, value);
+        public void Clear(string serial, string name) => _adb.ClearProp(serial, name);
     }
 
     public string ResetDocumentedOverrides(HeadsetSettings settings)

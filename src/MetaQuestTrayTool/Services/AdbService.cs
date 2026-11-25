@@ -809,6 +809,28 @@ public sealed class AdbService
         return $"{name}={value}";
     }
 
+    /// <summary>
+    /// adb joins shell arguments into one device command line, so an empty argument would vanish and
+    /// leave setprop with one argument. The empty value is quoted for the device shell instead. Only
+    /// plain property names are accepted because the name is part of that command line.
+    /// </summary>
+    public string ClearProp(string serial, string name)
+    {
+        Run("-s", serial, "shell", BuildClearPropCommand(name));
+        return $"{name}=<empty>";
+    }
+
+    internal static string BuildClearPropCommand(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)
+            || !System.Text.RegularExpressions.Regex.IsMatch(name, @"^debug\.[A-Za-z0-9._]{1,120}$"))
+        {
+            throw new ArgumentException("Only debug.* property names with letters, digits, dots, and underscores can be cleared.", nameof(name));
+        }
+
+        return "setprop " + name + " ''";
+    }
+
     public string Shell(string serial, string command) => Run("-s", serial, "shell", command);
 
     public Task<string> ShellAsync(string serial, string command, CancellationToken cancellationToken = default) =>
