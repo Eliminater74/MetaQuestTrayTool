@@ -6,11 +6,12 @@ Host-side tests use simulated stores, parsers, and offscreen WPF rendering. **No
 
 | Area | Test class | Cases |
 | --- | --- | --- |
-| Theme resources, Expander, ScrollBar, Headset section, label wrapping | `ThemeResourceTests` | 13 |
+| Theme resources, Expander, ScrollBar, Headset section, label and check box wrapping | `ThemeResourceTests` | 14 |
 | Updater installer trust | `UpdateInstallerTrustTests` | 18 |
 | Restore clear, unsafe values, thermal status, latch, refresh release | `PropertyRestoreHardeningTests`, `ExperimentalRefreshReleaseTests` | 31 |
 | Thermal disclosure text | `ThermalDisclosureTests` | 1 |
 | Settings import review | `SettingsImportReviewTests` | 4 |
+| Restore ownership for unset originals | `AbsentOriginalOwnershipTests` | 1 |
 
 ## Physical validation requests for community testers
 
@@ -50,3 +51,8 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 ### TST-004 · Settings import end-to-end without touching %AppData%
 - **Priority / Status:** P3 · PLANNED
 - **Description:** `AppPaths` is static and points at the real profile. Allow an override for tests (environment variable read once at startup, or an injected path provider) so `SettingsService.Import` can be tested end-to-end.
+
+### TST-005 · WPF STA tests run in one non-parallel collection
+- **Priority / Status:** P2 · COMPLETED
+- **Description:** `WpfTestCollection` (`DisableParallelization = true`) holds every test class that creates WPF objects on its own STA thread. New WPF tests must join it, or the test host can deadlock intermittently.
+- **Commit:** `1ec16f3`

@@ -28,10 +28,10 @@ Design constraints: keep the OTT-style shell and the Pure Black / Dark / Light p
 
 ### UI-003 · Controls clipped at default or minimum window width
 - **Priority / Status:** P2 · AUTOMATED TESTS PASSED
-- **Description:** Headset (CPU/GPU, FFR, apply/proximity/guardian), Service & Startup (OVRService row, CoreChannel row, status text), Game Settings (apply row), Advanced (update text), Power Options (plan text), and the Capture FPS label now wrap.
+- **Description:** Headset (CPU/GPU, FFR, apply/proximity/guardian), Service & Startup (OVRService row, CoreChannel row, status text), Game Settings (apply row), Advanced (update text), Power Options (plan text), the Capture FPS label, and long check box labels (template change in `7171689`) now wrap.
 - **Acceptance:** No interactive control or label extends past the content width at 658 px (default 980 px window) or 538 px (860 px minimum).
 - **Tests:** `FixedWidthHeadsetLabelsWrapInsteadOfClipping`; the full-page scan is not yet a committed test (UI-006).
-- **Commit:** `b744f3c`
+- **Commit:** `b744f3c`, `7171689`
 
 ### UI-004 · Remaining system-styled controls
 - **Priority / Status:** P3 · PLANNED

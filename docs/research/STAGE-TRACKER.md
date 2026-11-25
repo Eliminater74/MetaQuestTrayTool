@@ -109,3 +109,33 @@ Host verification after those commits, on 2026-11-24:
 - `scripts/Test-Coverage.ps1`: line coverage 17.80%, floor 8%.
 - `scripts/build-installer.ps1` wrote `dist/MetaQuestTrayTool-Setup-1.1.37.exe` (75.6 MB), its SHA-256 file, and `publish/win-x64/overlay/MetaQuestTrayTool.Overlay.exe`. The installer was not published.
 - No physical headset, ALVR server, Pyrowave dashboard, or SteamVR session was used. The installer was not run against a machine that already had the companion open, and it was not installed into a path containing spaces.
+
+## Independent engineering audit (2026-11-25)
+
+Start: `6cdc3ee61e8acfae8618ce58ad6ca6d6d7e884a3`. Findings and roadmap: [../TODO/01-AUDIT-FINDINGS.md](../TODO/01-AUDIT-FINDINGS.md), [../TODO/MASTER-TODO.md](../TODO/MASTER-TODO.md).
+
+| Commit | What changed |
+| --- | --- |
+| `b744f3c` | Advanced & Experimental Options expander readable in every theme; themed scroll bars; clipped rows wrap. |
+| `ec2336e` | Updater download step accepts the beta installer name the check selects. |
+| `a317f2a` | Restore clears an unset original; unsafe restore values refused; numeric Android thermal status; latch fails closed; experimental refresh released when turned off. |
+| `4ea614f` | Thermal disclosure matches Meta's documentation that a pin overrides the OS severe-throttling step. |
+| `18a2ec0` | Settings import treated as untrusted. |
+| `3cf475c` | Research record for CPU/GPU levels, pins, and thermal effects. |
+| `1daa080` | `docs/TODO/` planning system. |
+| `b90e1e8` | Self-review: clear only with a recorded applied value; null imported profiles dropped. |
+| `1ec16f3` | WPF STA tests in one non-parallel collection (intermittent test-host deadlock). |
+| `7171689` | Long check box labels wrap. |
+
+Final host verification on 2026-11-25:
+
+- `dotnet restore MetaQuestTrayTool.sln -r win-x64 --locked-mode`: up to date.
+- Debug build, `--no-incremental`: succeeded, 0 warnings, 0 errors.
+- Release build, `--no-incremental`: succeeded, 0 warnings, 0 errors.
+- `dotnet test -c Release --no-build --blame-hang-timeout 120s --collect:"XPlat Code Coverage"`: 481 passed, 0 failed, 0 skipped (baseline 412).
+- `scripts/Test-Coverage.ps1`: line coverage 19.22 %, floor 8 %.
+- `dotnet list package --vulnerable --include-transitive`: no vulnerable packages in any project.
+- Self-contained publish (ReadyToRun, win-x64) to a temp folder outside the repo: `MetaQuestTrayTool.exe`, `platform-tools/adb.exe`, and `overlay/MetaQuestTrayTool.Overlay.exe` present.
+- Desktop UI: offscreen renders of the Headset page in Pure Black, Dark, and Light, and a layout scan of every page at the default (658 px) and minimum (538 px) content width. The running tray was not launched from source because the installed tray was running (single instance) and settings paths cannot be redirected.
+- The installer was not built. The version, tags, and releases were not changed. No physical headset was used.
+

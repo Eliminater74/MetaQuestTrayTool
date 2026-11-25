@@ -6,8 +6,8 @@ Generated from the category files on 2026-11-25; edit the category file, then up
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 146 |
-| Completed | 1 |
+| Items tracked (category items + hardware validation requests) | 147 |
+| Completed | 2 |
 | Open (anything not COMPLETED) | 145 |
 | Open by priority | P1: 15 · P2: 47 · P3: 57 · P4: 26 |
 | Fixed this audit with automated tests, awaiting hardware or in-app confirmation | 10 (`AUTOMATED TESTS PASSED`) |
@@ -170,6 +170,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | TST-002 | Coverage floor | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-003 | Thermal guard timing tests without sleeps | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-004 | Settings import end-to-end without touching %AppData% | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| TST-005 | WPF STA tests run in one non-parallel collection | P2 | COMPLETED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | REL-001 | Updater accepts the beta installer name | P1 | AUTOMATED TESTS PASSED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-002 | Released beta.1 updater cannot reach the next 1.2.0 build | P1 | BLOCKED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-003 | Updater end-to-end test before release | P1 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |

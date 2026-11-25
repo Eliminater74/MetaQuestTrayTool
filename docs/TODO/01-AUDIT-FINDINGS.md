@@ -44,6 +44,9 @@ P0 critical security/corruption/safety · P1 major correctness/regression · P2 
 | AUD-018 | P3 | ALVR editor, Pyrowave control, and provider classifier are library-only | Documented | PRV-002, PRV-003, PRV-004 |
 | AUD-019 | P3 | Rift / Rift S not identified; Quest-only pages shown without explanation | Open | LEG-001 |
 | AUD-020 | P3 | Voice Commands slider and ScrollViewer corner use system styling | Open | UI-004 |
+| AUD-024 | P3 | Long check box labels could not wrap (template used a horizontal StackPanel) | Fixed | `7171689` · UI-003 |
+| AUD-025 | P2 | Parallel WPF STA test classes could deadlock the test host (intermittent CI hang) | Fixed | `1ec16f3` · TST-005 |
+| AUD-026 | P3 | `b90e1e8` self-review: clear required a recorded applied value; null imported profiles dropped | Fixed | `b90e1e8` · GPU-001, SEC-002 |
 | AUD-021 | Info | Overlay pipe: 128-bit per-process token, fixed-time compare, current-user ACL, 1024-byte line limit | No defect | — |
 | AUD-022 | Info | Process termination limited to user-configured overlay names (with a never-kill list), owned children, and SteamVR runtime processes on restart | No defect | — |
 | AUD-023 | Info | No `adb kill-server`; `adb disconnect` only for the saved host:port | No defect | — |
@@ -95,3 +98,9 @@ P0 critical security/corruption/safety · P1 major correctness/regression · P2 
 
 ### AUD-013 … AUD-020
 See the linked TODO items; each has reproduction notes and acceptance criteria.
+
+### AUD-024 — Check box labels could not wrap (P3, fixed)
+- The implicit CheckBox template put the box and label in a horizontal `StackPanel`, so a label always had unlimited width. At the minimum window width, Service & Startup's NO_UPDATES option ran about 95 px past the edge. The template is now a two-column Grid with wrapping text. Test: `LongCheckBoxLabelsWrapInsteadOfRunningPastTheEdge`.
+
+### AUD-025 — WPF tests could deadlock in parallel (P2, fixed, test-only)
+- xUnit runs classes in parallel; `ThemeResourceTests` (new) and `HotKeysLayoutTests` both build WPF objects on their own STA threads. Under extra WPF load the host hung in 2 of 3 runs (blame hang dumps). All STA WPF test classes now share a non-parallel collection; 6 of 6 runs passed under the same load. The tray app has one UI dispatcher and is not affected.
