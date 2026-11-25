@@ -147,11 +147,20 @@ public partial class AdvancedPage : System.Windows.Controls.UserControl, IShellP
 
         try
         {
-            App.Instance.Settings.Import(dialog.FileName);
+            var review = App.Instance.Settings.Import(dialog.FileName);
             App.Instance.ReloadFeatureWatchers();
-            App.Instance.Log.Info("Imported settings from " + dialog.FileName);
+            App.Instance.Log.Info("Imported settings from " + System.IO.Path.GetFileName(dialog.FileName) + ". " + review.ToDisplayText());
             Refresh();
-            StatusText.Text = "Imported. Hotkeys, voice, announcements, and watchers were reloaded.";
+            StatusText.Text = "Imported. Hotkeys, voice, announcements, and watchers were reloaded." + Environment.NewLine + review.ToDisplayText();
+            if (review.NeedsReview || review.DisabledExperimental.Count > 0)
+            {
+                System.Windows.MessageBox.Show(
+                    Window.GetWindow(this),
+                    review.ToDisplayText(),
+                    App.AppName,
+                    MessageBoxButton.OK,
+                    review.NeedsReview ? MessageBoxImage.Warning : MessageBoxImage.Information);
+            }
         }
         catch (Exception ex)
         {

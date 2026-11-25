@@ -5,6 +5,46 @@ using MetaQuestTrayTool.Models;
 
 namespace MetaQuestTrayTool.Services;
 
+public sealed class SettingsImportReview
+{
+    public IReadOnlyList<string> DisabledExperimental { get; init; } = [];
+    public int HeadsetAdbCommands { get; init; }
+    public int GlobalCliCommands { get; init; }
+    public int GlobalAdbCommands { get; init; }
+    public int ProfileCommands { get; init; }
+    public int ProfilesWithLaunchArguments { get; init; }
+    public int OverlayProcessesClosedOnConnect { get; init; }
+    public bool TrustedHeadsetCheckOff { get; init; }
+
+    public bool NeedsReview =>
+        HeadsetAdbCommands + GlobalCliCommands + GlobalAdbCommands + ProfileCommands + ProfilesWithLaunchArguments + OverlayProcessesClosedOnConnect > 0
+        || TrustedHeadsetCheckOff;
+
+    public string ToDisplayText()
+    {
+        var lines = new List<string>();
+        if (DisabledExperimental.Count > 0)
+        {
+            lines.Add("Turned off because imported files are not trusted: " + string.Join(", ", DisabledExperimental) + ". Opt in again on the Headset page if you want them.");
+        }
+
+        if (NeedsReview)
+        {
+            var parts = new List<string>();
+            if (HeadsetAdbCommands > 0) parts.Add($"{HeadsetAdbCommands} headset ADB command line(s) (Headset page)");
+            if (GlobalAdbCommands > 0) parts.Add($"{GlobalAdbCommands} global headset ADB line(s) (Game Settings)");
+            if (GlobalCliCommands > 0) parts.Add($"{GlobalCliCommands} Debug Tool CLI line(s) (Game Settings)");
+            if (ProfileCommands > 0) parts.Add($"{ProfileCommands} command line(s) in game profiles");
+            if (ProfilesWithLaunchArguments > 0) parts.Add($"{ProfilesWithLaunchArguments} profile(s) with launch arguments");
+            if (OverlayProcessesClosedOnConnect > 0) parts.Add($"{OverlayProcessesClosedOnConnect} process name(s) closed on Link connect");
+            if (TrustedHeadsetCheckOff) parts.Add("the trusted-headset check is off");
+            lines.Add("Review before your next headset or game session: " + string.Join("; ", parts) + ". These run or apply automatically.");
+        }
+
+        return lines.Count == 0 ? "No experimental opt-ins or command lines were imported." : string.Join(Environment.NewLine, lines);
+    }
+}
+
 public sealed class SettingsService
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -174,7 +214,12 @@ public sealed class SettingsService
         }
     }
 
-    public void Import(string path)
+    /// <summary>
+    /// Replaces settings and profiles with a backup file. The file is treated as untrusted: experimental
+    /// headset opt-ins are turned off, and the returned review lists imported content that can run commands
+    /// or close processes so the user can check it before a headset or game session uses it.
+    /// </summary>
+    public SettingsImportReview Import(string path)
     {
         var json = File.ReadAllText(path);
         AppSettings? settings = null;
@@ -192,15 +237,88 @@ public sealed class SettingsService
         }
 
         settings ??= JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+        if (settings is null)
+        {
+            throw new InvalidOperationException("The backup file could not be read.");
+        }
+
+        var review = SanitizeImported(settings);
         lock (_saveLock)
         {
-            Current = settings ?? throw new InvalidOperationException("The backup file could not be read.");
+            Current = settings;
             EnsureGlobalDefaults();
             UsedFallbackSettings = false;
             RestoredFromBackup = false;
             _profileStore.Save(Current.Profiles);
             SaveUnlocked();
         }
+
+        return review;
+    }
+
+    /// <summary>
+    /// Turns off experimental headset opt-ins in imported settings and counts imported content that can
+    /// execute. Nothing here runs a command.
+    /// </summary>
+    internal static SettingsImportReview SanitizeImported(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var disabled = new List<string>();
+        var headset = settings.Headset ??= new HeadsetSettings();
+        if (headset.ExperimentalGpuMaximumEnabled)
+        {
+            headset.ExperimentalGpuMaximumEnabled = false;
+            disabled.Add("Quest 3 experimental GPU level 7");
+        }
+
+        if (headset.ExperimentalRefreshEnabled || headset.ExperimentalRefreshHz is not null)
+        {
+            headset.ExperimentalRefreshEnabled = false;
+            headset.ExperimentalRefreshHz = null;
+            disabled.Add("experimental 144/207 Hz refresh");
+        }
+
+        var profiles = settings.Profiles ??= [];
+        var profileOptIns = 0;
+        var profileCommands = 0;
+        var launchArguments = 0;
+        foreach (var profile in profiles)
+        {
+            if (profile is null)
+            {
+                continue;
+            }
+
+            if (profile.Pcvr is { } pcvr && (pcvr.ExperimentalGpuMaximum is not null || pcvr.ExperimentalRefreshHz is not null))
+            {
+                pcvr.ExperimentalGpuMaximum = null;
+                pcvr.ExperimentalRefreshHz = null;
+                profileOptIns++;
+            }
+
+            profileCommands += profile.CustomCommands.CliCommands.Count + profile.CustomCommands.AdbCommands.Count;
+            if (!string.IsNullOrWhiteSpace(profile.LaunchArguments))
+            {
+                launchArguments++;
+            }
+        }
+
+        if (profileOptIns > 0)
+        {
+            disabled.Add($"experimental headset preferences in {profileOptIns} game profile(s)");
+        }
+
+        return new SettingsImportReview
+        {
+            DisabledExperimental = disabled,
+            HeadsetAdbCommands = headset.CustomAdbCommands.Count,
+            GlobalCliCommands = settings.CustomCommands.CliCommands.Count,
+            GlobalAdbCommands = settings.CustomCommands.AdbCommands.Count,
+            ProfileCommands = profileCommands,
+            ProfilesWithLaunchArguments = launchArguments,
+            OverlayProcessesClosedOnConnect = settings.CloseOverlaysOnLinkConnect ? settings.OverlayCloseProcesses?.Count ?? 0 : 0,
+            TrustedHeadsetCheckOff = !headset.RequireTrustedHeadset
+        };
     }
 
     private void SaveUnlocked()
