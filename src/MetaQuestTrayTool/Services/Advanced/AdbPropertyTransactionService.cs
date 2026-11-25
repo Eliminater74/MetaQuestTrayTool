@@ -425,8 +425,15 @@ public sealed class AdbPropertyTransactionService
                         continue;
                     }
 
-                    if (!string.IsNullOrWhiteSpace(property.AppliedValue)
-                        && !string.Equals(current, property.AppliedValue, StringComparison.Ordinal))
+                    if (string.IsNullOrWhiteSpace(property.AppliedValue))
+                    {
+                        // Without a recorded applied value this app cannot show it owns the current value.
+                        incomplete = true;
+                        details.Add($"{property.Name}: original value was absent and no applied value was recorded, so '{current}' was not cleared. Reboot the headset to clear it.");
+                        continue;
+                    }
+
+                    if (!string.Equals(current, property.AppliedValue, StringComparison.Ordinal))
                     {
                         conflict = true;
                         details.Add($"{property.Name}: current '{current}' is not the applied '{property.AppliedValue}' and the original was absent. Left unchanged.");

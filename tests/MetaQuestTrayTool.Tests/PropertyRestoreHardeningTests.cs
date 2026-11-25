@@ -376,3 +376,49 @@ public class ThermalDisclosureTests
         Assert.Contains("overrides", refusal, StringComparison.Ordinal);
     }
 }
+
+public class AbsentOriginalOwnershipTests
+{
+    [Fact]
+    public void ASnapshotWithoutAnAppliedValueIsNotCleared()
+    {
+        var store = new OwnershipStore();
+        store.Write("quest", "debug.oculus.gpuLevel", "7");
+        var path = Path.Combine(Path.GetTempPath(), "mqt-owner-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var snapshot = new AdbPropertySnapshot
+            {
+                Serial = "quest",
+                Fingerprint = "fp",
+                CapturedUtc = DateTimeOffset.UtcNow,
+                Properties = [new TrackedHeadsetProperty { Name = "debug.oculus.gpuLevel", OriginalPresence = PropertyPresence.AbsentOrEmpty }]
+            };
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(snapshot));
+
+            var restored = new AdbPropertyTransactionService(store, path).Restore("quest", "fp", ["debug.oculus.gpuLevel"]);
+
+            Assert.Equal(PropertyTransactionStatus.Incomplete, restored.Status);
+            Assert.Equal(0, store.Clears);
+            Assert.Equal("7", store.Read("quest", "debug.oculus.gpuLevel"));
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    private sealed class OwnershipStore : IHeadsetPropertyStore
+    {
+        private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
+        public int Clears { get; private set; }
+        public string? Read(string serial, string name) =>
+            _values.TryGetValue(serial + "|" + name, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
+        public void Write(string serial, string name, string value) => _values[serial + "|" + name] = value;
+        public void Clear(string serial, string name)
+        {
+            Clears++;
+            _values[serial + "|" + name] = string.Empty;
+        }
+    }
+}

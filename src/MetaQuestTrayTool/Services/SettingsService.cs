@@ -279,6 +279,7 @@ public sealed class SettingsService
         }
 
         var profiles = settings.Profiles ??= [];
+        profiles.RemoveAll(profile => profile is null);
         var profileOptIns = 0;
         var profileCommands = 0;
         var launchArguments = 0;

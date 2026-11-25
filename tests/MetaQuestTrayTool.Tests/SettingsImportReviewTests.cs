@@ -92,5 +92,7 @@ public class SettingsImportReviewTests
         Assert.False(settings.Headset.ExperimentalGpuMaximumEnabled);
         Assert.Equal(0, review.HeadsetAdbCommands);
         Assert.Single(review.DisabledExperimental);
+        Assert.Single(settings.Profiles);
+        Assert.All(settings.Profiles, profile => Assert.NotNull(profile));
     }
 }
