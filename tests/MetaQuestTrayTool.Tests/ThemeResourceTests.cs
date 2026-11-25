@@ -16,6 +16,7 @@ namespace MetaQuestTrayTool.Tests;
 /// Theme regressions for the Pure Black, Dark, and Light palettes. These render real WPF templates
 /// from App.xaml on an STA thread without starting the tray application.
 /// </summary>
+[Collection(WpfTestCollection.Name)]
 public class ThemeResourceTests
 {
     private const double TextContrast = 4.5;

@@ -6,6 +6,7 @@ using System.Xml.Linq;
 
 namespace MetaQuestTrayTool.Tests;
 
+[Collection(WpfTestCollection.Name)]
 public class HotKeysLayoutTests
 {
     [Theory]

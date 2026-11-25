@@ -4,6 +4,7 @@ using MetaQuestTrayTool.Views;
 
 namespace MetaQuestTrayTool.Tests;
 
+[Collection(WpfTestCollection.Name)]
 public class NumericControlTests
 {
     [Fact]
