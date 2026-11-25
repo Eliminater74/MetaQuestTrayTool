@@ -496,7 +496,12 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="CheckBox">
-            <StackPanel Orientation="Horizontal">
+            <!-- Two columns so a long label wraps in narrow layouts instead of running past the edge. -->
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+              </Grid.ColumnDefinitions>
               <Border x:Name="Box"
                       Width="18"
                       Height="18"
@@ -504,7 +509,7 @@
                       BorderBrush="{DynamicResource AppAccentBrush}"
                       BorderThickness="1.5"
                       CornerRadius="3"
-                      VerticalAlignment="Center">
+                      VerticalAlignment="Top">
                 <Path x:Name="Mark"
                       Data="M 3,9 L 7,13 L 15,4"
                       Stroke="{DynamicResource AppAccentBrush}"
@@ -516,12 +521,23 @@
                       HorizontalAlignment="Center"
                       VerticalAlignment="Center"/>
               </Border>
-              <ContentPresenter Margin="10,0,0,0"
+              <ContentPresenter Grid.Column="1"
+                                Margin="10,0,0,0"
+                                HorizontalAlignment="Left"
                                 VerticalAlignment="Center"
                                 RecognizesAccessKey="True"
                                 TextElement.Foreground="{DynamicResource AppTextBrush}"
-                                TextElement.FontSize="13"/>
-            </StackPanel>
+                                TextElement.FontSize="13">
+                <ContentPresenter.Resources>
+                  <Style TargetType="AccessText">
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                  </Style>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                  </Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
+            </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>

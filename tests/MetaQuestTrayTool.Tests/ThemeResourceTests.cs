@@ -156,6 +156,35 @@ public class ThemeResourceTests
     }
 
     [Fact]
+    public void LongCheckBoxLabelsWrapInsteadOfRunningPastTheEdge()
+    {
+        RunSta(() =>
+        {
+            var host = ThemedHost(AppTheme.Black, out _);
+            var shortBox = new CheckBox { Content = "Apply on tool start" };
+            var longBox = new CheckBox
+            {
+                Content = "Optional: when enabling PreventDashLaunch, also set CoreChannel to NO_UPDATES (blocks Meta updates)"
+            };
+            var panel = new StackPanel { Width = 300 };
+            panel.Children.Add(shortBox);
+            panel.Children.Add(longBox);
+            host.Child = panel;
+            Layout(host, 300, 400);
+
+            foreach (var block in Descendants<TextBlock>(longBox))
+            {
+                var bounds = block.TransformToAncestor(host).TransformBounds(new Rect(block.RenderSize));
+                Assert.True(bounds.Right <= 300.5, $"Check box text ends at {bounds.Right:0.#}, past the 300 px panel.");
+            }
+
+            Assert.True(longBox.ActualHeight > shortBox.ActualHeight + 8, "A long label should wrap onto more lines.");
+            var box = (Border)longBox.Template.FindName("Box", longBox);
+            Assert.Equal(VerticalAlignment.Top, box.VerticalAlignment);
+        });
+    }
+
+    [Fact]
     public void HeadsetAdvancedSectionIsDiscoverableAndStaysOptIn()
     {
         var xaml = XDocument.Parse(File.ReadAllText(System.IO.Path.Combine(FindRepoDirectory("src/MetaQuestTrayTool"), "Views", "Pages", "HeadsetPage.xaml")));
