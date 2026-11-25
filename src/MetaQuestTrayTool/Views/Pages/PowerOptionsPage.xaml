@@ -49,7 +49,7 @@
                   ToolTip="After sleep/hibernate, restart OVRService so Link recovers more reliably."/>
       </Grid>
 
-      <TextBlock x:Name="ActivePlanText" Margin="0,4,0,12" Foreground="{DynamicResource AppMutedBrush}"/>
+      <TextBlock x:Name="ActivePlanText" Margin="0,4,0,12" Foreground="{DynamicResource AppMutedBrush}" TextWrapping="Wrap"/>
 
       <StackPanel Orientation="Horizontal">
         <Button Content="Apply VR plan" Style="{StaticResource AccentButtonStyle}" Click="ApplyVr_Click"

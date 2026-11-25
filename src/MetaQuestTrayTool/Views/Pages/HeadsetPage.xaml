@@ -82,12 +82,16 @@
         </Grid.RowDefinitions>
 
         <TextBlock Grid.Row="0" Text="CPU / GPU levels" VerticalAlignment="Center" Margin="0,0,0,8"/>
-        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
-          <TextBlock Text="CPU" VerticalAlignment="Center" Margin="0,0,6,0"/>
-          <ComboBox x:Name="CpuBox" Padding="6" SelectionChanged="ComboPersist_Changed"/>
-          <TextBlock Text="GPU" VerticalAlignment="Center" Margin="12,0,6,0"/>
-          <ComboBox x:Name="GpuBox" Padding="6" SelectionChanged="ComboPersist_Changed"/>
-        </StackPanel>
+        <WrapPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,2">
+          <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
+            <TextBlock Text="CPU" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox x:Name="CpuBox" Padding="6" SelectionChanged="ComboPersist_Changed"/>
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+            <TextBlock Text="GPU" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <ComboBox x:Name="GpuBox" Padding="6" SelectionChanged="ComboPersist_Changed"/>
+          </StackPanel>
+        </WrapPanel>
 
         <TextBlock Grid.Row="1" Text="Texture size" VerticalAlignment="Center" Margin="0,0,0,8"/>
         <ComboBox x:Name="TextureBox" Grid.Row="1" Grid.Column="1" MaxWidth="320" HorizontalAlignment="Left" Padding="6" Margin="0,0,0,8" SelectionChanged="ComboPersist_Changed"
@@ -98,19 +102,29 @@
                   ToolTip="Display refresh rate (Hz) via ADB. Higher is smoother; needs a headset that supports the mode."/>
 
         <TextBlock Grid.Row="3" Text="FFR" VerticalAlignment="Center" Margin="0,0,0,8"/>
-        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,8">
-          <ComboBox x:Name="FoveationModeBox" Padding="6" SelectionChanged="ComboPersist_Changed"
+        <WrapPanel Grid.Row="3" Grid.Column="1" Margin="0,0,0,2">
+          <ComboBox x:Name="FoveationModeBox" Padding="6" Margin="0,0,8,6" SelectionChanged="ComboPersist_Changed"
                     ToolTip="Dynamic allows runtime adjustment in supported apps. App default does not clear a live override; reboot to clear."/>
-          <ComboBox x:Name="FfrBox" Padding="6" Margin="8,0,0,0" SelectionChanged="ComboPersist_Changed"
+          <ComboBox x:Name="FfrBox" Padding="6" Margin="0,0,0,6" SelectionChanged="ComboPersist_Changed"
                     ToolTip="Fixed mode only. Higher levels reduce peripheral detail to save GPU work. High Top is legacy/VrApi; OpenXR treats it like High."/>
-        </StackPanel>
+        </WrapPanel>
 
         <TextBlock Grid.Row="4" Text="Chromatic aberration" VerticalAlignment="Center" Margin="0,0,0,8"/>
         <ComboBox x:Name="ChromaBox" Grid.Row="4" Grid.Column="1" MaxWidth="320" HorizontalAlignment="Left" Padding="6" Margin="0,0,0,8" SelectionChanged="ComboPersist_Changed"
                   ToolTip="Chromatic aberration correction. On is usually correct; Off can look sharper but may show color fringing."/>
       </Grid>
 
-      <Expander Header="Experimental headset rendering" IsExpanded="False" Margin="0,4,0,12">
+      <Expander x:Name="AdvancedExperimentalExpander" IsExpanded="False" Margin="0,4,0,12"
+                AutomationProperties.Name="Advanced and Experimental Options">
+        <Expander.Header>
+          <StackPanel ToolTip="Click to show or hide advanced headset rendering, Quest 3 GPU level 7, and experimental refresh-rate controls. Nothing here is applied until you opt in and apply.">
+            <TextBlock Text="Advanced &amp; Experimental Options" FontSize="14" FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppAccentBrush}" TextWrapping="Wrap"/>
+            <TextBlock Margin="0,3,0,0" FontWeight="Normal" TextWrapping="Wrap"
+                       Foreground="{DynamicResource AppMutedBrush}"
+                       Text="Advanced headset rendering (Quest Pro local dimming, subsampled foveation), Quest 3 experimental GPU level 7, and experimental 144 / 207 Hz refresh requests. Everything here stays off until you opt in."/>
+          </StackPanel>
+        </Expander.Header>
         <Grid Margin="0,10,0,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="200"/>
@@ -160,7 +174,9 @@
         <ComboBox x:Name="CaptureSizeBox" Grid.Row="0" Grid.Column="1" MaxWidth="320" HorizontalAlignment="Left" Padding="6" Margin="0,0,0,8" SelectionChanged="ComboPersist_Changed"
                   ToolTip="Headset capture / casting resolution. Higher looks better when recording; uses more encode bandwidth."/>
 
-        <TextBlock Grid.Row="1" Text="Capture FPS (legacy / firmware-dependent)" VerticalAlignment="Center" Margin="0,0,0,8"/>
+        <TextBlock Grid.Row="1" VerticalAlignment="Center" Margin="0,0,12,8" TextWrapping="Wrap"
+                   Text="Capture FPS (legacy / firmware-dependent)"
+                   ToolTip="Legacy debug.oculus.capture.fps override. Firmware support is unverified."/>
         <ComboBox x:Name="CaptureFpsBox" Grid.Row="1" Grid.Column="1" MaxWidth="320" HorizontalAlignment="Left" Padding="6" Margin="0,0,0,8" SelectionChanged="ComboPersist_Changed"
                   ToolTip="Legacy debug.oculus.capture.fps override. Firmware support is unverified; pair with Full-rate capture if you have confirmed your headset honors it."/>
 
@@ -196,20 +212,20 @@
       <TextBlock Style="{StaticResource PageHintStyle}" Margin="0,0,0,8"
                  Text="Smart screenshot prefers Quest Link / Air Link mirror capture when active. ADB screenshot is still here for standalone, Steam Link, USB, or wireless ADB."/>
 
-      <StackPanel Orientation="Horizontal" Margin="0,16,0,8">
-        <Button Content="Apply to headset now" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click"
+      <WrapPanel Margin="0,16,0,0">
+        <Button Content="Apply to headset now" Style="{StaticResource AccentButtonStyle}" Margin="0,0,8,8" Click="Apply_Click"
                 ToolTip="Push all quality, capture, and custom ADB commands to the connected trusted headset now."/>
-        <Button Content="Reset live ADB overrides" Style="{StaticResource GhostButtonStyle}" Click="ResetOverrides_Click"
+        <Button Content="Reset live ADB overrides" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="ResetOverrides_Click"
                 ToolTip="Write only documented defaults for texture, refresh, and capture props. Reboot clears overrides where Meta does not document a safe default."/>
-        <Button Content="Enable proximity" Style="{StaticResource GhostButtonStyle}" Click="ProxOn_Click"
+        <Button Content="Enable proximity" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="ProxOn_Click"
                 ToolTip="Re-enable the proximity sensor so the headset sleeps when you take it off."/>
-        <Button Content="Disable proximity" Style="{StaticResource GhostButtonStyle}" Click="ProxOff_Click"
+        <Button Content="Disable proximity" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="ProxOff_Click"
                 ToolTip="Disable proximity so the display stays on when the headset is off your head (dev / capture)."/>
-        <Button Content="Pause guardian" Style="{StaticResource GhostButtonStyle}" Click="GuardianPause_Click"
+        <Button Content="Pause guardian" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="GuardianPause_Click"
                 ToolTip="Temporarily pause Guardian / boundary so you can move freely (use carefully)."/>
-        <Button Content="Resume guardian" Style="{StaticResource GhostButtonStyle}" Click="GuardianResume_Click"
+        <Button Content="Resume guardian" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="GuardianResume_Click"
                 ToolTip="Restore Guardian / boundary after pausing it."/>
-      </StackPanel>
+      </WrapPanel>
 
       <TextBlock Text="Paste text to headset" Style="{StaticResource SettingLabelStyle}" Margin="0,8,0,6"/>
       <TextBlock Style="{StaticResource PageHintStyle}"

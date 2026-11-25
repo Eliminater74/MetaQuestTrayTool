@@ -23,6 +23,202 @@
     <SolidColorBrush x:Key="AppTooltipBackgroundBrush" Color="#0B2838"/>
     <SolidColorBrush x:Key="AppTooltipForegroundBrush" Color="#D4F5FF"/>
     <SolidColorBrush x:Key="AppTooltipBorderBrush" Color="#3DDCFF"/>
+    <SolidColorBrush x:Key="AppScrollThumbBrush" Color="#626262"/>
+    <SolidColorBrush x:Key="AppScrollThumbHoverBrush" Color="#8A8A8A"/>
+
+    <!-- Themed scroll bars. Without these, WPF draws the light system scroll bar on every dark page. -->
+    <Style x:Key="ThemedScrollBarPageButtonStyle" TargetType="RepeatButton">
+      <Setter Property="OverridesDefaultStyle" Value="True"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RepeatButton">
+            <Border Background="Transparent"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="ThemedScrollBarThumbStyle" TargetType="Thumb">
+      <Setter Property="OverridesDefaultStyle" Value="True"/>
+      <Setter Property="IsTabStop" Value="False"/>
+      <Setter Property="Focusable" Value="False"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Thumb">
+            <Border x:Name="ThumbBorder"
+                    Background="{DynamicResource AppScrollThumbBrush}"
+                    CornerRadius="4"
+                    Margin="2"
+                    SnapsToDevicePixels="True"/>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource AppScrollThumbHoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="ThumbBorder" Property="Background" Value="{DynamicResource AppAccentDarkBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <ControlTemplate x:Key="ThemedVerticalScrollBarTemplate" TargetType="ScrollBar">
+      <Border Background="{TemplateBinding Background}" CornerRadius="5" SnapsToDevicePixels="True">
+        <Track x:Name="PART_Track" IsDirectionReversed="True" Focusable="False">
+          <Track.DecreaseRepeatButton>
+            <RepeatButton Command="ScrollBar.PageUpCommand" Style="{StaticResource ThemedScrollBarPageButtonStyle}"/>
+          </Track.DecreaseRepeatButton>
+          <Track.Thumb>
+            <Thumb Style="{StaticResource ThemedScrollBarThumbStyle}"/>
+          </Track.Thumb>
+          <Track.IncreaseRepeatButton>
+            <RepeatButton Command="ScrollBar.PageDownCommand" Style="{StaticResource ThemedScrollBarPageButtonStyle}"/>
+          </Track.IncreaseRepeatButton>
+        </Track>
+      </Border>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="ThemedHorizontalScrollBarTemplate" TargetType="ScrollBar">
+      <Border Background="{TemplateBinding Background}" CornerRadius="5" SnapsToDevicePixels="True">
+        <Track x:Name="PART_Track" IsDirectionReversed="False" Focusable="False">
+          <Track.DecreaseRepeatButton>
+            <RepeatButton Command="ScrollBar.PageLeftCommand" Style="{StaticResource ThemedScrollBarPageButtonStyle}"/>
+          </Track.DecreaseRepeatButton>
+          <Track.Thumb>
+            <Thumb Style="{StaticResource ThemedScrollBarThumbStyle}"/>
+          </Track.Thumb>
+          <Track.IncreaseRepeatButton>
+            <RepeatButton Command="ScrollBar.PageRightCommand" Style="{StaticResource ThemedScrollBarPageButtonStyle}"/>
+          </Track.IncreaseRepeatButton>
+        </Track>
+      </Border>
+    </ControlTemplate>
+
+    <Style TargetType="ScrollBar">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="Width" Value="12"/>
+      <Setter Property="MinWidth" Value="12"/>
+      <Setter Property="Template" Value="{StaticResource ThemedVerticalScrollBarTemplate}"/>
+      <Style.Triggers>
+        <Trigger Property="Orientation" Value="Horizontal">
+          <Setter Property="Width" Value="Auto"/>
+          <Setter Property="MinWidth" Value="0"/>
+          <Setter Property="Height" Value="12"/>
+          <Setter Property="MinHeight" Value="12"/>
+          <Setter Property="Template" Value="{StaticResource ThemedHorizontalScrollBarTemplate}"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+
+    <!--
+      Themed expander. WPF's default Expander sets Foreground to the system control-text color (black),
+      which blocks the page foreground and made the Headset page's advanced section and its labels
+      black-on-black in Pure Black. The whole header row is the toggle.
+    -->
+    <Style TargetType="Expander">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="14,6,14,12"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Expander">
+            <Border Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="8"
+                    SnapsToDevicePixels="True">
+              <DockPanel>
+                <ToggleButton x:Name="HeaderSite"
+                              DockPanel.Dock="Top"
+                              Cursor="Hand"
+                              FocusVisualStyle="{x:Null}"
+                              Content="{TemplateBinding Header}"
+                              ContentTemplate="{TemplateBinding HeaderTemplate}"
+                              Foreground="{TemplateBinding Foreground}"
+                              AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
+                              IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                  <ToggleButton.Template>
+                    <ControlTemplate TargetType="ToggleButton">
+                      <Border x:Name="HeaderChrome"
+                              Background="{DynamicResource AppFieldBrush}"
+                              BorderBrush="Transparent"
+                              BorderThickness="1.5"
+                              CornerRadius="7"
+                              Padding="12,10"
+                              SnapsToDevicePixels="True">
+                        <Grid>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                          </Grid.ColumnDefinitions>
+                          <Border Width="18" Height="18" Margin="0,1,10,0" VerticalAlignment="Top">
+                            <Path x:Name="Chevron"
+                                  Data="M 0,0 L 5,5 L 0,10"
+                                  Stroke="{DynamicResource AppAccentBrush}"
+                                  StrokeThickness="2"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"/>
+                          </Border>
+                          <ContentPresenter Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            RecognizesAccessKey="True"
+                                            TextElement.Foreground="{DynamicResource AppTextBrush}"
+                                            TextElement.FontWeight="SemiBold"/>
+                        </Grid>
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                          <Setter TargetName="Chevron" Property="Data" Value="M 0,0 L 5,5 L 10,0"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="HeaderChrome" Property="Background" Value="{DynamicResource AppHoverBrush}"/>
+                          <Setter TargetName="HeaderChrome" Property="BorderBrush" Value="{DynamicResource AppAccentDarkBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                          <Setter TargetName="HeaderChrome" Property="BorderBrush" Value="{DynamicResource AppAccentBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                          <Setter TargetName="HeaderChrome" Property="Background" Value="{DynamicResource AppNavSelectedBrush}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                          <Setter Property="Opacity" Value="0.55"/>
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </ToggleButton.Template>
+                </ToggleButton>
+                <ContentPresenter x:Name="ExpandSite"
+                                  Visibility="Collapsed"
+                                  Focusable="False"
+                                  Margin="{TemplateBinding Padding}"
+                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+              </DockPanel>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsExpanded" Value="True">
+                <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.55"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
 
     <Style TargetType="Window">
       <Setter Property="Background" Value="{DynamicResource AppBackgroundBrush}"/>

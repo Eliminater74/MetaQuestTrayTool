@@ -12,28 +12,46 @@ public static class ThemeService
     public static void Apply(AppTheme theme)
     {
         Current = theme;
-        var palette = Palette(theme);
-        Set("AppBackgroundBrush", palette.Background);
-        Set("AppSurfaceBrush", palette.Surface);
-        Set("AppSidebarBrush", palette.Sidebar);
-        Set("AppBorderBrush", palette.Border);
-        Set("AppTextBrush", palette.Text);
-        Set("AppMutedBrush", palette.Muted);
-        Set("AppAccentBrush", palette.Accent);
-        Set("AppAccentDarkBrush", palette.AccentDark);
-        Set("AppAccentHoverBrush", palette.AccentHover);
-        Set("AppFieldBrush", palette.Field);
-        Set("AppHoverBrush", palette.Hover);
-        Set("AppNavSelectedBrush", palette.NavSelected);
-        Set("AppGhostButtonBrush", palette.Ghost);
-        Set("AppGhostButtonHoverBrush", palette.GhostHover);
-        Set("AppLogErrorBrush", palette.LogError);
-        Set("AppLogWarnBrush", palette.LogWarn);
-        Set("AppLogInfoBrush", palette.LogInfo);
-        Set("AppTooltipBackgroundBrush", palette.TooltipBackground);
-        Set("AppTooltipForegroundBrush", palette.TooltipForeground);
-        Set("AppTooltipBorderBrush", palette.TooltipBorder);
+        foreach (var (key, color) in BrushColors(theme))
+        {
+            Set(key, color);
+        }
+
         Changed?.Invoke(null, theme);
+    }
+
+    /// <summary>
+    /// Every themed brush key and its color for <paramref name="theme"/>. XAML refers to these keys
+    /// through DynamicResource, so a key missing here keeps its Pure Black default after a theme switch.
+    /// </summary>
+    public static IReadOnlyDictionary<string, Color> BrushColors(AppTheme theme)
+    {
+        var palette = Palette(theme);
+        return new Dictionary<string, Color>(StringComparer.Ordinal)
+        {
+            ["AppBackgroundBrush"] = palette.Background,
+            ["AppSurfaceBrush"] = palette.Surface,
+            ["AppSidebarBrush"] = palette.Sidebar,
+            ["AppBorderBrush"] = palette.Border,
+            ["AppTextBrush"] = palette.Text,
+            ["AppMutedBrush"] = palette.Muted,
+            ["AppAccentBrush"] = palette.Accent,
+            ["AppAccentDarkBrush"] = palette.AccentDark,
+            ["AppAccentHoverBrush"] = palette.AccentHover,
+            ["AppFieldBrush"] = palette.Field,
+            ["AppHoverBrush"] = palette.Hover,
+            ["AppNavSelectedBrush"] = palette.NavSelected,
+            ["AppGhostButtonBrush"] = palette.Ghost,
+            ["AppGhostButtonHoverBrush"] = palette.GhostHover,
+            ["AppLogErrorBrush"] = palette.LogError,
+            ["AppLogWarnBrush"] = palette.LogWarn,
+            ["AppLogInfoBrush"] = palette.LogInfo,
+            ["AppTooltipBackgroundBrush"] = palette.TooltipBackground,
+            ["AppTooltipForegroundBrush"] = palette.TooltipForeground,
+            ["AppTooltipBorderBrush"] = palette.TooltipBorder,
+            ["AppScrollThumbBrush"] = palette.ScrollThumb,
+            ["AppScrollThumbHoverBrush"] = palette.ScrollThumbHover
+        };
     }
 
     public static TrayMenuPalette MenuPalette(AppTheme? theme = null)
@@ -87,7 +105,9 @@ public static class ThemeService
             LogInfo: Color.FromRgb(0x1B, 0x24, 0x33),
             TooltipBackground: Color.FromRgb(0xD6, 0xEE, 0xF8),
             TooltipForeground: Color.FromRgb(0x0A, 0x3D, 0x52),
-            TooltipBorder: Color.FromRgb(0x0A, 0x8F, 0xA0)),
+            TooltipBorder: Color.FromRgb(0x0A, 0x8F, 0xA0),
+            ScrollThumb: Color.FromRgb(0x76, 0x82, 0x8F),
+            ScrollThumbHover: Color.FromRgb(0x56, 0x61, 0x6D)),
         AppTheme.Dark => new ThemePalette(
             Background: Color.FromRgb(0x0B, 0x12, 0x20),
             Surface: Color.FromRgb(0x15, 0x1D, 0x2E),
@@ -108,7 +128,9 @@ public static class ThemeService
             LogInfo: Color.FromRgb(0xE8, 0xEE, 0xF8),
             TooltipBackground: Color.FromRgb(0x12, 0x2A, 0x40),
             TooltipForeground: Color.FromRgb(0xD4, 0xF5, 0xFF),
-            TooltipBorder: Color.FromRgb(0x3D, 0xDC, 0xFF)),
+            TooltipBorder: Color.FromRgb(0x3D, 0xDC, 0xFF),
+            ScrollThumb: Color.FromRgb(0x5B, 0x6B, 0x8A),
+            ScrollThumbHover: Color.FromRgb(0x7D, 0x8D, 0xAD)),
         _ => new ThemePalette(
             Background: Color.FromRgb(0x00, 0x00, 0x00),
             Surface: Color.FromRgb(0x0A, 0x0A, 0x0A),
@@ -129,7 +151,9 @@ public static class ThemeService
             LogInfo: Color.FromRgb(0xF5, 0xF5, 0xF5),
             TooltipBackground: Color.FromRgb(0x0B, 0x28, 0x38),
             TooltipForeground: Color.FromRgb(0xD4, 0xF5, 0xFF),
-            TooltipBorder: Color.FromRgb(0x3D, 0xDC, 0xFF))
+            TooltipBorder: Color.FromRgb(0x3D, 0xDC, 0xFF),
+            ScrollThumb: Color.FromRgb(0x62, 0x62, 0x62),
+            ScrollThumbHover: Color.FromRgb(0x8A, 0x8A, 0x8A))
     };
 
     private readonly record struct ThemePalette(
@@ -152,5 +176,7 @@ public static class ThemeService
         Color LogInfo,
         Color TooltipBackground,
         Color TooltipForeground,
-        Color TooltipBorder);
+        Color TooltipBorder,
+        Color ScrollThumb,
+        Color ScrollThumbHover);
 }

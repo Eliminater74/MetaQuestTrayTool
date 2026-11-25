@@ -23,23 +23,23 @@
       <TextBlock x:Name="ElevationStatusText" Margin="0,0,0,16" FontWeight="SemiBold" TextWrapping="Wrap"/>
 
       <TextBlock Text="Oculus Service" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,8"/>
-      <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-        <Button x:Name="StartButton" Content="Start" Style="{StaticResource GhostButtonStyle}" Click="Start_Click"
+      <WrapPanel>
+        <Button x:Name="StartButton" Content="Start" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="Start_Click"
                 ToolTip="Start the Windows OVRService (Meta Quest Link runtime)."/>
-        <Button x:Name="StopButton" Content="Stop" Style="{StaticResource GhostButtonStyle}" Click="Stop_Click"
+        <Button x:Name="StopButton" Content="Stop" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="Stop_Click"
                 ToolTip="Stop OVRService. Active Link / Air Link sessions will drop."/>
-        <Button x:Name="RestartButton" Content="Restart" Style="{StaticResource GhostButtonStyle}" Click="Restart_Click"
+        <Button x:Name="RestartButton" Content="Restart" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="Restart_Click"
                 ToolTip="Restart OVRService. Useful after registry changes (PreventDashLaunch, CoreChannel, Link settings)."/>
-        <Button Content="Open Meta Horizon Link" Style="{StaticResource AccentButtonStyle}" Click="OpenMetaLink_Click"
+        <Button Content="Open Meta Horizon Link" Style="{StaticResource AccentButtonStyle}" Margin="0,0,8,8" Click="OpenMetaLink_Click"
                 ToolTip="Open or focus the Meta Quest Link PC app (oculus-client). Use this to connect Air Link / Link before SteamVR."/>
-        <Button Content="Start SteamVR" Style="{StaticResource AccentButtonStyle}" Click="StartSteamVr_Click"
+        <Button Content="Start SteamVR" Style="{StaticResource AccentButtonStyle}" Margin="0,0,8,8" Click="StartSteamVr_Click"
                 ToolTip="Launch SteamVR now (vrstartup / steam://). Does not need PreventDashLaunch. Hotkey: Ctrl+Shift+Num 0. Voice: start steam v r. Speaks Starting SteamVR in the headset."/>
-        <Button Content="Open Debug Tool" Style="{StaticResource GhostButtonStyle}" Click="OpenDebugTool_Click"
+        <Button Content="Open Debug Tool" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="OpenDebugTool_Click"
                 ToolTip="Launch Meta’s Oculus Debug Tool GUI (OculusDebugTool.exe) from Support\oculus-diagnostics — same as classic OTT. Prefer Connect with Link first; close/reopen if values look stale."/>
-        <Button Content="Start SteamVR over Link" Style="{StaticResource AccentButtonStyle}" Click="DashToSteamVr_Click"
+        <Button Content="Start SteamVR over Link" Style="{StaticResource AccentButtonStyle}" Margin="0,0,8,8" Click="DashToSteamVr_Click"
                 ToolTip="Requires PreventDashLaunch (registry). Optionally switch OpenXR to SteamVR and launch SteamVR. Does not kill Meta processes. Hotkey: Ctrl+Num 0. Voice: dash to steam v r."/>
-      </StackPanel>
-      <TextBlock x:Name="ServiceStatusText" Margin="0,0,0,8" FontWeight="SemiBold"/>
+      </WrapPanel>
+      <TextBlock x:Name="ServiceStatusText" Margin="0,0,0,8" FontWeight="SemiBold" TextWrapping="Wrap"/>
 
       <TextBlock Text="OVRService at Windows boot" Style="{StaticResource SettingLabelStyle}" Margin="0,8,0,6"/>
       <TextBlock Style="{StaticResource PageHintStyle}" Margin="0,0,0,8" TextWrapping="Wrap"
@@ -101,16 +101,16 @@
       <TextBlock Text="Meta Quest Link channel (CoreChannel)" Style="{StaticResource SettingLabelStyle}" Margin="0,16,0,6"/>
       <TextBlock Style="{StaticResource PageHintStyle}" Margin="0,0,0,8"
                  Text="Does not change your channel until you click Apply. LIVE = stable, PublicTest = PC beta (PTC), NO_UPDATES = block updates (not a beta). Your current channel stays until you apply."/>
-      <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-        <ComboBox x:Name="CoreChannelBox" MinWidth="220" Padding="6"
+      <WrapPanel>
+        <ComboBox x:Name="CoreChannelBox" MinWidth="220" Padding="6" Margin="0,0,8,6"
                   ToolTip="LIVE = stable production. PublicTest = Public Test Channel (PC beta). NO_UPDATES = block Meta PC client/runtime updates (not a beta track). Selection alone does nothing until Apply channel."/>
-        <Button Content="Apply channel" Style="{StaticResource GhostButtonStyle}" Margin="8,0,0,0"
+        <Button Content="Apply channel" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"
                 Click="ApplyCoreChannel_Click"
                 ToolTip="Write the selected CoreChannel to the registry and restart OVRService."/>
-        <Button Content="Restore previous (leave NO_UPDATES)" Style="{StaticResource GhostButtonStyle}" Margin="8,0,0,0"
+        <Button Content="Restore previous (leave NO_UPDATES)" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"
                 Click="RestoreCoreChannel_Click"
                 ToolTip="Switch CoreChannel back to the value saved before NO_UPDATES (usually LIVE or PublicTest), then restart OVRService."/>
-      </StackPanel>
+      </WrapPanel>
       <TextBlock x:Name="DashPathText" Margin="0,8,0,0" Foreground="{DynamicResource AppMutedBrush}" TextWrapping="Wrap"/>
       <TextBlock x:Name="PreventDashStatusText" Margin="0,4,0,0" Foreground="{DynamicResource AppMutedBrush}" TextWrapping="Wrap"/>
       <TextBlock x:Name="CoreChannelStatusText" Margin="0,4,0,0" Foreground="{DynamicResource AppMutedBrush}" TextWrapping="Wrap"/>

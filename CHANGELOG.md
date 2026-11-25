@@ -9,6 +9,9 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 ## [Unreleased]
 
 ### Fixed
+- The Headset page's collapsed **Experimental headset rendering** section is now **Advanced & Experimental Options**, with a description of what it holds (Quest Pro local dimming, subsampled foveation, Quest 3 GPU level 7, and 144/207 Hz requests). WPF's default expander forced black text, so the header and the labels inside it were nearly invisible in Pure Black. A themed expander makes the whole header row clickable, keeps the chevron visible, and shows hover, pressed, keyboard focus, and disabled states in Pure Black, Dark, and Light. Nothing inside it is enabled automatically.
+- Scroll bars follow the theme instead of the light Windows style.
+- Controls that ran past the right edge at the default or minimum window width now wrap: the Headset GPU level box, FFR row, and apply/proximity/guardian buttons; the Service & Startup OVRService and CoreChannel rows; the Game Settings apply row; the Advanced update description; and the Capture FPS label.
 - The update checker follows GitHub's latest release when the tag keeps a beta suffix, such as `v1.2.0-beta.1`. It selects `MetaQuestTrayTool-Setup-1.2.0-beta.1.exe`, says the update is a beta before asking, and does not offer an older version. The checker already published in v1.1.37 and in the v1.2.0-beta.1 installer does not include this fix. v1.1.37 accepts only a tag shaped exactly like `v1.1.37` and looks for `MetaQuestTrayTool-Setup-1.2.0.exe`, so that install cannot download `v1.2.0-beta.1` by itself.
 
 ## [1.2.0-beta.1] - 2026-11-24
