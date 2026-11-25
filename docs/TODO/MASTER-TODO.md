@@ -65,10 +65,10 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | GPU-003 | Unreadable thermal latch fails closed | P2 | AUTOMATED TESTS PASSED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-004 | Experimental refresh restoration and fingerprint gate | P2 | AUTOMATED TESTS PASSED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-005 | Accurate thermal disclosure for pins | P1 | COMPLETED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
-| GPU-006 | Thermal watch for any pinned level | P2 | PLANNED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-006 | Thermal watch for any pinned level | P1 | AUTOMATED TESTS PASSED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-007 | Documented levels above 4 (GPU 5/6, CPU 5/6/8) | P3 | RESEARCH REQUIRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
-| GPU-008 | "Reset live ADB overrides" uses documented clears and the snapshot | P2 | READY FOR IMPLEMENTATION | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
-| GPU-009 | Bounded restoration retry | P3 | PLANNED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-008 | "Reset live ADB overrides" uses documented clears and the snapshot | P2 | IMPLEMENTED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-009 | Bounded restoration retry | P3 | AUTOMATED TESTS PASSED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-010 | Requested vs measured performance display | P2 | PLANNED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-011 | Level 7 hardware acceptance | P1 | HARDWARE VALIDATION REQUIRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-012 | Quest 3S level 7 | P4 | DEFERRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
@@ -161,14 +161,14 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | SEC-003 | Quote values in `AdbService.SetProp` | P3 | READY FOR IMPLEMENTATION | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-004 | Redact custom command lines in logs and support bundles | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-005 | Authenticode signing of releases | P3 | BLOCKED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
-| SEC-006 | Keep ADB off the UI thread at startup | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-006 | Keep ADB off the UI thread at startup | P3 | IMPLEMENTED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-007 | Dependency and supply-chain checks | P2 | IMPLEMENTED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | RES-001 | Measure idle CPU and memory | P2 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | RES-002 | Process spawn budget | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | RES-003 | Long-session stability | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | TST-001 | Promote the page layout scan to a committed test | P2 | READY FOR IMPLEMENTATION | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-002 | Coverage floor | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
-| TST-003 | Thermal guard timing tests without sleeps | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| TST-003 | Thermal guard timing tests without sleeps | P3 | COMPLETED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-004 | Settings import end-to-end without touching %AppData% | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-005 | WPF STA tests run in one non-parallel collection | P2 | COMPLETED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | REL-001 | Updater accepts the beta installer name | P1 | AUTOMATED TESTS PASSED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
@@ -192,3 +192,4 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-013 | Rift / Rift S identification data: USB PIDs, ODT CLI headset enumeration, which pages work (LEG-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-014 | Overlay companion in SteamVR (OVL-001) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-015 | Updater from an installed build to the next published tag (REL-003) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-016 | Standard CPU/GPU pin thermal watch on a headset (GPU-006) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |

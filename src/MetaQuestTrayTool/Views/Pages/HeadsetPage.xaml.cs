@@ -12,9 +12,25 @@ public partial class HeadsetPage : System.Windows.Controls.UserControl, IShellPa
     private bool _loading;
     private int _trustRefreshVersion;
 
+    // Reads only in-memory guard state (no ADB) and runs only while the page is visible.
+    private readonly System.Windows.Threading.DispatcherTimer _watchStatusTimer = new() { Interval = TimeSpan.FromSeconds(5) };
+
     public HeadsetPage()
     {
         InitializeComponent();
+        _watchStatusTimer.Tick += (_, _) => ShowPerformanceWatchStatus();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                ShowPerformanceWatchStatus();
+                _watchStatusTimer.Start();
+            }
+            else
+            {
+                _watchStatusTimer.Stop();
+            }
+        };
         foreach (var box in new[] { CpuBox, GpuBox })
             foreach (var level in Enum.GetValues<HeadsetPerformanceLevel>())
                 Add(box, level == HeadsetPerformanceLevel.AppDefault ? "App default (no new override)" : $"Level {(int)level}", level);
@@ -381,6 +397,34 @@ public partial class HeadsetPage : System.Windows.Controls.UserControl, IShellPa
             TrustText.Text = pendingGpu + Environment.NewLine + TrustText.Text;
         }
         UpdateRefreshOptions(headset.TrustedModel);
+        ShowPerformanceWatchStatus();
+    }
+
+    private void ShowPerformanceWatchStatus()
+    {
+        var session = App.Instance.Headset.PerformanceSession;
+        PerformanceWatchText.Text = session is null
+            ? "Thermal watch unavailable."
+            : session.Status.ToDisplayText(DateTimeOffset.UtcNow);
+    }
+
+    private void SetAsideSnapshot_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = System.Windows.MessageBox.Show(
+            Window.GetWindow(this),
+            "Set aside a CPU/GPU snapshot that belongs to a different headset?" + Environment.NewLine + Environment.NewLine
+            + "Use this only when that other headset is no longer available. The file is kept as a .discarded copy, nothing is written to either headset, "
+            + "and a level this app pinned on the other headset stays until that headset restarts.",
+            App.AppName,
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        Run(() => App.Instance.Headset.SetAsideForeignSnapshot(App.Instance.Settings.Current.Headset));
     }
 
     private async void ProbeHeadsetIdentity()
@@ -471,6 +515,7 @@ public partial class HeadsetPage : System.Windows.Controls.UserControl, IShellPa
         finally
         {
             App.Instance.HeadsetWatch?.EndManualAdb();
+            ShowPerformanceWatchStatus();
         }
     }
 

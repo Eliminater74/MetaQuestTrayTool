@@ -331,6 +331,105 @@ public sealed class AdbPropertyTransactionService
     }
 
     /// <summary>
+    /// The values this app applied for the tracked properties of this headset, read from the snapshot without
+    /// touching the device. Empty for another headset, a corrupt file, or no snapshot.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> TrackedAppliedValues(string serial)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(serial);
+        lock (_gate)
+        {
+            var snapshot = LoadRecovery();
+            var result = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (_corruptDetail is not null || snapshot is null || !string.Equals(snapshot.Serial, serial, StringComparison.Ordinal))
+            {
+                return result;
+            }
+
+            foreach (var property in snapshot.Properties)
+            {
+                if (!string.IsNullOrWhiteSpace(property.AppliedValue))
+                {
+                    result[property.Name] = property.AppliedValue;
+                }
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>Serial of the stored snapshot, or null when none is stored or it cannot be read.</summary>
+    public string? StoredSerial()
+    {
+        lock (_gate)
+        {
+            var snapshot = LoadRecovery();
+            return _corruptDetail is null ? snapshot?.Serial : null;
+        }
+    }
+
+    /// <summary>True when a recovery file exists but cannot be read or contains an unsafe entry.</summary>
+    public bool IsRecoveryCorrupt()
+    {
+        lock (_gate)
+        {
+            LoadRecovery();
+            return _corruptDetail is not null;
+        }
+    }
+
+    /// <summary>
+    /// User-confirmed: moves a snapshot that belongs to a different headset aside (it is kept as
+    /// <c>.discarded</c>, not deleted) so this headset can be configured. Nothing is written to any headset;
+    /// a pin left on the other headset clears when that headset restarts.
+    /// </summary>
+    public PropertyTransactionResult SetAsideForeignSnapshot(string currentSerial)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(currentSerial);
+        if (_recoveryPath is null || !File.Exists(_recoveryPath))
+        {
+            return Fail("No recovery file is present.");
+        }
+
+        if (!TryBeginOperation(out var operation))
+        {
+            return Fail("Another headset property operation is in progress. Nothing was changed.");
+        }
+
+        try
+        {
+            lock (_gate)
+            {
+                var snapshot = LoadRecovery();
+                if (_corruptDetail is null && snapshot is not null && string.Equals(snapshot.Serial, currentSerial, StringComparison.Ordinal))
+                {
+                    return Fail("The stored snapshot belongs to this headset. Use Apply or Reset to restore it instead.");
+                }
+
+                var destination = _recoveryPath + ".discarded";
+                if (File.Exists(destination))
+                {
+                    File.Delete(destination);
+                }
+
+                File.Move(_recoveryPath, destination);
+                _corruptDetail = null;
+                _memory = null;
+                return new PropertyTransactionResult
+                {
+                    Status = PropertyTransactionStatus.Restored,
+                    Summary = "The snapshot for the other headset was set aside as " + Path.GetFileName(destination)
+                        + ". No headset property was written. A level this app pinned on that headset clears when it restarts."
+                };
+            }
+        }
+        finally
+        {
+            EndOperation(operation);
+        }
+    }
+
+    /// <summary>
     /// Restores a subset of the snapshot and leaves every other tracked property untouched.
     /// A thermal trip uses this so an unrelated refresh override is not rolled back with the GPU property.
     /// </summary>

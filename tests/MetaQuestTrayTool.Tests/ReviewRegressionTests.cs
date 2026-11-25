@@ -233,13 +233,15 @@ public class ReviewRegressionTests
         public bool AutomaticReapplyBlocked { get; init; }
         public bool RestorationPending => false;
         public string? PendingSummary => null;
+        public PerformanceOverrideStatus Status => new();
         public void PrepareExplicitApply() { }
-        public void BeginExplicit(string serial, string? model, string? fingerprint) { }
+        public void BeginExplicit(string serial, string? model, string? fingerprint, PerformanceOwnership? ownership = null) { }
         public void ExplicitApplyFailed() { }
         public void StopWithoutRestore(string reason) { }
         public void NoteRestoreResult(string serial, PropertyTransactionResult result) { }
         public ThermalSessionOutcome RestoreOwnedAndStop(string reason, TimeSpan timeout) => new();
         public void ClearReapplyBlockAfterExplicitApply() { }
+        public void ForgetForeignOwnership(string currentSerial, string reason) { }
     }
 
     /// <summary>

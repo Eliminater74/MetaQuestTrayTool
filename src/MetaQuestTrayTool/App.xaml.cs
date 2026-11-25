@@ -91,21 +91,19 @@ public partial class App : System.Windows.Application
         DebugTool = new OculusDebugToolService(Oculus);
         Profiles = new ProfileService(Settings);
         Headset = new HeadsetSettingsService(Adb);
+        // One thermal watch for every CPU/GPU level this app pins (standard 0-4 and experimental GPU 7).
+        // It samples the headset only while a pin is owned. The latch file name is unchanged from v1.2.0-beta.1.
         Headset.PerformanceSession = new PerformanceOverrideGuard(
-            ReadExperimentalThermal,
-            (serial, fingerprint) => new AdbPropertyTransactionService(HeadsetSettingsService.CreatePropertyStore(Adb), AppPaths.PropertyRecoveryFile)
-                .Restore(serial, fingerprint, [ExperimentalGpuPolicy.PropertyName], Headset.ReadBootId(serial)),
-            message =>
+            Headset.ReadThermal,
+            (serial, fingerprint) => Headset.CreateCoordinator().RestoreAllOwned(serial, fingerprint, Headset.ReadBootId(serial)),
+            message => Log.Info(message),
+            AppPaths.GpuThermalLatchFile,
+            notify: message =>
             {
-                Log.Info(message);
-                if (message.Contains("failed", StringComparison.OrdinalIgnoreCase)
-                    || message.Contains("severe", StringComparison.OrdinalIgnoreCase)
-                    || message.Contains("blocked", StringComparison.OrdinalIgnoreCase))
-                {
-                    TrayNotify("Thermal protection", message.Length > 160 ? message[..157] + "…" : message);
-                }
-            },
-            AppPaths.GpuThermalLatchFile);
+                Log.Warn(message);
+                var shortText = message.Length > 160 ? message[..157] + "…" : message;
+                Dispatcher.BeginInvoke(() => TrayNotify("Thermal protection", shortText));
+            });
         CustomCommands = new CustomCommandService(DebugTool, Adb);
         HotKeyCommands = new HotKeyCommandService(this);
         HotKeys = new HotKeyService(this, HotKeyCommands);
@@ -229,11 +227,24 @@ public partial class App : System.Windows.Application
         Log.Info(AdbSessionGate.IdleLogMessage);
         if (Headset.PerformanceSession is PerformanceOverrideGuard thermalGuard)
         {
-            var pendingGpu = thermalGuard.RecoverPendingLease() ?? RecoverGpuSnapshotWithoutWatch(thermalGuard);
-            if (pendingGpu is not null)
+            // SEC-006: recovery may run adb (20 s timeout per command), so it stays off the UI thread and the
+            // tray icon appears immediately. A concurrent apply is refused by the property operation lock.
+            _ = Task.Run(() =>
             {
-                Log.Warn(pendingGpu.Summary);
-            }
+                try
+                {
+                    var pending = thermalGuard.RecoverPendingLease()
+                        ?? PerformanceOverrideCoordinator.RecoverSnapshotWithoutWatch(thermalGuard, AppPaths.PropertyRecoveryFile);
+                    if (pending is not null)
+                    {
+                        Log.Warn(pending.Summary);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error("Startup CPU/GPU override recovery failed.", ex);
+                }
+            });
         }
         if (Settings.RetiredExclusiveWirelessSweep)
         {
@@ -1140,66 +1151,6 @@ public partial class App : System.Windows.Application
         return summary;
     }
 
-    private static ThermalSessionOutcome? RecoverGpuSnapshotWithoutWatch(PerformanceOverrideGuard guard)
-    {
-        if (!File.Exists(AppPaths.PropertyRecoveryFile))
-        {
-            return null;
-        }
-
-        try
-        {
-            var snapshot = System.Text.Json.JsonSerializer.Deserialize<AdbPropertySnapshot>(File.ReadAllText(AppPaths.PropertyRecoveryFile));
-            if (snapshot is null
-                || !string.Equals(snapshot.Owner, AdbPropertyTransactionService.OwnerId, StringComparison.Ordinal)
-                || snapshot.Properties is null
-                || snapshot.Properties.All(property => property.Name != ExperimentalGpuPolicy.PropertyName))
-            {
-                return null;
-            }
-
-            return guard.RecoverSnapshot(snapshot.Serial, snapshot.Fingerprint);
-        }
-        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
-        {
-            return new ThermalSessionOutcome
-            {
-                RestorationPending = true,
-                BlockedAutomaticReapply = true,
-                Summary = "The property recovery file could not be read during startup. Experimental GPU level 7 was not written and was not restored."
-            };
-        }
-    }
-
-    private ThermalReading ReadExperimentalThermal(string serial)
-    {
-        try
-        {
-            var battery = Adb.Shell(serial, "dumpsys battery");
-            string? thermal = null;
-            try
-            {
-                thermal = Adb.Shell(serial, "dumpsys thermalservice");
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
-            {
-                thermal = null;
-            }
-
-            return new ThermalReading
-            {
-                HeadsetReachable = true,
-                BatteryCelsius = HeadsetCapabilityDiscovery.ParseTemperature(battery),
-                ThermalStatusText = thermal,
-                SampledUtc = DateTimeOffset.UtcNow
-            };
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
-        {
-            return ThermalReading.Unreachable(DateTimeOffset.UtcNow, ex.GetType().Name);
-        }
-    }
-
     private ProfileStepResult ApplyPcvrProfile(PcvrProfilePreferences preferences) =>
         PcvrProfiles.Apply(preferences, BuildPcvrProfileContext(preferences), new HeadsetPcvrProfileActions(this));
 
@@ -1249,7 +1200,7 @@ public partial class App : System.Windows.Application
             return context;
         }
 
-        var thermal = ReadExperimentalThermal(context.AdbSerial);
+        var thermal = Headset.ReadThermal(context.AdbSerial);
         string? fingerprint = null;
         try
         {

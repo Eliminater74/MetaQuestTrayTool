@@ -17,9 +17,9 @@ Rules for this area:
 | Firmware fingerprint required | `HeadsetSettingsService.Apply` | Yes | Now also for experimental refresh (`a317f2a`). |
 | Transactional snapshot with readback | `AdbPropertyTransactionService.ApplyCore` | Yes | Unsafe originals are now refused (`a317f2a`). |
 | Restore original value | `Restore(onlyNames)` | **Partly → fixed** | Could not clear an unset original (AUD-005). |
-| Session thermal watch, stale/missing → restore | `ExperimentalGpuThermalGuard`, `ExperimentalGpuThermalPolicy` | Yes | 20 s interval, 45 s max age, 1500-sample budget. |
+| Session thermal watch, stale/missing → restore | `PerformanceOverrideGuard`, `PerformanceThermalPolicy` (renamed from `ExperimentalGpuThermalGuard` / `…Policy` in Phase 2) | Yes | 20 s interval, 45 s max age, 1500-sample budget. Now covers standard pins too (GPU-006). |
 | Severe thermal status → restore | same | **No → fixed** | Word match never matched AOSP's integer status (AUD-007). |
-| Block automatic reapply after trip | latch file + `_blocked` | Yes | Also after normal watch end; explicit Headset apply clears it. |
+| Block automatic reapply after trip | latch file + `_blocked` | **Partly → fixed** | "Apply when headset connects" bypassed it (AUD-027). Level 7 stays blocked after any watch end; standard pins only after a safety trip, a conflict, or a failed restore. Explicit Headset apply clears it. |
 | Crash/shutdown recovery | `RecoverPendingLease`, `RecoverSnapshot`, `RestoreOwnedAndStop` | Yes | Unreadable latch now fails closed instead of throwing (AUD-008). |
 | Device identity / unrelated devices | serial-bound snapshot, trusted-headset gate | Yes | Snapshot for another serial refuses apply. |
 | Reboot detection | boot id in snapshot | Yes | Absent after reboot → treated as cleared. |
@@ -61,14 +61,23 @@ Rules for this area:
 - **Tests:** `ThermalDisclosureTests`. **Commit:** `4ea614f`
 
 ### GPU-006 · Thermal watch for any pinned level
-- **Priority / Status:** P2 · PLANNED
-- **Description:** The normal CPU/GPU dropdown pins 0–4 with plain `SetProp` and no watch, although a pin overrides the OS severe-throttling step. Run the existing watch (battery + numeric thermal status) whenever this app has written a non-default CPU or GPU pin during a session. On a trip, clear the pin (documented empty value) and notify.
-- **Implementation:** Generalize `ExperimentalGpuThermalGuard` to own a set of properties. Route standard pins through `AdbPropertyTransactionService` so they are snapshotted and restorable. Keep one watch per headset. Keep "App default" writing nothing.
-- **Dependencies:** GPU-001 hardware confirmation of the clear.
-- **Compatibility:** Users who pin level 4 for long sessions will see the pin removed under severe throttling. That is the intended behavior and must be stated in the UI.
-- **Acceptance:** Pinned 0–4 is restored at thermal status ≥ 3, on missing or stale readings, on session end, and on app exit. The watch never runs when nothing is pinned.
-- **Tests:** Port the `ExperimentalGpuThermalGuardTests` matrix to standard pins.
-- **Files:** `Services/HeadsetSettingsService.cs`, `Services/Advanced/ExperimentalGpuThermalGuard.cs`
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HARDWARE VALIDATION REQUIRED (HW-016)
+- **Description:** Every CPU/GPU pin this app writes (standard 0–4 and experimental GPU 7) is snapshotted, read back, and owned by one thermal watch per headset. The watch samples battery temperature and the numeric Android thermal status every 20 s only while a pin is owned and restores the owned pins at status ≥ 3, at the 45 °C battery gate, on a missing, stale (> 45 s), implausible (outside −20…90 °C), or unreadable sample, on its 1500-sample budget, on cancellation, and on application exit.
+- **Implementation (Phase 2, 2026-11-25):**
+  - `PerformanceOverrideCoordinator` (new, `Services/Advanced/PerformanceOverrideCoordinator.cs`) is the single entry point. Headset page, tray "Apply to headset now", apply-on-connect, and game-profile level 7 all go through it.
+  - Before any pin is written it reads one combined sample (`dumpsys battery; echo marker; dumpsys thermalservice`, one adb process) and applies the watch's own rules; a reading that would make the watch restore refuses the pin and removes pins already owned. A missing firmware fingerprint also refuses it.
+  - Allowed values: 0–4 for CPU and GPU, and GPU 7 only when `ExperimentalGpuPolicy` allows it. 5, 6, 8, and CPU 7 are refused in code (GPU-007).
+  - `ReplaceOwnedSet` (Headset page, apply on connect): an owned pin no longer requested is restored. Game profiles merge instead, so a Headset-page CPU pin stays owned and watched while a profile's level 7 comes and goes.
+  - Origin-aware reapply: automatic applies skip pins while the block is set (AUD-027).
+  - Block semantics: standard pins are blocked only after a safety trip, a conflict, or a failed restore; a clean exit restores them and allows the next automatic apply. Level 7 keeps the stricter rule (blocked after any watch end).
+  - `PerformanceOverrideStatus` exposes what is pinned, the last sample, and the block/pending state without running adb. The Headset page shows it under the CPU/GPU boxes, refreshed every 5 s only while the page is visible.
+  - Startup recovery (`RecoverPendingLease`, `RecoverSnapshotWithoutWatch`) now covers any tracked pin and runs off the UI thread (SEC-006).
+  - The guard's tray notification is an explicit callback for trips, conflicts, and failed restores; it no longer toasts on every watch start.
+- **Compatibility:** Users who pin levels 0–4 for long sessions will see the pin removed under severe throttling, at 45 °C battery, or when the headset stops answering, and on tray exit. The tooltips say so. Latch and snapshot file names are unchanged; latches from v1.2.0-beta.1 are read as level 7 latches.
+- **Acceptance (host):** met by tests below. **Acceptance (hardware):** HW-016.
+- **Tests:** `PerformanceOverrideCoordinatorTests` (42 cases incl. stepped background watch), `ReviewRegressionTests`, existing `PerformanceOverrideGuardTests`, `PropertyRestoreHardeningTests`. Mutation check: removing the automatic block, the pre-apply check, or safety-trip recording fails 12 tests.
+- **Files:** `Services/Advanced/PerformanceOverrideCoordinator.cs`, `Services/Advanced/PerformanceOverrideGuard.cs`, `Services/HeadsetSettingsService.cs`, `Services/HeadsetWatchService.cs`, `App.xaml.cs`, `Views/Pages/HeadsetPage.xaml(.cs)`
+- **Remaining:** behavior on a headset (HW-016); thermal-status line format on current Horizon OS builds (HW-004).
 
 ### GPU-007 · Documented levels above 4 (GPU 5/6, CPU 5/6/8)
 - **Priority / Status:** P3 · RESEARCH REQUIRED
@@ -78,18 +87,15 @@ Rules for this area:
 - **Do not:** expose a level only because it appears in a table; invent intermediate levels; offer CPU level 7.
 
 ### GPU-008 · "Reset live ADB overrides" uses documented clears and the snapshot
-- **Priority / Status:** P2 · READY FOR IMPLEMENTATION
-- **Description:** Reset writes `debug.oculus.refreshRate=72` directly and says CPU/GPU pins need a reboot. Meta now documents the empty-value clear for `cpuLevel`/`gpuLevel`. Reset should (1) release properties tracked in the recovery snapshot through `Restore`, so no stale entry remains, then (2) clear `cpuLevel`/`gpuLevel` with `ClearProp`, and (3) write the remaining documented defaults.
-- **Dependencies:** none for the code. The UI text can drop "reboot to clear CPU/GPU" only after HW-003.
-- **Safety:** Stop the thermal watch before clearing a level 7 it owns, so the watch records the restore instead of a conflict.
-- **Acceptance:** After Reset, the snapshot file is gone or contains only properties Reset did not touch; `getprop` for both pins is empty.
+- **Priority / Status:** P2 · IMPLEMENTED · HARDWARE VALIDATION REQUIRED (HW-003)
+- **Description:** Reset now (1) stops the watch and restores everything the snapshot tracks for this headset through `Restore`, so no stale entry remains, (2) clears `cpuLevel`/`gpuLevel` with `ClearProp` when they are non-empty and reports the readback, (3) writes the remaining documented defaults. The message still tells the user to reboot if a level does not read back empty, because HW-003 is outstanding.
+- **Tests:** covered indirectly (`Restore`, `ClearProp` command shape); Reset itself needs a live adb and is not unit-tested.
 - **Files:** `Services/HeadsetSettingsService.cs` (`ResetDocumentedOverrides`)
 
 ### GPU-009 · Bounded restoration retry
-- **Priority / Status:** P3 · PLANNED
-- **Description:** While a restoration is pending, the guard retries every 20 s for the life of the process, including when no PCVR session or headset is present. This is ADB traffic while idle, which v1.1.37 set out to avoid.
-- **Implementation:** Retry while the headset is listed; otherwise wait for the next session start or **Check ADB now**. Keep the latch and the pending warning.
-- **Acceptance:** No ADB process is spawned by the guard while `adb devices` lists no trusted headset.
+- **Priority / Status:** P3 · AUTOMATED TESTS PASSED
+- **Description:** Restoration retries back off 20 s → 40 s → 80 s → 160 s → every 5 min (`PerformanceThermalPolicy.RetryDelay`). An unreachable headset now costs about a dozen adb launches an hour instead of 180. The latch and the pending warning are kept; a reconnect followed by an explicit apply or the next retry restores.
+- **Tests:** `RetriesWhileUnreachableBackOffToFiveMinutes` (drives the real background loop with an injected wait).
 
 ### GPU-010 · Requested vs measured performance display
 - **Priority / Status:** P2 · PLANNED

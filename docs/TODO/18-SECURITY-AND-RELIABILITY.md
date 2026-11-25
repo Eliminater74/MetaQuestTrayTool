@@ -40,9 +40,10 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
 - **Description:** Already tracked in root `TODO.md`. Prefer cloud signing with Actions secrets; never commit a key.
 
 ### SEC-006 · Keep ADB off the UI thread at startup
-- **Priority / Status:** P3 · PLANNED
-- **Description:** `App.OnStartup` calls `RecoverPendingLease` and `RecoverGpuSnapshotWithoutWatch` synchronously. When a lease exists, that can block the UI thread on adb (20 s timeout per command) before the tray icon appears. Run the recovery on a background task after the tray is visible and show the pending state when it completes.
-- **Acceptance:** With a lease file present and no headset, the tray icon appears in under 2 s.
+- **Priority / Status:** P3 · IMPLEMENTED
+- **Description:** `App.OnStartup` now runs `RecoverPendingLease` and `PerformanceOverrideCoordinator.RecoverSnapshotWithoutWatch` on a background task, so a stored lease can no longer block the tray icon behind 20 s adb timeouts. A concurrent apply during recovery is refused by the property operation lock and can be retried.
+- **Acceptance:** With a lease file present and no headset, the tray icon appears in under 2 s (manual check; not measured by agents).
+- **Commit:** Phase 2 Stage 2 (thermal protection commit).
 
 ### SEC-007 · Dependency and supply-chain checks
 - **Priority / Status:** P2 · IMPLEMENTED (keep)

@@ -86,13 +86,16 @@
           <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
             <TextBlock Text="CPU" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <ComboBox x:Name="CpuBox" Padding="6" SelectionChanged="ComboPersist_Changed"
-                      ToolTip="Pins debug.oculus.cpuLevel, which Meta documents for development and profiling. App default writes no pin. Meta documents that a pin overrides the one-level reduction the OS applies under severe thermal throttling. A pin resets when the headset restarts. Levels above 4 are not offered yet."/>
+                      ToolTip="Pins debug.oculus.cpuLevel, which Meta documents for development and profiling. Pins this level only after battery temperature and Android thermal status pass the same check the thermal watch uses. Meta documents that a pin overrides the one-level reduction the OS applies under severe thermal throttling, so while a level stays pinned this app samples battery temperature and Android thermal status every 20 s. It removes the pin (restores the previous value, or clears it when it was unset) at thermal status 3 (severe) or higher, at 45 C battery temperature, when a reading is missing, stale, or the headset cannot be read, and when the app exits. 45 C is an application gate on battery temperature, not CPU or GPU junction temperature and not a universal safety limit. After thermal protection removes a pin, Apply when headset connects does not pin it again until you apply from this page. App default writes no pin. A pin resets when the headset restarts. A property readback is not a clock measurement. Levels above 4 are not offered (see docs/TODO GPU-007)."/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
             <TextBlock Text="GPU" VerticalAlignment="Center" Margin="0,0,6,0"/>
             <ComboBox x:Name="GpuBox" Padding="6" SelectionChanged="ComboPersist_Changed"
-                      ToolTip="Pins debug.oculus.gpuLevel, which Meta documents for development and profiling. App default writes no pin. Meta documents that a pin overrides the one-level reduction the OS applies under severe thermal throttling. A pin resets when the headset restarts. Levels above 4 are not offered yet; Quest 3 level 7 is in Advanced &amp; Experimental Options."/>
+                      ToolTip="Pins debug.oculus.gpuLevel, which Meta documents for development and profiling. Pins this level only after battery temperature and Android thermal status pass the same check the thermal watch uses. Meta documents that a pin overrides the one-level reduction the OS applies under severe thermal throttling, so while a level stays pinned this app samples battery temperature and Android thermal status every 20 s. It removes the pin (restores the previous value, or clears it when it was unset) at thermal status 3 (severe) or higher, at 45 C battery temperature, when a reading is missing, stale, or the headset cannot be read, and when the app exits. 45 C is an application gate on battery temperature, not CPU or GPU junction temperature and not a universal safety limit. After thermal protection removes a pin, Apply when headset connects does not pin it again until you apply from this page. App default writes no pin. A pin resets when the headset restarts. A property readback is not a clock measurement. Levels above 4 are not offered (see docs/TODO GPU-007); Quest 3 level 7 is in Advanced &amp; Experimental Options."/>
           </StackPanel>
+          <TextBlock x:Name="PerformanceWatchText" Width="Auto" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}"
+                     Margin="0,0,0,6" MaxWidth="560" AutomationProperties.Name="CPU and GPU override status"
+                     ToolTip="What this app has pinned and what the thermal watch last measured. Taking this status runs no ADB command."/>
         </WrapPanel>
 
         <TextBlock Grid.Row="1" Text="Texture size" VerticalAlignment="Center" Margin="0,0,0,8"/>
@@ -218,7 +221,9 @@
         <Button Content="Apply to headset now" Style="{StaticResource AccentButtonStyle}" Margin="0,0,8,8" Click="Apply_Click"
                 ToolTip="Push all quality, capture, and custom ADB commands to the connected trusted headset now."/>
         <Button Content="Reset live ADB overrides" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="ResetOverrides_Click"
-                ToolTip="Write only documented defaults for texture, refresh, and capture props. Reboot clears overrides where Meta does not document a safe default."/>
+                ToolTip="Restores every property this app tracked for this headset, clears CPU/GPU pins with Meta's documented empty value (checked by readback), then writes documented defaults for texture, refresh, and capture props. Reboot clears overrides where Meta does not document a safe default."/>
+        <Button Content="Set aside other headset's snapshot…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="SetAsideSnapshot_Click"
+                ToolTip="Only when a stored CPU/GPU snapshot belongs to a different headset: moves it aside (kept as a .discarded file) so this headset can be pinned. Nothing is written to either headset; a pin left on the other headset clears when it restarts. Asks first."/>
         <Button Content="Enable proximity" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="ProxOn_Click"
                 ToolTip="Re-enable the proximity sensor so the headset sleeps when you take it off."/>
         <Button Content="Disable proximity" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="ProxOff_Click"

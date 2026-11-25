@@ -15,6 +15,7 @@ Nothing in this file has been run on a headset by the implementation agent. Host
   - `dumpsys thermalservice` must contain `Thermal Status: N`. Record N during 20 minutes of load; the watch restores at N ≥ 3.
   - Turning **Experimental refresh** off and applying must restore the previous `debug.oculus.refreshRate`.
   - Check whether `/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq` is readable over `adb shell` without root.
+- Added by the Phase 2 review (GPU-006 / HW-016): standard CPU/GPU pins 0–4 now have the same thermal watch as level 7. Pin CPU 4 and GPU 4 from the Headset page and confirm the status line under the boxes shows the pins and a battery/thermal sample within 20 s. Confirm the pins are removed (previous value restored, or cleared when it was unset) when Android thermal status reaches 3, when battery temperature reaches 45 °C, when USB ADB is unplugged (on reconnect), and when the tray exits. Confirm "Apply when headset connects" does not re-pin after a thermal removal, and that **Apply to headset now** does. Confirm that while no pin is set, no `dumpsys` runs (ADB log).
 - Meta documents that a pinned level overrides the one-level reduction the OS applies under severe thermal throttling. Confirm what still throttles a pinned level.
 - Confirm firmware thermal limits still throttle. The 45 °C battery gate is a tray refusal on the battery reading, not GPU junction temperature, not a firmware limit, and not an established universal hardware safety limit. A missing battery reading must refuse GPU level 7.
 - Standard refresh rates.

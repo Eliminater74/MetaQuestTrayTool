@@ -34,6 +34,7 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 | HW-013 | P2 | Rift / Rift S identification data: USB PIDs, ODT CLI headset enumeration, which pages work (LEG-001) | Rift CV1, Rift S |
 | HW-014 | P1 | Overlay companion in SteamVR (OVL-001) | SteamVR + any headset |
 | HW-015 | P2 | Updater from an installed build to the next published tag (REL-003) | Windows PC |
+| HW-016 | P1 | Standard CPU/GPU pin thermal watch: pin GPU 4 / CPU 4, confirm the Headset page shows "Thermal watch active" with live battery and thermal status; force a trip (status ≥ 3 or 45 °C battery) or unplug USB ADB, and confirm both pins are restored, apply-on-connect does not re-pin, and an explicit apply does (GPU-006) | Any Quest |
 
 ---
 
@@ -45,8 +46,9 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 - **Description:** `scripts/Test-Coverage.ps1` enforces 8 %; measured coverage was ~16 % in the previous review. Raise the floor gradually, starting with `Services/Advanced`, with per-namespace targets rather than one number.
 
 ### TST-003 · Thermal guard timing tests without sleeps
-- **Priority / Status:** P3 · PLANNED
-- **Description:** `ExperimentalGpuThermalGuard.Watch` uses `Thread.Sleep` slices. Inject a clock and wait function into the background watch, not only into `Run`, so retry and recovery loops can be tested deterministically.
+- **Priority / Status:** P3 · COMPLETED
+- **Description:** `PerformanceOverrideGuard` takes an optional clock and wait function used by the background watch and both retry loops. `PerformanceOverrideCoordinatorTests` steps the real background watch one sample at a time with a semaphore, so no test waits 20 s.
+- **Commit:** Phase 2 Stage 2 (thermal protection commit).
 
 ### TST-004 · Settings import end-to-end without touching %AppData%
 - **Priority / Status:** P3 · PLANNED

@@ -295,89 +295,36 @@ public sealed class HeadsetSettingsService
             throw new InvalidOperationException(refreshDecision.Refusal);
         }
 
-        var performance = new Dictionary<string, string>(PerformanceOverridesForApply(settings, gpuDecision));
-        string? pinsSkipped = null;
-        if (!MayWriteThermalOverride(origin, PerformanceSession) && performance.Count > 0)
-        {
-            // A lower pin also overrides the OS's severe-throttling step, so none is written automatically
-            // while the block is in place.
-            performance.Clear();
-            pinsSkipped = "CPU/GPU levels were not written automatically while the thermal reapply block is in place. Apply from the Headset page to write them again.";
-        }
-
+        var pins = new Dictionary<string, string>(PerformanceOverridesForApply(settings, gpuDecision));
         var foveation = FoveationOverrides(settings);
         var experimental = ExperimentalOverrides(settings, quest.Model);
 
         var applied = new List<string>();
-        if (gpuDecision.ApplyLevel7)
+        var warnings = new List<string>();
+
+        // Every CPU/GPU pin, standard or experimental, goes through one snapshot and one thermal watch.
+        // When no pin is requested and none is owned, nothing below talks to the headset.
+        var coordinator = CreateCoordinator();
+        var ownsPins = coordinator.OwnedPins(quest.Serial).Count > 0;
+        if (pins.Count > 0 || ownsPins || origin == HeadsetApplyOrigin.Explicit)
         {
-            var transactions = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile);
-            string? fingerprint = null;
-            try
+            var needsIdentity = pins.Count > 0 || ownsPins;
+            var pinResult = coordinator.Apply(new PerformancePinRequest
             {
-                fingerprint = _adb.GetProp(quest.Serial, "ro.build.fingerprint");
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
+                Serial = quest.Serial,
+                Model = quest.Model,
+                Fingerprint = needsIdentity ? TryFingerprint(quest.Serial) : null,
+                BootId = needsIdentity ? TryBootId(quest.Serial) : null,
+                Pins = pins,
+                Origin = origin,
+                ReplaceOwnedSet = true
+            });
+            applied.AddRange(pinResult.Lines);
+            if (!string.IsNullOrWhiteSpace(pinResult.Warning))
             {
-                fingerprint = null;
-            }
-
-            if (string.IsNullOrWhiteSpace(fingerprint))
-            {
-                throw new InvalidOperationException("Firmware fingerprint was not read. GPU level 7 was not written.");
-            }
-
-            PerformanceSession?.PrepareExplicitApply();
-            var transaction = transactions.Apply(quest.Serial, quest.Model, fingerprint, new Dictionary<string, string>
-            {
-                [ExperimentalGpuPolicy.PropertyName] = ExperimentalGpuPolicy.MaximumLevel.ToString(CultureInfo.InvariantCulture)
-            }, bootId: TryBootId(quest.Serial));
-            if (transaction.Status != PropertyTransactionStatus.Verified)
-            {
-                PerformanceSession?.ExplicitApplyFailed();
-                throw new InvalidOperationException(transaction.ToDisplayText());
-            }
-
-            applied.Add(ExperimentalGpuPolicy.PropertyName + "=" + ExperimentalGpuPolicy.MaximumLevel.ToString(CultureInfo.InvariantCulture)
-                + " (readback verified; clock not measured)");
-            performance.Remove(ExperimentalGpuPolicy.PropertyName);
-            PerformanceSession?.BeginExplicit(quest.Serial, quest.Model, fingerprint);
-            applied.Add("Battery temperature will be sampled only while this experimental override stays active. " + PerformanceThermalPolicy.GateDisclaimer);
-        }
-        else if (!settings.ExperimentalGpuMaximumEnabled)
-        {
-            PerformanceSession?.StopWithoutRestore("Experimental GPU level 7 was not requested.");
-
-            // Only release a level 7 this app still tracks. Calling Restore for an untracked name used to
-            // be reported as a failed restoration and left a "restoration pending" latch behind.
-            var tracksGpu = File.Exists(AppPaths.PropertyRecoveryFile)
-                && new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile)
-                    .TracksProperty(quest.Serial, ExperimentalGpuPolicy.PropertyName);
-            if (tracksGpu)
-            {
-                string? offFingerprint = null;
-                try
-                {
-                    offFingerprint = _adb.GetProp(quest.Serial, "ro.build.fingerprint");
-                }
-                catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
-                {
-                    offFingerprint = null;
-                }
-
-                var restored = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile)
-                    .Restore(quest.Serial, offFingerprint, [ExperimentalGpuPolicy.PropertyName], TryBootId(quest.Serial));
-                PerformanceSession?.NoteRestoreResult(quest.Serial, restored);
-                applied.Add(restored.Summary);
-            }
-            else if (origin == HeadsetApplyOrigin.Explicit)
-            {
-                PerformanceSession?.ClearReapplyBlockAfterExplicitApply();
+                warnings.Add(pinResult.Warning);
             }
         }
-
-        foreach (var (name, value) in performance)
-            applied.Add(_adb.SetProp(quest.Serial, name, value));
 
         if (TryTextureSize(settings.TextureSize, out var width, out var height))
         {
@@ -541,14 +488,14 @@ public sealed class HeadsetSettingsService
         var summary = applied.Count == 0
             ? $"Headset {label} connected — all headset overrides are Device/App default (nothing to push)."
             : $"Applied {applied.Count} headset ADB command(s) on {label}.";
+        foreach (var warning in warnings)
+        {
+            summary += Environment.NewLine + warning;
+        }
+
         if (!string.IsNullOrWhiteSpace(gpuDecision.Warning))
         {
             summary += Environment.NewLine + gpuDecision.Warning;
-        }
-
-        if (pinsSkipped is not null)
-        {
-            summary += Environment.NewLine + pinsSkipped;
         }
 
         if (!string.IsNullOrWhiteSpace(refreshDecision.Warning))
@@ -630,6 +577,63 @@ public sealed class HeadsetSettingsService
 
     internal static IHeadsetPropertyStore CreatePropertyStore(AdbService adb) => new AdbHeadsetPropertyStore(adb);
 
+    /// <summary>One coordinator per call; state lives in the recovery file and the guard, not here.</summary>
+    public PerformanceOverrideCoordinator CreateCoordinator() =>
+        new(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile, PerformanceSession, ReadThermal);
+
+    /// <summary>Marker printed between the two dumps of <see cref="ThermalSampleCommand"/>.</summary>
+    internal const string ThermalSampleMarker = "__MQTT_THERMALSERVICE__";
+
+    /// <summary>
+    /// One adb process per sample instead of two. The command always exits 0 so a missing thermal service does
+    /// not hide the battery reading; a missing battery reading is still treated as unsafe by the policy.
+    /// </summary>
+    internal const string ThermalSampleCommand =
+        "dumpsys battery; echo " + ThermalSampleMarker + "; dumpsys thermalservice 2>/dev/null; true";
+
+    /// <summary>Battery temperature and Android thermal status for the thermal watch and the pre-apply check.</summary>
+    public ThermalReading ReadThermal(string serial)
+    {
+        try
+        {
+            return ParseThermalSample(_adb.Shell(serial, ThermalSampleCommand), DateTimeOffset.UtcNow);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
+        {
+            return ThermalReading.Unreachable(DateTimeOffset.UtcNow, ex.GetType().Name);
+        }
+    }
+
+    internal static ThermalReading ParseThermalSample(string? output, DateTimeOffset sampledUtc)
+    {
+        var text = output ?? string.Empty;
+        var split = text.IndexOf(ThermalSampleMarker, StringComparison.Ordinal);
+        var battery = split < 0 ? text : text[..split];
+        var thermal = split < 0 ? null : text[(split + ThermalSampleMarker.Length)..].Trim();
+        var celsius = HeadsetCapabilityDiscovery.ParseTemperature(battery);
+        return new ThermalReading
+        {
+            HeadsetReachable = true,
+            // Outside -20..90 C the battery service is not reporting a real temperature; treat it as missing.
+            BatteryCelsius = celsius is double c && c is >= -20 and <= 90 ? c : null,
+            ThermalStatusText = string.IsNullOrWhiteSpace(thermal) ? null : thermal,
+            SampledUtc = sampledUtc
+        };
+    }
+
+    private string? TryFingerprint(string serial)
+    {
+        try
+        {
+            var value = _adb.GetProp(serial, "ro.build.fingerprint");
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
+        {
+            return null;
+        }
+    }
+
     private static string? TryBootId(string serial, AdbService adb)
     {
         try
@@ -662,15 +666,83 @@ public sealed class HeadsetSettingsService
         public void Clear(string serial, string name) => _adb.ClearProp(serial, name);
     }
 
+    /// <summary>
+    /// GPU-008: first restores everything this app's snapshot tracks for this headset (so no stale snapshot entry
+    /// is left behind and the thermal watch records the restore), then clears the CPU/GPU pins with Meta's
+    /// documented empty value, then writes the remaining documented defaults.
+    /// </summary>
     public string ResetDocumentedOverrides(HeadsetSettings settings)
     {
         var quest = RequireReadyHeadset(settings);
+        var lines = new List<string>();
+        var transactions = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile);
+        if (string.Equals(transactions.StoredSerial(), quest.Serial, StringComparison.Ordinal))
+        {
+            PerformanceSession?.StopWithoutRestore("Reset live ADB overrides is restoring the properties this app tracks.");
+            var restored = transactions.Restore(quest.Serial, TryFingerprint(quest.Serial), onlyNames: null, TryBootId(quest.Serial));
+            PerformanceSession?.NoteRestoreResult(quest.Serial, restored);
+            lines.Add(restored.Summary);
+        }
+
+        var pinsCleared = 0;
+        foreach (var pin in PerformancePins.Properties)
+        {
+            string? current;
+            try
+            {
+                current = _adb.GetProp(quest.Serial, pin);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
+            {
+                lines.Add(pin + ": not read (" + ex.GetType().Name + "); not cleared.");
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(current))
+            {
+                continue;
+            }
+
+            _adb.ClearProp(quest.Serial, pin);
+            var after = _adb.GetProp(quest.Serial, pin);
+            lines.Add(string.IsNullOrWhiteSpace(after)
+                ? pin + ": cleared (was " + current + "); readback is empty."
+                : pin + ": clear did not read back empty ('" + after + "'). Reboot the headset to clear it.");
+            pinsCleared++;
+        }
+
         var defaults = DocumentedDefaultOverrides(quest.Model);
         foreach (var (name, value) in defaults)
             _adb.SetProp(quest.Serial, name, value);
 
         var label = quest.Model ?? quest.Serial;
-        return $"Reset {defaults.Count} documented ADB override(s) on {label}. Recording was stopped. Reboot the headset to clear CPU/GPU levels, foveation, chromatic aberration, local dimming, subsampled foveation, and any custom properties with no proven safe default.";
+        lines.Insert(0, $"Reset {defaults.Count} documented ADB override(s) on {label} and cleared {pinsCleared} CPU/GPU pin(s). Recording was stopped. "
+            + "The empty-value clear for CPU/GPU levels is Meta-documented but not yet confirmed on a headset by this project; if a level does not read back empty, reboot the headset. "
+            + "Reboot to clear foveation, chromatic aberration, local dimming, subsampled foveation, and custom properties with no proven safe default.");
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    /// <summary>
+    /// User-confirmed escape hatch for a snapshot left by a different headset (sold, replaced, or a second unit
+    /// that is not connected). Without it every CPU/GPU pin on this headset would be refused indefinitely.
+    /// </summary>
+    public string SetAsideForeignSnapshot(HeadsetSettings settings)
+    {
+        var quest = RequireReadyHeadset(settings);
+        var transactions = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile);
+        var stored = transactions.StoredSerial();
+        if (stored is null && !transactions.IsRecoveryCorrupt())
+        {
+            return "No stored CPU/GPU snapshot was found. Nothing was changed.";
+        }
+
+        var result = transactions.SetAsideForeignSnapshot(quest.Serial);
+        if (result.Status == PropertyTransactionStatus.Restored)
+        {
+            PerformanceSession?.ForgetForeignOwnership(quest.Serial, "The user set aside the snapshot of a different headset. Its pending restoration was dropped.");
+        }
+
+        return result.ToDisplayText();
     }
 
     public string SetProximitySensor(bool enabled, HeadsetSettings settings)
@@ -974,22 +1046,25 @@ public sealed class HeadsetSettingsService
             throw new InvalidOperationException("Firmware fingerprint was not read. GPU level 7 was not written.");
         }
 
-        PerformanceSession?.PrepareExplicitApply();
-        var transaction = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile)
-            .Apply(serial, model, fingerprint, new Dictionary<string, string>
+        // A game profile only adds its level 7; a CPU pin from the Headset page stays owned and watched.
+        var result = CreateCoordinator().Apply(new PerformancePinRequest
+        {
+            Serial = serial,
+            Model = model,
+            Fingerprint = fingerprint,
+            BootId = TryBootId(serial),
+            Pins = new Dictionary<string, string>
             {
                 [ExperimentalGpuPolicy.PropertyName] = ExperimentalGpuPolicy.MaximumLevel.ToString(CultureInfo.InvariantCulture)
-            }, bootId: TryBootId(serial));
-        if (transaction.Status == PropertyTransactionStatus.Verified)
+            },
+            Origin = HeadsetApplyOrigin.Automatic,
+            ReplaceOwnedSet = false
+        });
+        return result.Transaction ?? new PropertyTransactionResult
         {
-            PerformanceSession?.BeginExplicit(serial, model, fingerprint);
-        }
-        else
-        {
-            PerformanceSession?.ExplicitApplyFailed();
-        }
-
-        return transaction;
+            Status = PropertyTransactionStatus.Failed,
+            Summary = result.Warning ?? "GPU level 7 was not written."
+        };
     }
 
     public PropertyTransactionResult RestoreTrustedExperimentalGpu(string serial)
@@ -999,21 +1074,7 @@ public sealed class HeadsetSettingsService
             throw new InvalidOperationException("Headset serial was not confirmed. The profile GPU override was not restored.");
         }
 
-        string? fingerprint = null;
-        try
-        {
-            fingerprint = _adb.GetProp(serial, "ro.build.fingerprint");
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
-        {
-            fingerprint = null;
-        }
-
-        PerformanceSession?.StopWithoutRestore("The game profile is restoring the experimental GPU property.");
-        var restored = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile)
-            .Restore(serial, fingerprint, [ExperimentalGpuPolicy.PropertyName], TryBootId(serial));
-        PerformanceSession?.NoteRestoreResult(serial, restored);
-        return restored;
+        return CreateCoordinator().Release(serial, TryFingerprint(serial), TryBootId(serial), [ExperimentalGpuPolicy.PropertyName]);
     }
 
     private static bool TryCaptureSize(HeadsetCaptureSize size, out int width, out int height)
