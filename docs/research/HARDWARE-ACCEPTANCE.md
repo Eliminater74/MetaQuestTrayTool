@@ -10,6 +10,12 @@ Nothing in this file has been run on a headset by the implementation agent. Host
 - Quest Link, Air Link, Steam Link, Virtual Desktop, stock ALVR, and Quest3-Pyrowave coexistence. Confirm SteamVR-over-Link is not labeled as the Steam Link app.
 - Standard GPU levels 0–4 still apply and read back.
 - Experimental GPU level 7 on a Quest 3 only: property readback, VrApi GPU level, actual GPU clock, battery temperature, and restore of the previous property. Confirm Quest 3S refuses it. Confirm the session watch restores the GPU property when battery temperature rises to the application gate during play, when the watch is cancelled, and when the tray exits. Confirm a crash leaves a lease that the next start restores. Confirm the watch does not poll while no override is active, and that a GPU level set outside this app is not overwritten by a profile exit.
+- Added by the 2026-11-25 audit (see [../TODO/19-TESTING-AND-HARDWARE-VALIDATION.md](../TODO/19-TESTING-AND-HARDWARE-VALIDATION.md)):
+  - On a Quest 3 with no prior pin, apply level 7 and then restore. `getprop debug.oculus.gpuLevel` must print an empty line, and VrApi must show dynamic GPU levels again. Restore now writes an empty value (Meta's documented clear) instead of reporting "reboot required".
+  - `dumpsys thermalservice` must contain `Thermal Status: N`. Record N during 20 minutes of load; the watch restores at N ≥ 3.
+  - Turning **Experimental refresh** off and applying must restore the previous `debug.oculus.refreshRate`.
+  - Check whether `/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq` is readable over `adb shell` without root.
+- Meta documents that a pinned level overrides the one-level reduction the OS applies under severe thermal throttling. Confirm what still throttles a pinned level.
 - Confirm firmware thermal limits still throttle. The 45 °C battery gate is a tray refusal on the battery reading, not GPU junction temperature, not a firmware limit, and not an established universal hardware safety limit. A missing battery reading must refuse GPU level 7.
 - Standard refresh rates.
 - Experimental 144 Hz and 207 Hz: requested property, property readback, effective panel rate, and restore. The host parser does not replace a headset check. Confirm the streaming app's delivered FPS separately.

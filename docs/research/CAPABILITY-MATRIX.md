@@ -2,6 +2,8 @@
 
 Research commit for Quest3-Pyrowave: `1b529ef54b4f7b34a44c28ad9a54c6c4ac6887a7`.
 
+Updated by the 2026-11-25 audit: Meta's current CPU/GPU level tables, the documented ADB pin and empty-value clear, and the documented thermal effect of a pin are in [HEADSET-PERFORMANCE-LEVELS.md](HEADSET-PERFORMANCE-LEVELS.md). The per-headset matrix (including Rift and Rift S) is in [../TODO/03-HEADSET-CAPABILITIES.md](../TODO/03-HEADSET-CAPABILITIES.md), and the provider integration matrix is in [../TODO/06-STREAMING-PROVIDERS.md](../TODO/06-STREAMING-PROVIDERS.md).
+
 States used in code: Supported (documented model or verified readback), Experimental, Unsupported, Unknown, Temporarily unavailable. "Verified" means this process read the value back. It does not mean a headset was measured in this audit.
 
 | Capability | Quest Link / Air Link | Steam Link | Virtual Desktop | ALVR | Pyrowave | This tray after the upgrade |
