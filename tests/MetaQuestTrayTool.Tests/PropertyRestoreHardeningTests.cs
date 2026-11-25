@@ -359,3 +359,20 @@ public class ExperimentalRefreshReleaseTests
         public void Write(string serial, string name, string value) => _values[serial + "|" + name] = value;
     }
 }
+
+public class ThermalDisclosureTests
+{
+    [Fact]
+    public void DisclaimerStatesTheDocumentedPinOverrideInsteadOfClaimingNothingChanged()
+    {
+        var text = ExperimentalGpuThermalPolicy.GateDisclaimer;
+        Assert.Contains("not an established universal hardware safety limit", text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("overrides the one-level reduction", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("thermal management is unchanged", text, StringComparison.OrdinalIgnoreCase);
+
+        var refusal = ExperimentalGpuPolicy.Evaluate(true, "Quest 3", 46).Refusal;
+        Assert.NotNull(refusal);
+        Assert.DoesNotContain("thermal limits are unchanged", refusal, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("overrides", refusal, StringComparison.Ordinal);
+    }
+}

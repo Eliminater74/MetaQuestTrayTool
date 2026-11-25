@@ -85,11 +85,13 @@
         <WrapPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,2">
           <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
             <TextBlock Text="CPU" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <ComboBox x:Name="CpuBox" Padding="6" SelectionChanged="ComboPersist_Changed"/>
+            <ComboBox x:Name="CpuBox" Padding="6" SelectionChanged="ComboPersist_Changed"
+                      ToolTip="Pins debug.oculus.cpuLevel, which Meta documents for development and profiling. App default writes no pin. Meta documents that a pin overrides the one-level reduction the OS applies under severe thermal throttling. A pin resets when the headset restarts. Levels above 4 are not offered yet."/>
           </StackPanel>
           <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
             <TextBlock Text="GPU" VerticalAlignment="Center" Margin="0,0,6,0"/>
-            <ComboBox x:Name="GpuBox" Padding="6" SelectionChanged="ComboPersist_Changed"/>
+            <ComboBox x:Name="GpuBox" Padding="6" SelectionChanged="ComboPersist_Changed"
+                      ToolTip="Pins debug.oculus.gpuLevel, which Meta documents for development and profiling. App default writes no pin. Meta documents that a pin overrides the one-level reduction the OS applies under severe thermal throttling. A pin resets when the headset restarts. Levels above 4 are not offered yet; Quest 3 level 7 is in Advanced &amp; Experimental Options."/>
           </StackPanel>
         </WrapPanel>
 
@@ -148,7 +150,7 @@
           <CheckBox x:Name="ExperimentalGpuBox" Grid.Row="2" Grid.ColumnSpan="2"
                     Content="Quest 3 experimental GPU level 7 (off by default)"
                     Checked="Persist_Changed" Unchecked="Persist_Changed" Margin="0,0,0,8"
-                    ToolTip="Opt-in. Writes debug.oculus.gpuLevel=7 only for a Quest 3, after snapshotting the previous value. Quest 3S and other models are refused. Refuses at or above 45 C battery temperature before the write, then samples battery temperature only while that override stays active. The 45 C value is an application gate, not GPU junction temperature and not a universal hardware safety limit. Firmware thermal management is unchanged. A thermal trip, a missing or stale reading, or an Android thermal status of severe or higher restores the snapshotted GPU property and blocks automatic reapplication. A property readback is not a GPU clock measurement. Hardware verification is pending. If the previous value was unset, restoration writes an empty value and checks that it reads back empty. That clear has not been confirmed on a headset; if it does not verify, reboot the headset to clear the override."/>
+                    ToolTip="Opt-in. Writes debug.oculus.gpuLevel=7 only for a Quest 3, after snapshotting the previous value. Quest 3S and other models are refused. Refuses at or above 45 C battery temperature before the write, then samples battery temperature only while that override stays active. The 45 C value is an application gate, not GPU junction temperature and not a universal hardware safety limit. Meta documents that a pinned GPU level overrides the one-level reduction the OS applies under severe thermal throttling, so the watch also restores at Android thermal status severe or higher. Other firmware thermal protection is not changed by this app. A thermal trip, a missing or stale reading, or an Android thermal status of severe or higher restores the snapshotted GPU property and blocks automatic reapplication. A property readback is not a GPU clock measurement. Hardware verification is pending. If the previous value was unset, restoration writes an empty value and checks that it reads back empty. That clear has not been confirmed on a headset; if it does not verify, reboot the headset to clear the override."/>
 
           <CheckBox x:Name="ExperimentalRefreshBox" Grid.Row="3" Grid.Column="0"
                     Content="Experimental refresh"

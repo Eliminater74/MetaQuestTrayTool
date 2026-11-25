@@ -13,7 +13,10 @@ public sealed class ExperimentalGpuDecision
 /// Quest 3 debug.oculus.gpuLevel=7, as documented by Quest3-Pyrowave tools/quest3/gpu_level.py
 /// at commit 1b529ef54b4f7b34a44c28ad9a54c6c4ac6887a7. Their short screens associated level 4
 /// with 640 MHz and level 7 with 690 MHz. This policy does not treat a property write as a clock measurement.
-/// Levels 5 and 6 are not exposed.
+/// Meta's CPU and GPU levels page (Unreal, updated 2026-11-12) lists Quest 3 / 3S GPU levels 0-6 only
+/// (6 = 640 MHz), documents debug.oculus.gpuLevel as a development pin cleared with an empty string,
+/// and says a pin overrides the OS's one-level reduction under severe thermal throttling.
+/// Level 7 is not in Meta's table. Levels 5 and 6 are not exposed here; see docs/TODO/04-CPU-GPU-THERMAL.md.
 /// </summary>
 public static class ExperimentalGpuPolicy
 {
@@ -56,7 +59,7 @@ public static class ExperimentalGpuPolicy
         {
             return new ExperimentalGpuDecision
             {
-                Refusal = $"Battery temperature is {temperature.ToString("0.0", CultureInfo.InvariantCulture)} C, which is at or above the {RefuseAtOrAboveCelsius.ToString("0", CultureInfo.InvariantCulture)} C application gate. GPU level 7 was not written. This gate is not a GPU junction limit and firmware thermal limits are unchanged."
+                Refusal = $"Battery temperature is {temperature.ToString("0.0", CultureInfo.InvariantCulture)} C, which is at or above the {RefuseAtOrAboveCelsius.ToString("0", CultureInfo.InvariantCulture)} C application gate. GPU level 7 was not written. This gate is not a GPU junction limit. A pinned GPU level overrides the OS's one-level reduction under severe thermal throttling; this app does not change other thermal protection."
             };
         }
 

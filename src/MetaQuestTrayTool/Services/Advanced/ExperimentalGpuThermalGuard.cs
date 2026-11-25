@@ -45,7 +45,7 @@ public static class ExperimentalGpuThermalPolicy
     public const int MaxSamplesPerSession = 1500;
 
     public const string GateDisclaimer =
-        "The 45 C value is an application gate on battery temperature. It is not GPU junction temperature, not a firmware thermal limit, and not an established universal hardware safety limit. Firmware thermal management is unchanged.";
+        "The 45 C value is an application gate on battery temperature. It is not GPU junction temperature, not a firmware thermal limit, and not an established universal hardware safety limit. Meta documents that a pinned GPU level overrides the one-level reduction Horizon OS applies under severe thermal throttling, which is why this watch also restores at Android thermal status 3 (severe) or higher. This app does not change other firmware or hardware thermal protection.";
 
     private static readonly Regex SevereStatus = new(
         @"\b(severe|critical|emergency|shutdown)\b",

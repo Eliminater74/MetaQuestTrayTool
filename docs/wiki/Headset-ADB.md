@@ -41,7 +41,7 @@ If the headset does not finalize a recording before the timeout, the app reports
 
 **Capture 10-second performance sample** starts at the headset's current log timestamp and reads filtered VrApi / VrRuntime / OVRPlugin output for FPS, CPU/GPU levels, utilization, FFR/foveation, and SpaceWarp fields. It reports only fields that the active app/firmware actually emits. This is runtime log evidence, not proof from `setprop` read-back; physical Quest validation is still required before treating it as a release guarantee.
 
-Normal CPU/GPU controls stay at App default and Levels 0–4. Higher conditional Meta levels are left for a later experimental flow because current Meta guidance ties them to headset model, dynamic resolution, tracking modes, thermal state, and runtime restrictions.
+Normal CPU/GPU controls stay at App default and Levels 0–4. A level other than App default pins `debug.oculus.cpuLevel` / `debug.oculus.gpuLevel`. Meta documents those properties for development and profiling, documents an empty value as the way to clear a pin, and documents that a pin overrides the one-level reduction Horizon OS applies under severe thermal throttling. Use App default unless you are measuring something specific. Higher conditional Meta levels are left for a later experimental flow because current Meta guidance ties them to headset model, dynamic resolution, tracking modes, thermal state, and runtime restrictions.
 
 ## Headset ADB screenshots
 
