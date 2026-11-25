@@ -2,7 +2,7 @@ using MetaQuestTrayTool.Services;
 
 namespace MetaQuestTrayTool.Tests;
 
-public class ExperimentalGpuThermalGuardTests
+public class PerformanceOverrideGuardTests
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 24, 16, 0, 0, TimeSpan.Zero);
 
@@ -60,7 +60,7 @@ public class ExperimentalGpuThermalGuardTests
         var service = new AdbPropertyTransactionService(store);
         service.Apply("quest", "Quest 3", "fp", new Dictionary<string, string> { ["debug.oculus.gpuLevel"] = "7" });
         var first = true;
-        var guard = new ExperimentalGpuThermalGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
+        var guard = new PerformanceOverrideGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
         var outcome = guard.Run("quest", "fp", _ =>
         {
             if (first)
@@ -92,7 +92,7 @@ public class ExperimentalGpuThermalGuardTests
         service.Apply("quest", "Quest 3", "fp", new Dictionary<string, string> { ["debug.oculus.gpuLevel"] = "7" });
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        var guard = new ExperimentalGpuThermalGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
+        var guard = new PerformanceOverrideGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
         var outcome = guard.Run("quest", "fp", _ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), () => Now, (_, _) => { }, cancelled.Token);
         Assert.True(outcome.Cancelled);
         Assert.True(outcome.Restored);
@@ -107,7 +107,7 @@ public class ExperimentalGpuThermalGuardTests
         var writes = 0;
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
-        var guard = new ExperimentalGpuThermalGuard(_ => Sample(36), (_, _) =>
+        var guard = new PerformanceOverrideGuard(_ => Sample(36), (_, _) =>
         {
             writes++;
             throw new InvalidOperationException("restore");
@@ -138,7 +138,7 @@ public class ExperimentalGpuThermalGuardTests
         store.Set("quest", "debug.oculus.gpuLevel", "4");
         var service = new AdbPropertyTransactionService(store);
         service.Apply("quest", "Quest 3", "fp", new Dictionary<string, string> { ["debug.oculus.gpuLevel"] = "7" });
-        var guard = new ExperimentalGpuThermalGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
+        var guard = new PerformanceOverrideGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
         var outcome = guard.Run("quest", "fp", _ => throw new InvalidCastException("probe"), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), () => Now, (_, _) => { }, CancellationToken.None);
         Assert.True(outcome.Restored);
         Assert.Equal("4", store.Read("quest", "debug.oculus.gpuLevel"));
@@ -153,7 +153,7 @@ public class ExperimentalGpuThermalGuardTests
         var service = new AdbPropertyTransactionService(store);
         service.Apply("quest", "Quest 3", "fp", new Dictionary<string, string> { ["debug.oculus.gpuLevel"] = "7" });
         store.Set("quest", "debug.oculus.gpuLevel", "5");
-        var guard = new ExperimentalGpuThermalGuard(_ => Sample(50), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
+        var guard = new PerformanceOverrideGuard(_ => Sample(50), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
         var outcome = guard.Run("quest", "fp", _ => Sample(50), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), () => Now, (_, _) => { }, CancellationToken.None);
         Assert.Equal(PropertyTransactionStatus.Conflict, outcome.RestorationStatus);
         Assert.Equal("5", store.Read("quest", "debug.oculus.gpuLevel"));
@@ -168,7 +168,7 @@ public class ExperimentalGpuThermalGuardTests
         store.Set("quest", "debug.oculus.gpuLevel", "4");
         var service = new AdbPropertyTransactionService(store);
         service.Apply("quest", "Quest 3", "fp", new Dictionary<string, string> { ["debug.oculus.gpuLevel"] = "7" });
-        var guard = new ExperimentalGpuThermalGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
+        var guard = new PerformanceOverrideGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
         var outcome = guard.Run("quest", "fp", _ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), () => Now, (_, _) => { }, CancellationToken.None);
         Assert.True(outcome.Restored);
         Assert.Equal("4", store.Read("quest", "debug.oculus.gpuLevel"));
@@ -185,7 +185,7 @@ public class ExperimentalGpuThermalGuardTests
         var path = Path.Combine(Path.GetTempPath(), "mqt-thermal-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
-            var guard = new ExperimentalGpuThermalGuard(
+            var guard = new PerformanceOverrideGuard(
                 _ => Sample(36),
                 (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]),
                 latchPath: path);
@@ -197,10 +197,10 @@ public class ExperimentalGpuThermalGuardTests
 
             store.Set("quest", "debug.oculus.gpuLevel", "4");
             Assert.Equal(PropertyTransactionStatus.Verified, service.Apply("quest", "Quest 3", "fp", new Dictionary<string, string> { ["debug.oculus.gpuLevel"] = "7" }).Status);
-            var crashed = new ExperimentalGpuThermalGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), latchPath: path);
+            var crashed = new PerformanceOverrideGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), latchPath: path);
             crashed.BeginExplicit("quest", "Quest 3", "fp");
             crashed.StopWithoutRestore("process disappeared");
-            var restarted = new ExperimentalGpuThermalGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), latchPath: path);
+            var restarted = new PerformanceOverrideGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), latchPath: path);
             var recovered = restarted.RecoverPendingLease();
             Assert.NotNull(recovered);
             Assert.True(recovered!.Restored);
@@ -211,7 +211,7 @@ public class ExperimentalGpuThermalGuardTests
 
             store.Set("quest", "debug.oculus.gpuLevel", "4");
             Assert.Equal(PropertyTransactionStatus.Verified, service.Apply("quest", "Quest 3", "fp", new Dictionary<string, string> { ["debug.oculus.gpuLevel"] = "7" }).Status);
-            var unwitnessed = new ExperimentalGpuThermalGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
+            var unwitnessed = new PerformanceOverrideGuard(_ => Sample(36), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]));
             var fromSnapshot = unwitnessed.RecoverSnapshot("quest", "fp");
             Assert.NotNull(fromSnapshot);
             Assert.True(fromSnapshot!.Restored);
@@ -235,14 +235,14 @@ public class ExperimentalGpuThermalGuardTests
         var path = Path.Combine(Path.GetTempPath(), "mqt-thermal-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
-            var guard = new ExperimentalGpuThermalGuard(_ => Sample(50), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), latchPath: path);
+            var guard = new PerformanceOverrideGuard(_ => Sample(50), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), latchPath: path);
             var outcome = guard.Run("quest", "fp", _ => Sample(50), (serial, fingerprint) => service.Restore(serial, fingerprint, ["debug.oculus.gpuLevel"]), () => Now, (_, _) => { }, CancellationToken.None);
             Assert.Equal(PropertyTransactionStatus.Incomplete, outcome.RestorationStatus);
             Assert.Contains("failure was recorded", outcome.Summary, StringComparison.OrdinalIgnoreCase);
             Assert.Equal("7", store.Read("quest", "debug.oculus.gpuLevel"));
             Assert.True(File.Exists(path));
 
-            var reloaded = new ExperimentalGpuThermalGuard(_ => throw new InvalidOperationException("no read"), (_, _) => throw new InvalidOperationException("no restore"), latchPath: path);
+            var reloaded = new PerformanceOverrideGuard(_ => throw new InvalidOperationException("no read"), (_, _) => throw new InvalidOperationException("no restore"), latchPath: path);
             var blocked = reloaded.Run("quest", "fp", _ => throw new InvalidOperationException("no read"), (_, _) => throw new InvalidOperationException("no restore"), () => Now, (_, _) => { }, CancellationToken.None);
             Assert.True(blocked.BlockedAutomaticReapply);
             reloaded.AcknowledgeExplicitApply();
@@ -277,7 +277,7 @@ public class ExperimentalGpuThermalGuardTests
         Assert.Equal("90", store.Read("quest", "debug.oculus.refreshRate"));
     }
 
-    private static ExperimentalGpuThermalGuard Guard(Func<string, ThermalReading> read, Func<string, string?, PropertyTransactionResult> restore) =>
+    private static PerformanceOverrideGuard Guard(Func<string, ThermalReading> read, Func<string, string?, PropertyTransactionResult> restore) =>
         new(read, restore);
 
     private static ThermalReading Sample(double? celsius) => new()

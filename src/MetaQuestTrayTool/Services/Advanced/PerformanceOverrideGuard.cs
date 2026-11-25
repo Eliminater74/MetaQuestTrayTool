@@ -38,7 +38,7 @@ public sealed class ThermalGuardDecision
 /// The 45 C figure is the same application gate used before the write. It is not a GPU junction limit,
 /// not a Meta firmware threshold, and not a claim that temperatures below it are safe.
 /// </summary>
-public static class ExperimentalGpuThermalPolicy
+public static class PerformanceThermalPolicy
 {
     public static readonly TimeSpan SampleInterval = TimeSpan.FromSeconds(20);
     public static readonly TimeSpan MaxSampleAge = TimeSpan.FromSeconds(45);
@@ -133,7 +133,7 @@ public sealed class ThermalSessionOutcome
     public string Summary { get; init; } = string.Empty;
 }
 
-public interface IExperimentalGpuSession
+public interface IPerformanceOverrideSession
 {
     bool AutomaticReapplyBlocked { get; }
     bool RestorationPending { get; }
@@ -152,7 +152,7 @@ public interface IExperimentalGpuSession
     void ClearReapplyBlockAfterExplicitApply();
 }
 
-public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisposable
+public sealed class PerformanceOverrideGuard : IPerformanceOverrideSession, IDisposable
 {
     private readonly Func<string, ThermalReading> _read;
     private readonly Func<string, string?, PropertyTransactionResult> _restoreGpu;
@@ -170,7 +170,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
     private string? _fingerprint;
     private string? _pendingSummary;
 
-    public ExperimentalGpuThermalGuard(
+    public PerformanceOverrideGuard(
         Func<string, ThermalReading> read,
         Func<string, string?, PropertyTransactionResult> restoreGpu,
         Action<string>? log = null,
@@ -290,7 +290,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
             SaveOwnedLease(serial, fingerprint);
         }
 
-        _log?.Invoke("Experimental GPU thermal watch started for " + serial + ". " + ExperimentalGpuThermalPolicy.GateDisclaimer);
+        _log?.Invoke("Experimental GPU thermal watch started for " + serial + ". " + PerformanceThermalPolicy.GateDisclaimer);
         _ = model;
         var task = Task.Run(() => Watch(generation, serial, fingerprint, started, token));
         lock (_gate)
@@ -452,7 +452,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
             serial,
             fingerprint,
             _restoreGpu,
-            "Startup found a stored GPU level 7 snapshot without an active thermal watch. " + ExperimentalGpuThermalPolicy.GateDisclaimer,
+            "Startup found a stored GPU level 7 snapshot without an active thermal watch. " + PerformanceThermalPolicy.GateDisclaimer,
             generation: null,
             stopWatch: true);
         if (outcome.RestorationStatus == PropertyTransactionStatus.Incomplete
@@ -476,7 +476,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
             serial,
             fingerprint,
             _restoreGpu,
-            "Startup found an experimental GPU override that was still owned. Restoration was attempted. " + ExperimentalGpuThermalPolicy.GateDisclaimer,
+            "Startup found an experimental GPU override that was still owned. Restoration was attempted. " + PerformanceThermalPolicy.GateDisclaimer,
             generation: null,
             stopWatch: true);
         if (outcome.RestorationStatus == PropertyTransactionStatus.Incomplete
@@ -511,19 +511,19 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
             return new ThermalSessionOutcome
             {
                 BlockedAutomaticReapply = true,
-                Summary = "Automatic reapplication of GPU level 7 is blocked because its thermal watch ended or thermal protection removed it. Apply it again from the Headset page if you still want it. " + ExperimentalGpuThermalPolicy.GateDisclaimer
+                Summary = "Automatic reapplication of GPU level 7 is blocked because its thermal watch ended or thermal protection removed it. Apply it again from the Headset page if you still want it. " + PerformanceThermalPolicy.GateDisclaimer
             };
         }
 
         var samples = 0;
-        while (samples < ExperimentalGpuThermalPolicy.MaxSamplesPerSession)
+        while (samples < PerformanceThermalPolicy.MaxSamplesPerSession)
         {
             if (cancellation.IsCancellationRequested || OwnerEnded(stillOwner))
             {
                 return EndOwnedWatch(serial, fingerprint, restoreGpu, stillOwner, cancellation);
             }
 
-            wait(ExperimentalGpuThermalPolicy.SampleInterval, cancellation);
+            wait(PerformanceThermalPolicy.SampleInterval, cancellation);
             if (cancellation.IsCancellationRequested || OwnerEnded(stillOwner))
             {
                 return EndOwnedWatch(serial, fingerprint, restoreGpu, stillOwner, cancellation);
@@ -540,7 +540,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
                 reading = ThermalReading.Unreachable(clock(), ex.GetType().Name);
             }
 
-            var decision = ExperimentalGpuThermalPolicy.Evaluate(reading, clock());
+            var decision = PerformanceThermalPolicy.Evaluate(reading, clock());
             if (decision.Action == ThermalGuardAction.Continue)
             {
                 continue;
@@ -559,7 +559,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
             serial,
             fingerprint,
             restoreGpu,
-            "The experimental GPU watch reached its sample budget and is restoring the original property. " + ExperimentalGpuThermalPolicy.GateDisclaimer,
+            "The experimental GPU watch reached its sample budget and is restoring the original property. " + PerformanceThermalPolicy.GateDisclaimer,
             generation: null,
             stopWatch: false);
     }
@@ -574,7 +574,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
             outcome = Run(serial, fingerprint, _read, _restoreGpu, () => DateTimeOffset.UtcNow, Wait, token, () => IsGeneration(generation));
             while (ShouldRetry(outcome) && IsGeneration(generation) && !_shutdown)
             {
-                Wait(ExperimentalGpuThermalPolicy.SampleInterval, token);
+                Wait(PerformanceThermalPolicy.SampleInterval, token);
                 if (!IsGeneration(generation))
                 {
                     break;
@@ -584,7 +584,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
                     serial,
                     fingerprint,
                     _restoreGpu,
-                    "Retrying restoration of the owned experimental GPU override. " + ExperimentalGpuThermalPolicy.GateDisclaimer,
+                    "Retrying restoration of the owned experimental GPU override. " + PerformanceThermalPolicy.GateDisclaimer,
                     generation,
                     stopWatch: false);
             }
@@ -592,7 +592,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
         catch (Exception ex)
         {
             outcome = IsGeneration(generation)
-                ? CompleteRestore(serial, fingerprint, _restoreGpu, "The thermal watch failed (" + ex.GetType().Name + "). " + ExperimentalGpuThermalPolicy.GateDisclaimer, generation, stopWatch: false)
+                ? CompleteRestore(serial, fingerprint, _restoreGpu, "The thermal watch failed (" + ex.GetType().Name + "). " + PerformanceThermalPolicy.GateDisclaimer, generation, stopWatch: false)
                 : Superseded();
             _log?.Invoke("Experimental GPU thermal watch failed: " + ex.GetType().Name);
         }
@@ -658,7 +658,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
                         break;
                     }
 
-                    Wait(ExperimentalGpuThermalPolicy.SampleInterval, token);
+                    Wait(PerformanceThermalPolicy.SampleInterval, token);
                 }
             }
             catch (Exception ex)
@@ -705,7 +705,7 @@ public sealed class ExperimentalGpuThermalGuard : IExperimentalGpuSession, IDisp
             serial,
             fingerprint,
             restoreGpu,
-            "The experimental GPU watch ended. The owned override is being restored so it cannot remain active without this watch. " + ExperimentalGpuThermalPolicy.GateDisclaimer,
+            "The experimental GPU watch ended. The owned override is being restored so it cannot remain active without this watch. " + PerformanceThermalPolicy.GateDisclaimer,
             generation: null,
             stopWatch: true);
         return new ThermalSessionOutcome

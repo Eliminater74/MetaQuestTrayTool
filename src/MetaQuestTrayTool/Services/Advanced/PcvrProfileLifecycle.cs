@@ -173,7 +173,7 @@ public sealed class PcvrProfileLifecycle
             notes.Add(decision.Warning);
         }
 
-        notes.Add(ExperimentalGpuThermalPolicy.GateDisclaimer);
+        notes.Add(PerformanceThermalPolicy.GateDisclaimer);
         notes.Add("No streaming provider was launched and no session file was edited.");
         return new ProfilePlan(true, string.Join(" ", notes));
     }

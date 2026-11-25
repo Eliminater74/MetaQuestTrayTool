@@ -20,7 +20,7 @@ public class PropertyRestoreHardeningTests
         Assert.Equal(PropertyTransactionStatus.Verified, service.Apply("quest", "Quest 3", "fp", Changes(Gpu, "7")).Status);
         Assert.Equal("7", store.Read("quest", Gpu));
 
-        var guard = new ExperimentalGpuThermalGuard(_ => Sample(46), (serial, fingerprint) => service.Restore(serial, fingerprint, [Gpu]));
+        var guard = new PerformanceOverrideGuard(_ => Sample(46), (serial, fingerprint) => service.Restore(serial, fingerprint, [Gpu]));
         var outcome = guard.Run("quest", "fp", _ => Sample(46), (serial, fingerprint) => service.Restore(serial, fingerprint, [Gpu]), () => Now, (_, _) => { }, CancellationToken.None);
 
         Assert.True(outcome.Restored);
@@ -204,7 +204,7 @@ public class PropertyRestoreHardeningTests
             "\tTemperature{mValue=38.0, mType=2, mName=battery, mStatus=0}",
             "HAL Ready: true");
 
-        var decision = ExperimentalGpuThermalPolicy.Evaluate(new ThermalReading
+        var decision = PerformanceThermalPolicy.Evaluate(new ThermalReading
         {
             HeadsetReachable = true,
             BatteryCelsius = 38,
@@ -212,7 +212,7 @@ public class PropertyRestoreHardeningTests
             SampledUtc = Now
         }, Now);
 
-        Assert.Equal(status, ExperimentalGpuThermalPolicy.ParseThermalStatus(dump));
+        Assert.Equal(status, PerformanceThermalPolicy.ParseThermalStatus(dump));
         Assert.Equal(expected, decision.Action);
         if (expected == ThermalGuardAction.Restore)
         {
@@ -227,7 +227,7 @@ public class PropertyRestoreHardeningTests
     [InlineData("Thermal Status: high")]
     public void MissingThermalStatusIsNotParsed(string? dump)
     {
-        Assert.Null(ExperimentalGpuThermalPolicy.ParseThermalStatus(dump));
+        Assert.Null(PerformanceThermalPolicy.ParseThermalStatus(dump));
     }
 
     [Fact]
@@ -239,7 +239,7 @@ public class PropertyRestoreHardeningTests
             File.WriteAllText(path, "{\"Blocked\":false,\"Owned\":false}");
             using var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
-            var guard = new ExperimentalGpuThermalGuard(_ => Sample(30), (_, _) => throw new InvalidOperationException("must not restore"), latchPath: path);
+            var guard = new PerformanceOverrideGuard(_ => Sample(30), (_, _) => throw new InvalidOperationException("must not restore"), latchPath: path);
 
             Assert.True(guard.AutomaticReapplyBlocked);
             Assert.True(guard.RestorationPending);
@@ -365,7 +365,7 @@ public class ThermalDisclosureTests
     [Fact]
     public void DisclaimerStatesTheDocumentedPinOverrideInsteadOfClaimingNothingChanged()
     {
-        var text = ExperimentalGpuThermalPolicy.GateDisclaimer;
+        var text = PerformanceThermalPolicy.GateDisclaimer;
         Assert.Contains("not an established universal hardware safety limit", text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("overrides the one-level reduction", text, StringComparison.Ordinal);
         Assert.DoesNotContain("thermal management is unchanged", text, StringComparison.OrdinalIgnoreCase);

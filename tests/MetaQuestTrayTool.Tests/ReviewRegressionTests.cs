@@ -30,7 +30,7 @@ public class ReviewRegressionTests
         var store = new Store();
         var service = new AdbPropertyTransactionService(store);
         service.Apply("quest", "Quest 3", "fp", new Dictionary<string, string> { [Gpu] = "7" });
-        var guard = new ExperimentalGpuThermalGuard(_ => Hot(), (serial, fp) => service.Restore(serial, fp, [Gpu]));
+        var guard = new PerformanceOverrideGuard(_ => Hot(), (serial, fp) => service.Restore(serial, fp, [Gpu]));
 
         // Android thermal status 3 with a battery under the 45 C gate: the apply-time battery gate alone would allow level 7 again.
         var outcome = guard.Run("quest", "fp", _ => Hot(), (serial, fp) => service.Restore(serial, fp, [Gpu]), () => Now, (_, _) => { }, CancellationToken.None);
@@ -62,7 +62,7 @@ public class ReviewRegressionTests
         var latch = TempPath();
         try
         {
-            var guard = new ExperimentalGpuThermalGuard(_ => Sample(30), (_, _) => result, latchPath: latch);
+            var guard = new PerformanceOverrideGuard(_ => Sample(30), (_, _) => result, latchPath: latch);
             guard.NoteRestoreResult("quest", result);
             Assert.False(guard.RestorationPending);
             Assert.False(guard.AutomaticReapplyBlocked);
@@ -83,14 +83,14 @@ public class ReviewRegressionTests
         try
         {
             File.WriteAllText(idle, "{\"Blocked\":true,\"Owned\":false,\"RestorationFailed\":false,\"Serial\":\"quest\",\"Reason\":\"watch ended\"}");
-            var guard = new ExperimentalGpuThermalGuard(_ => Sample(30), (_, _) => throw new InvalidOperationException("no restore"), latchPath: idle);
+            var guard = new PerformanceOverrideGuard(_ => Sample(30), (_, _) => throw new InvalidOperationException("no restore"), latchPath: idle);
             Assert.True(guard.AutomaticReapplyBlocked);
             guard.ClearReapplyBlockAfterExplicitApply();
             Assert.False(guard.AutomaticReapplyBlocked);
             Assert.False(File.Exists(idle));
 
             File.WriteAllText(pending, "{\"Blocked\":true,\"Owned\":true,\"RestorationFailed\":true,\"Serial\":\"quest\",\"Reason\":\"restore failed\"}");
-            var stuck = new ExperimentalGpuThermalGuard(_ => Sample(30), (_, _) => throw new InvalidOperationException("no restore"), latchPath: pending);
+            var stuck = new PerformanceOverrideGuard(_ => Sample(30), (_, _) => throw new InvalidOperationException("no restore"), latchPath: pending);
             stuck.ClearReapplyBlockAfterExplicitApply();
             Assert.True(stuck.AutomaticReapplyBlocked);
             Assert.True(stuck.RestorationPending);
@@ -228,7 +228,7 @@ public class ReviewRegressionTests
         }
     }
 
-    private sealed class FakeSession : IExperimentalGpuSession
+    private sealed class FakeSession : IPerformanceOverrideSession
     {
         public bool AutomaticReapplyBlocked { get; init; }
         public bool RestorationPending => false;

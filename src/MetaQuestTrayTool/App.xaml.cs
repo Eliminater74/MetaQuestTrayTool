@@ -91,7 +91,7 @@ public partial class App : System.Windows.Application
         DebugTool = new OculusDebugToolService(Oculus);
         Profiles = new ProfileService(Settings);
         Headset = new HeadsetSettingsService(Adb);
-        Headset.ExperimentalSession = new ExperimentalGpuThermalGuard(
+        Headset.PerformanceSession = new PerformanceOverrideGuard(
             ReadExperimentalThermal,
             (serial, fingerprint) => new AdbPropertyTransactionService(HeadsetSettingsService.CreatePropertyStore(Adb), AppPaths.PropertyRecoveryFile)
                 .Restore(serial, fingerprint, [ExperimentalGpuPolicy.PropertyName], Headset.ReadBootId(serial)),
@@ -227,7 +227,7 @@ public partial class App : System.Windows.Application
         Log.Info(StartupRegistration.DescribeStatus());
         Adb.Refresh();
         Log.Info(AdbSessionGate.IdleLogMessage);
-        if (Headset.ExperimentalSession is ExperimentalGpuThermalGuard thermalGuard)
+        if (Headset.PerformanceSession is PerformanceOverrideGuard thermalGuard)
         {
             var pendingGpu = thermalGuard.RecoverPendingLease() ?? RecoverGpuSnapshotWithoutWatch(thermalGuard);
             if (pendingGpu is not null)
@@ -609,7 +609,7 @@ public partial class App : System.Windows.Application
             Log.Warn("Profile GPU restore during shutdown failed: " + ex.Message);
         }
 
-        if (Headset.ExperimentalSession is ExperimentalGpuThermalGuard shuttingDown)
+        if (Headset.PerformanceSession is PerformanceOverrideGuard shuttingDown)
         {
             var thermal = shuttingDown.RestoreOwnedAndStop("Application shutting down.", TimeSpan.FromSeconds(8));
             Log.Info(thermal.Summary);
@@ -1140,7 +1140,7 @@ public partial class App : System.Windows.Application
         return summary;
     }
 
-    private static ThermalSessionOutcome? RecoverGpuSnapshotWithoutWatch(ExperimentalGpuThermalGuard guard)
+    private static ThermalSessionOutcome? RecoverGpuSnapshotWithoutWatch(PerformanceOverrideGuard guard)
     {
         if (!File.Exists(AppPaths.PropertyRecoveryFile))
         {
@@ -1221,7 +1221,7 @@ public partial class App : System.Windows.Application
             ActiveProvider = DescribeActiveProvider(caps),
             TrustedSerial = Settings.Current.Headset.TrustedSerial,
             ExperimentalGpuOptIn = Settings.Current.Headset.ExperimentalGpuMaximumEnabled,
-            ThermalReapplyBlocked = Headset.ExperimentalSession?.AutomaticReapplyBlocked == true
+            ThermalReapplyBlocked = Headset.PerformanceSession?.AutomaticReapplyBlocked == true
         };
         if (preferences.ExperimentalGpuMaximum != true || !context.ExperimentalGpuOptIn || !context.SessionActive)
         {

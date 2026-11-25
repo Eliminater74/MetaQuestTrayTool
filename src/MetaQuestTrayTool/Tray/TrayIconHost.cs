@@ -1675,7 +1675,7 @@ public sealed class TrayIconHost : IDisposable
         var battery = snapshot?.Headset?.Runtime is { Available: true, BatteryPercent: int percent }
             ? percent + "%"
             : "Unavailable";
-        var thermal = _app.Headset.ExperimentalSession?.PendingSummary;
+        var thermal = _app.Headset.PerformanceSession?.PendingSummary;
         var rows = new List<(string Label, string Value)>
         {
             ("Headset", snapshot?.Link.SessionActive == true ? "Session active" : "No cached session"),

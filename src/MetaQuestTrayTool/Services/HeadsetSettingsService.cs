@@ -84,7 +84,7 @@ public sealed class HeadsetSettingsService
         _adb = adb;
     }
 
-    public IExperimentalGpuSession? ExperimentalSession { get; set; }
+    public IPerformanceOverrideSession? PerformanceSession { get; set; }
 
     public HeadsetIdentity ReadIdentity(HeadsetSettings settings)
     {
@@ -297,7 +297,7 @@ public sealed class HeadsetSettingsService
 
         var performance = new Dictionary<string, string>(PerformanceOverridesForApply(settings, gpuDecision));
         string? pinsSkipped = null;
-        if (!MayWriteThermalOverride(origin, ExperimentalSession) && performance.Count > 0)
+        if (!MayWriteThermalOverride(origin, PerformanceSession) && performance.Count > 0)
         {
             // A lower pin also overrides the OS's severe-throttling step, so none is written automatically
             // while the block is in place.
@@ -327,26 +327,26 @@ public sealed class HeadsetSettingsService
                 throw new InvalidOperationException("Firmware fingerprint was not read. GPU level 7 was not written.");
             }
 
-            ExperimentalSession?.PrepareExplicitApply();
+            PerformanceSession?.PrepareExplicitApply();
             var transaction = transactions.Apply(quest.Serial, quest.Model, fingerprint, new Dictionary<string, string>
             {
                 [ExperimentalGpuPolicy.PropertyName] = ExperimentalGpuPolicy.MaximumLevel.ToString(CultureInfo.InvariantCulture)
             }, bootId: TryBootId(quest.Serial));
             if (transaction.Status != PropertyTransactionStatus.Verified)
             {
-                ExperimentalSession?.ExplicitApplyFailed();
+                PerformanceSession?.ExplicitApplyFailed();
                 throw new InvalidOperationException(transaction.ToDisplayText());
             }
 
             applied.Add(ExperimentalGpuPolicy.PropertyName + "=" + ExperimentalGpuPolicy.MaximumLevel.ToString(CultureInfo.InvariantCulture)
                 + " (readback verified; clock not measured)");
             performance.Remove(ExperimentalGpuPolicy.PropertyName);
-            ExperimentalSession?.BeginExplicit(quest.Serial, quest.Model, fingerprint);
-            applied.Add("Battery temperature will be sampled only while this experimental override stays active. " + ExperimentalGpuThermalPolicy.GateDisclaimer);
+            PerformanceSession?.BeginExplicit(quest.Serial, quest.Model, fingerprint);
+            applied.Add("Battery temperature will be sampled only while this experimental override stays active. " + PerformanceThermalPolicy.GateDisclaimer);
         }
         else if (!settings.ExperimentalGpuMaximumEnabled)
         {
-            ExperimentalSession?.StopWithoutRestore("Experimental GPU level 7 was not requested.");
+            PerformanceSession?.StopWithoutRestore("Experimental GPU level 7 was not requested.");
 
             // Only release a level 7 this app still tracks. Calling Restore for an untracked name used to
             // be reported as a failed restoration and left a "restoration pending" latch behind.
@@ -367,12 +367,12 @@ public sealed class HeadsetSettingsService
 
                 var restored = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile)
                     .Restore(quest.Serial, offFingerprint, [ExperimentalGpuPolicy.PropertyName], TryBootId(quest.Serial));
-                ExperimentalSession?.NoteRestoreResult(quest.Serial, restored);
+                PerformanceSession?.NoteRestoreResult(quest.Serial, restored);
                 applied.Add(restored.Summary);
             }
             else if (origin == HeadsetApplyOrigin.Explicit)
             {
-                ExperimentalSession?.ClearReapplyBlockAfterExplicitApply();
+                PerformanceSession?.ClearReapplyBlockAfterExplicitApply();
             }
         }
 
@@ -591,7 +591,7 @@ public sealed class HeadsetSettingsService
     /// so "Apply when headset connects" wrote GPU level 7 again after the thermal watch had removed it, and
     /// the apply-time gate checks only battery temperature, not the Android thermal status that tripped.
     /// </summary>
-    internal static bool MayWriteThermalOverride(HeadsetApplyOrigin origin, IExperimentalGpuSession? session) =>
+    internal static bool MayWriteThermalOverride(HeadsetApplyOrigin origin, IPerformanceOverrideSession? session) =>
         origin == HeadsetApplyOrigin.Explicit || session?.AutomaticReapplyBlocked != true;
 
     internal const string AutomaticReapplyBlockedWarning =
@@ -604,7 +604,7 @@ public sealed class HeadsetSettingsService
             return ExperimentalGpuPolicy.Evaluate(false, quest.Model, null);
         }
 
-        if (!MayWriteThermalOverride(origin, ExperimentalSession))
+        if (!MayWriteThermalOverride(origin, PerformanceSession))
         {
             return new ExperimentalGpuDecision { Warning = AutomaticReapplyBlockedWarning };
         }
@@ -974,7 +974,7 @@ public sealed class HeadsetSettingsService
             throw new InvalidOperationException("Firmware fingerprint was not read. GPU level 7 was not written.");
         }
 
-        ExperimentalSession?.PrepareExplicitApply();
+        PerformanceSession?.PrepareExplicitApply();
         var transaction = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile)
             .Apply(serial, model, fingerprint, new Dictionary<string, string>
             {
@@ -982,11 +982,11 @@ public sealed class HeadsetSettingsService
             }, bootId: TryBootId(serial));
         if (transaction.Status == PropertyTransactionStatus.Verified)
         {
-            ExperimentalSession?.BeginExplicit(serial, model, fingerprint);
+            PerformanceSession?.BeginExplicit(serial, model, fingerprint);
         }
         else
         {
-            ExperimentalSession?.ExplicitApplyFailed();
+            PerformanceSession?.ExplicitApplyFailed();
         }
 
         return transaction;
@@ -1009,10 +1009,10 @@ public sealed class HeadsetSettingsService
             fingerprint = null;
         }
 
-        ExperimentalSession?.StopWithoutRestore("The game profile is restoring the experimental GPU property.");
+        PerformanceSession?.StopWithoutRestore("The game profile is restoring the experimental GPU property.");
         var restored = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile)
             .Restore(serial, fingerprint, [ExperimentalGpuPolicy.PropertyName], TryBootId(serial));
-        ExperimentalSession?.NoteRestoreResult(serial, restored);
+        PerformanceSession?.NoteRestoreResult(serial, restored);
         return restored;
     }
 
