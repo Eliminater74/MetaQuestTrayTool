@@ -33,7 +33,7 @@
 
 ### OVL-002 · Recovery after SteamVR restart
 - **Priority / Status:** P3 · PLANNED
-- **Description:** The companion exits on SteamVR quit and does not restart itself. Offer a tray-side restart when SteamVR comes back, if the user enabled the overlay.
+- **Description:** The companion exits on SteamVR quit and does not restart itself. Since Phase 2 it also refuses to start while SteamVR is not running (it never launches SteamVR). Offer a tray-side restart when SteamVR comes back, if the user enabled the overlay.
 
 ### OVL-003 · Overlay content roadmap
 - **Priority / Status:** P4 · PLANNED

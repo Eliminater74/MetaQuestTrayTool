@@ -43,6 +43,22 @@ public static class OverlayInteraction
         };
     }
 
+    public static bool IsSteamVrRunning()
+    {
+        var processes = System.Diagnostics.Process.GetProcessesByName("vrserver");
+        try
+        {
+            return processes.Length > 0;
+        }
+        finally
+        {
+            foreach (var process in processes)
+            {
+                process.Dispose();
+            }
+        }
+    }
+
     public static string FindSteamVrApi()
     {
         var roots = new[]

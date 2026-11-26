@@ -12,9 +12,10 @@ Every result must include: hardware, headset model and firmware, GPU driver, pro
 - **Acceptance:** Exported JSON validates against a versioned schema (`schemaVersion`).
 
 ### BEN-002 · Per-frame benchmark source
-- **Priority / Status:** P2 · PLANNED
-- **Description:** Use SteamVR frame timings (TEL-008) for SteamVR titles; then p50/p95/p99 and 1% lows become valid. Meta runtime titles remain periodic until TEL-009.
-- **Dependencies:** TEL-008.
+- **Priority / Status:** P2 · IMPLEMENTED (SteamVR titles) · HARDWARE VALIDATION REQUIRED (HW-017)
+- **Description:** A timed benchmark now appends a SteamVR per-frame summary for its measured window (after the 5 s warm-up) when the overlay companion delivered frames: application FPS, 1% and 0.1% lows from per-frame intervals, application/compositor GPU percentiles, reprojected share, dropped frames, frames not received, and compositor restarts. PC-sample statistics stay as before and are never used for lows. Meta runtime titles remain periodic until TEL-009. A/B and ABBA still compare only the PC GPU probe.
+- **Also fixed:** `BenchmarkMath.FromFrameTimesMilliseconds` averaged instantaneous FPS (mean of 1000/t), which overstates FPS for uneven frames (10 ms + 30 ms reported 66.7 instead of 50). It now reports frames over time and inverse median/longest/shortest frame time (AUD-033).
+- **Remaining:** per-frame data in the stored benchmark history file and exports (BEN-006); frame-level A/B within one provider (ENC-003).
 
 ### BEN-003 · Headset-side benchmark samples
 - **Priority / Status:** P3 · PLANNED

@@ -22,8 +22,11 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 ### Added
 - **Performance → Read headset CPU/GPU now** reads, in one ADB command, the CPU/GPU level property readback, the GPU clock now and its range (`/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq`, the path Meta documents), GPU busy %, each CPU cluster's clock, CPU utilization (from two readings), battery, power source, and Android thermal status. Values the firmware does not let ADB read show as unavailable with the reason, never as 0. The requested level, its readback, and the measured clock are shown separately. The same reading is taken with each live headset sample while you monitor a PCVR session. On a Quest 3/3S on USB power the page explains Meta's charging boost. Not yet confirmed on a headset.
 - The Performance page shows the thermal watch status for pinned CPU/GPU levels.
+- **SteamVR frame timing.** With SteamVR running, **Toggle overlay pipe** now also forwards SteamVR's per-frame timing (OpenVR `GetFrameTimings`) from the separate overlay companion. The Performance page shows the game's own frame rate (not the headset's refresh rate when frames are reprojected), 1% lows from real frame times, GPU time percentiles, and the share of reprojected, dropped, and mispresented frames. A timed benchmark adds these for its measured window. The tray itself still never loads SteamVR. Not yet confirmed in a headset.
 
 ### Fixed
+- The overlay companion no longer starts SteamVR when it is not already running.
+- Benchmark averages from frame times are now frames divided by time. Averaging per-frame FPS overstated uneven runs.
 - Headset recognition no longer relies on the text "quest" appearing anywhere (it matched names such as "Conquest"), and a phone model containing "3S" is no longer treated as a Quest 3S. CPU/GPU levels are written only to a recognized Meta Quest.
 - Monitor history points taken during a session but without a headset sample were labeled as runtime evidence; they are now labeled as PC live samples.
 - Importing a copied `settings.json` (rather than an exported backup) replaced every setting with defaults and deleted all game profiles. Both file shapes now import their own content.

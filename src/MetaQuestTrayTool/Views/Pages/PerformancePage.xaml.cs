@@ -24,6 +24,11 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
     private CancellationTokenSource? _benchmark;
     private string? _lastPerformanceNotice;
 
+    // TEL-008: per-frame SteamVR timing from the overlay companion. The status timer runs only while the pipe is
+    // running and the page is visible; it reads the in-memory store and never talks to SteamVR or adb.
+    private readonly SteamVrFrameTimingStore _frames = new();
+    private readonly DispatcherTimer _framesTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+
     public PerformancePage()
     {
         InitializeComponent();
@@ -40,6 +45,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         ComparisonBox.SelectedIndex = 0;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _timer.Tick += (_, _) => _ = SamplePcAsync();
+        _framesTimer.Tick += (_, _) => ShowSteamVrTiming();
         _loading = false;
         IsVisibleChanged += (_, _) => SyncTimer();
         Unloaded += (_, _) =>
@@ -47,6 +53,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
             _monitoring = false;
             _monitor.Stop();
             _timer.Stop();
+            _framesTimer.Stop();
             _benchmark?.Cancel();
             OverlayProcessHost.Stop();
             _overlay?.Dispose();
@@ -58,6 +65,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
     {
         _monitoring = false;
         _timer.Stop();
+        _framesTimer.Stop();
         _monitor.Stop();
         _benchmark?.Cancel();
         OverlayProcessHost.Stop();
@@ -159,6 +167,27 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
             + Environment.NewLine + "Sampled " + sample.SampledUtc.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + ".";
     }
 
+    private void ShowSteamVrTiming()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (!_frames.IsFresh(now))
+        {
+            SteamVrTimingText.Text = _overlay?.IsRunning == true
+                ? "Waiting for SteamVR frames from the overlay companion. It attaches only if SteamVR is already running and an application is submitting frames."
+                : "Not receiving. Start SteamVR, then Toggle overlay pipe; the companion reads OpenVR frame timing in its own process and never starts SteamVR.";
+            return;
+        }
+
+        // About five seconds at 120 Hz, enough frames for a 1% low.
+        var summary = _frames.Recent(600, now);
+        SteamVrTimingText.Text = summary.ToDisplayText();
+        if (_monitoring)
+        {
+            var stamped = DateTimeOffset.Now;
+            _monitor.TryRecord(summary.ToTelemetry(stamped), EvidenceKind.LiveSample, stamped);
+        }
+    }
+
     private void ShowThermalWatch()
     {
         var session = App.Instance.Headset.PerformanceSession;
@@ -198,6 +227,8 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         {
             OverlayProcessHost.Stop();
             _overlay.Stop();
+            _framesTimer.Stop();
+            ShowSteamVrTiming();
             SummaryText.Text = "Overlay pipe stopped and the companion process was asked to quit. The tray did not load OpenVR.";
             return;
         }
@@ -208,7 +239,8 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
             {
                 _benchmark?.Cancel();
             }
-        });
+        }, batch => _frames.Append(batch, DateTimeOffset.UtcNow));
+        _framesTimer.Start();
         var companion = OverlayProcessHost.TryStart(_overlay.Token);
         SummaryText.Text = "Local pipe started for the current user. " + companion + " " + OpenVrOverlayStatus.Describe();
     }
@@ -266,6 +298,8 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         _benchmark = new CancellationTokenSource();
         var token = _benchmark.Token;
         SummaryText.Text = duration.ToString() + " second PC benchmark started. Warm-up samples are discarded. SteamVR is not restarted.";
+        // Warm-up is 5 s (the value passed below); SteamVR frames are taken only from the measured window after it.
+        var measuredFrom = DateTimeOffset.UtcNow.AddSeconds(5);
         try
         {
             var result = await Task.Run(() => BenchmarkSession.Run(
@@ -277,11 +311,18 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
                 token,
                 "PC GPU %"));
             BenchmarkHistoryStore.Append(AppPaths.BenchmarkHistoryFile, result);
-            ReportBox.Text = result.ToDisplayText();
+            var steamVr = _frames.Between(measuredFrom, DateTimeOffset.UtcNow);
+            ReportBox.Text = result.ToDisplayText()
+                + Environment.NewLine + Environment.NewLine
+                + (steamVr.Frames > 0
+                    ? "SteamVR frames during the measured window:" + Environment.NewLine + steamVr.ToDisplayText()
+                    : "SteamVR per-frame timing: none received during this run (overlay companion not running, or SteamVR not running).");
             _overlaySnapshot = ReportBox.Text;
             SummaryText.Text = result.Cancelled
                 ? "PC benchmark cancelled. No headset setting was changed."
-                : "PC benchmark finished. 1% lows were not calculated. History was saved.";
+                : steamVr.OnePercentLowFps is not null
+                    ? "Benchmark finished. SteamVR 1% low comes from per-frame times. History was saved."
+                    : "PC benchmark finished. 1% lows were not calculated from PC samples. History was saved.";
             App.Instance.TrayNotify("Benchmark", SummaryText.Text);
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentOutOfRangeException)

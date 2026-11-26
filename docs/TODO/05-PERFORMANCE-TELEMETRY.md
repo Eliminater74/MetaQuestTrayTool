@@ -25,7 +25,7 @@ Rules:
 | Headset measured GPU clock, range, busy % | kgsl `devfreq/cur_freq`, `max_freq`, `min_freq`, `gpu_busy_percentage` / `gpubusy` | Implemented, readability HW-006 | — |
 | Headset CPU cluster clocks | `cpufreq/policy*/scaling_cur_freq`, `cpuinfo_max_freq` | Implemented, readability HW-006 | — |
 | Headset CPU utilization (total, per core) | `/proc/stat` delta between two samples | Implemented, readability HW-006 | — |
-| SteamVR compositor frame timing | — | Unavailable | OpenVR `IVRCompositor::GetFrameTimings` in the overlay companion (TEL-008) |
+| SteamVR compositor frame timing (per frame) | OpenVR `IVRCompositor::GetFrameTimings` in the overlay companion, `frames v1` over the pipe | Implemented, HW-017 | — |
 | Meta runtime app/compositor timing | — | Unavailable | Research (TEL-009) |
 | Encode / network / decode latency | — | Unavailable | Provider-specific; usually not exposed (06) |
 | Motion-to-photon | — | Not measurable here | Not planned (TEL-012) |
@@ -71,10 +71,14 @@ Rules:
 - **Description:** Windows has no standard API; `MSAcpi_ThermalZoneTemperature` is often absent or not the CPU. Vendor drivers need kernel components. Do not bundle a kernel driver. Show as unsupported unless a user-installed provider exposes it.
 
 ### TEL-008 · SteamVR compositor frame timing
-- **Priority / Status:** P2 · PLANNED
-- **Description:** The overlay companion already holds an OpenVR session in a separate process. Add `GetFrameTimings` (app CPU/GPU time, compositor time, reprojection flags, dropped frames) to its pipe snapshot. This is genuine per-frame data, so percentiles and 1% lows become possible.
-- **Dependencies:** OVL-001 physical acceptance of the companion.
-- **Security:** Data only; keep the token-authenticated pipe and the 1024-byte line limit (send aggregates, not raw arrays).
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · HARDWARE VALIDATION REQUIRED (HW-017)
+- **Sources (verified 2026-11-25):** ValveSoftware/openvr tag v2.5.1 `headers/openvr.h` — `Compositor_FrameTiming` field comments, `VRCompositor_ReprojectionReason_Cpu/Gpu` 0x01/0x02, `ReprojectionAsync` 0x04 ("does not indicate if reprojection actually happened"), `ReprojectionMotion` 0x08, prediction/throttle masks, and `GetFrameTimings` ("ascending order (oldest to newest)", first entry's `m_nSize` set). The binding already in the repository (`ThirdParty/openvr_api.cs`, unmodified v2.5.1) has the same struct layout.
+- **Companion (separate process, `MetaQuestTrayTool.Overlay`):** every 500 ms calls `GetFrameTimings` into a 128-entry array, `FrameTimingCollector` forwards each frame once (overlap dedupe), counts index gaps as frames not seen, and treats an index or clock going backwards as a reset (no stitching). `FrameTimingWire` sends `frames v1` lines: interval (time between WaitGetPoses), application GPU (pre + post submit), compositor GPU, and a code for scene reuse (reason bits or more than one present), motion smoothing, dropped and mispresented counts, plus the HMD display frequency. Lines are split to stay under the 1024-byte pipe limit.
+- **Lifecycle:** the companion now refuses to initialize OpenVR unless `vrserver` is already running, because `VRApplication_Overlay` can launch SteamVR; it still acknowledges `VREvent_Quit`. The tray never loads OpenVR.
+- **Tray:** `OverlayCommands.Handle` accepts `frames v1` only after the token check and the existing character filter, parses it against a strict grammar (`SteamVrFrameBatch.TryParse`), and refuses anything else. `SteamVrFrameTimingStore` keeps at most 120 000 frames, drops repeated sequence numbers, accepts a companion restart (sequence 0), and goes stale after 3 s. `SteamVrFrameSummary` computes application FPS as frames over time, 1%/0.1% lows only with ≥ 100/1000 frames, nearest-rank percentiles, reprojected share, dropped, mispresented, missed, and resets.
+- **UI:** Performance page "SteamVR frame timing" line, refreshed every second only while the pipe runs and the page is visible; summaries go to monitor history/CSV/JSON while monitoring.
+- **Not available:** per-frame application CPU time (OpenVR gives none per frame; `GetCumulativeStats` sums were not used), Meta runtime titles (TEL-009).
+- **Tests:** `SteamVrFrameTimingTests` (25 cases): dedupe, gaps, resets, invalid entries, flag codes, line length and round trip through the authenticated handler, 10 malformed lines, missing token/receiver, application FPS vs display rate under reprojection, low thresholds, store repeats/restart/bounds/staleness, telemetry provenance.
 
 ### TEL-009 · Meta runtime timing
 - **Priority / Status:** P3 · RESEARCH REQUIRED

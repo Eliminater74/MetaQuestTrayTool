@@ -12,7 +12,7 @@ public static class OverlayCommands
 {
     public const int MaxLineLength = 1024;
 
-    public static string Handle(string? line, Func<string>? snapshot = null, string? expectedToken = null)
+    public static string Handle(string? line, Func<string>? snapshot = null, string? expectedToken = null, Action<SteamVrFrameBatch>? frames = null)
     {
         if (string.IsNullOrWhiteSpace(line) || line.Length > MaxLineLength || line.Contains('\n') || line.Contains('\r') || line.Contains('\0'))
         {
@@ -47,6 +47,23 @@ public static class OverlayCommands
             || command.Contains("powershell", StringComparison.OrdinalIgnoreCase))
         {
             return "ERR command rejected";
+        }
+
+        if (command.StartsWith(SteamVrFrameBatch.Prefix, StringComparison.Ordinal))
+        {
+            // TEL-008: data only. The line is parsed against a strict grammar; nothing in it is executed.
+            if (!SteamVrFrameBatch.TryParse(command, out var batch, out var error))
+            {
+                return "ERR frames " + error;
+            }
+
+            if (frames is null)
+            {
+                return "ERR frames not accepted";
+            }
+
+            frames(batch);
+            return "OK frames " + batch.Frames.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         if (command.Equals("ping", StringComparison.OrdinalIgnoreCase))
@@ -130,13 +147,15 @@ public sealed class OverlayIpcServer : IDisposable
     public string Token => _token;
 
     private Action<string>? _command;
+    private Action<SteamVrFrameBatch>? _frames;
 
-    public void Start(Func<string> snapshot, Action<string>? command = null)
+    public void Start(Func<string> snapshot, Action<string>? command = null, Action<SteamVrFrameBatch>? frames = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         Stop();
         _snapshot = snapshot;
         _command = command;
+        _frames = frames;
         _token = OverlayCommands.CreateToken();
         _cancel = new CancellationTokenSource();
         IsRunning = true;
@@ -173,7 +192,7 @@ public sealed class OverlayIpcServer : IDisposable
                 server.WriteTimeout = IoTimeoutMilliseconds;
                 using var writer = new StreamWriter(server, leaveOpen: true) { AutoFlush = true };
                 var line = ReadBounded(server, OverlayCommands.MaxLineLength);
-                var response = OverlayCommands.Handle(line, _snapshot, _token);
+                var response = OverlayCommands.Handle(line, _snapshot, _token, _frames);
                 if (response.StartsWith("OK benchmark-stop", StringComparison.OrdinalIgnoreCase))
                 {
                     _command?.Invoke("benchmark-stop");

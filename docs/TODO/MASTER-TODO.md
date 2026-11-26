@@ -80,7 +80,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | TEL-005 | Vendor-neutral Windows GPU counters | P2 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
 | TEL-006 | CPU per-core utilization and frequency | P3 | PLANNED (PC); headset side done | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
 | TEL-007 | CPU temperature and package power | P4 | RESEARCH REQUIRED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
-| TEL-008 | SteamVR compositor frame timing | P2 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-008 | SteamVR compositor frame timing | P2 | AUTOMATED TESTS PASSED · HW pending | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
 | TEL-009 | Meta runtime timing | P3 | RESEARCH REQUIRED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
 | TEL-010 | Continuous bounded VrApi parsing during a session | P3 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
 | TEL-011 | Frame-time statistics guardrail | P1 | IMPLEMENTED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
@@ -139,7 +139,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | OVL-002 | Recovery after SteamVR restart | P3 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OVL-003 | Overlay content roadmap | P4 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | BEN-001 | Result metadata completeness | P2 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
-| BEN-002 | Per-frame benchmark source | P2 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
+| BEN-002 | Per-frame benchmark source | P2 | IMPLEMENTED (SteamVR) · HW pending | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
 | BEN-003 | Headset-side benchmark samples | P3 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
 | BEN-004 | Benchmark history per profile | P3 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
 | BEN-005 | Network and USB benchmark types | P4 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
@@ -195,3 +195,4 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-014 | Overlay companion in SteamVR (OVL-001) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-015 | Updater from an installed build to the next published tag (REL-003) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-016 | Standard CPU/GPU pin thermal watch on a headset (GPU-006) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-017 | SteamVR frame timing via the overlay companion (TEL-008, BEN-002) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |

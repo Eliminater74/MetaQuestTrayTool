@@ -50,24 +50,39 @@ public static class BenchmarkMath
     public static BenchmarkReport FromPeriodicSamples(string metric, IReadOnlyList<double> samples) =>
         FromValues(string.IsNullOrWhiteSpace(metric) ? "sample" : metric.Trim(), samples, frameLevel: false);
 
+    /// <summary>
+    /// Frame-level report from per-frame times. Average FPS is frames divided by elapsed time
+    /// (1000 / mean frame time); averaging the instantaneous 1000/t values overstates it when frame
+    /// times are uneven (10 ms and 30 ms is 50 FPS, not 66.7). Median, minimum, and maximum FPS are the
+    /// inverses of the median, longest, and shortest frame time.
+    /// </summary>
     public static BenchmarkReport FromFrameTimesMilliseconds(IReadOnlyList<double> frameTimesMs)
     {
-        var fps = frameTimesMs.Where(time => time > 0).Select(time => 1000d / time).ToList();
-        var report = FromValues("FPS", fps, frameLevel: true);
-        var one = LowFps(frameTimesMs, 0.01);
-        var tenth = frameTimesMs.Count >= 1000 ? LowFps(frameTimesMs, 0.001) : (double?)null;
+        var times = frameTimesMs.Where(time => double.IsFinite(time) && time > 0).OrderBy(time => time).ToList();
+        if (times.Count == 0)
+        {
+            return new BenchmarkReport
+            {
+                Metric = "FPS",
+                FrameLevel = true,
+                PercentileNote = "No finite frame times."
+            };
+        }
+
+        var one = LowFps(times, 0.01);
+        var tenth = times.Count >= 1000 ? LowFps(times, 0.001) : (double?)null;
         return new BenchmarkReport
         {
-            Metric = report.Metric,
-            SampleCount = frameTimesMs.Count,
+            Metric = "FPS",
+            SampleCount = times.Count,
             FrameLevel = true,
-            Average = report.Average,
-            Median = report.Median,
-            Minimum = report.Minimum,
-            Maximum = report.Maximum,
-            OnePercentLow = frameTimesMs.Count >= 100 ? one : null,
+            Average = 1000d / times.Average(),
+            Median = 1000d / times[(times.Count - 1) / 2],
+            Minimum = 1000d / times[^1],
+            Maximum = 1000d / times[0],
+            OnePercentLow = times.Count >= 100 ? one : null,
             PointOnePercentLow = tenth,
-            PercentileNote = frameTimesMs.Count >= 100
+            PercentileNote = times.Count >= 100
                 ? "Lows are FPS from the slowest fraction of frame times."
                 : "1% and 0.1% lows need at least 100 and 1000 frame times."
         };

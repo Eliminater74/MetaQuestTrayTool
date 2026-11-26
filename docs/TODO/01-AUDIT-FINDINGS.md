@@ -53,6 +53,8 @@ P0 critical security/corruption/safety · P1 major correctness/regression · P2 
 | AUD-030 | P3 | Reapply-block text said "after a thermal restoration" when the watch had only ended | Fixed (second review) | Phase 2 Stage 1 · GPU-005 |
 | AUD-031 | P1 | Importing a bare settings.json silently imported defaults and wiped every profile | Fixed (second review) | Phase 2 Stage 3 · SEC-008 |
 | AUD-032 | P1 | Imported command lines and overlay kill names still ran automatically after import | Fixed (second review) | Phase 2 Stage 3 · SEC-008 |
+| AUD-033 | P3 | Frame-level benchmark average was the mean of instantaneous FPS (overstated for uneven frames) | Fixed (Phase 2) | Stage F · BEN-002 |
+| AUD-034 | P3 | Overlay companion initialized OpenVR as an overlay app even when SteamVR was not running, which can launch SteamVR | Fixed (Phase 2) | Stage F · TEL-008 |
 | AUD-021 | Info | Overlay pipe: 128-bit per-process token, fixed-time compare, current-user ACL, 1024-byte line limit | No defect | — |
 | AUD-022 | Info | Process termination limited to user-configured overlay names (with a never-kill list), owned children, and SteamVR runtime processes on restart | No defect | — |
 | AUD-023 | Info | No `adb kill-server`; `adb disconnect` only for the saved host:port | No defect | — |

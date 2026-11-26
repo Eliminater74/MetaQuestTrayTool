@@ -30,6 +30,14 @@ internal static class Program
                 return 0;
             }
 
+            if (!OverlayInteraction.IsSteamVrRunning())
+            {
+                // VRApplication_Overlay may launch SteamVR. Telemetry and the dashboard overlay must not start or hold
+                // SteamVR, so the companion only attaches to a runtime that is already running.
+                Console.Error.WriteLine("overlay: SteamVR (vrserver) is not running. The companion does not start SteamVR. Start SteamVR first.");
+                return 0;
+            }
+
             var api = OverlayInteraction.FindSteamVrApi();
             if (api is null)
             {
@@ -79,6 +87,9 @@ internal static class Program
             }
             var mode = OverlayDisplayMode.Compact;
             var quit = false;
+            var collector = new FrameTimingCollector();
+            var timings = new Compositor_FrameTiming[128];
+            long sequence = 0;
             var reader = Task.Run(() =>
             {
                 while (Console.In.ReadLine() is string line)
@@ -119,6 +130,11 @@ internal static class Program
 
                 for (var i = 0; i < 10 && !quit; i++)
                 {
+                    if (i % 5 == 0)
+                    {
+                        sequence = ForwardFrameTimings(token.Trim(), collector, timings, sequence);
+                    }
+
                     var system = OpenVR.System;
                     if (system is not null)
                     {
@@ -180,6 +196,67 @@ internal static class Program
 
             return 0;
         }
+    }
+
+    /// <summary>
+    /// TEL-008: reads the compositor's frame timing history (IVRCompositor::GetFrameTimings, openvr v2.5.1), keeps
+    /// only frames not forwarded before, and sends them to the tray as "frames v1" lines over the authenticated
+    /// pipe. Called every 500 ms, so a 128-entry window covers up to 256 Hz without losing frames.
+    /// </summary>
+    private static long ForwardFrameTimings(string token, FrameTimingCollector collector, Compositor_FrameTiming[] timings, long sequence)
+    {
+        var compositor = OpenVR.Compositor;
+        if (compositor is null)
+        {
+            return sequence;
+        }
+
+        timings[0].m_nSize = (uint)Marshal.SizeOf<Compositor_FrameTiming>();
+        var count = compositor.GetFrameTimings(timings);
+        if (count == 0)
+        {
+            return sequence;
+        }
+
+        var window = new List<CompositorFrame>((int)Math.Min(count, (uint)timings.Length));
+        for (var k = 0; k < count && k < timings.Length; k++)
+        {
+            var t = timings[k];
+            window.Add(new CompositorFrame(
+                t.m_nFrameIndex,
+                t.m_flSystemTimeInSeconds,
+                t.m_nNumFramePresents,
+                t.m_nNumMisPresented,
+                t.m_nNumDroppedFrames,
+                t.m_nReprojectionFlags,
+                t.m_flPreSubmitGpuMs,
+                t.m_flPostSubmitGpuMs,
+                t.m_flCompositorRenderGpuMs,
+                t.m_flClientFrameIntervalMs));
+        }
+
+        var batch = collector.Accept(window);
+        if (batch.Frames.Count == 0)
+        {
+            return sequence;
+        }
+
+        var hz = 0f;
+        var system = OpenVR.System;
+        if (system is not null)
+        {
+            var propertyError = ETrackedPropertyError.TrackedProp_Success;
+            var value = system.GetFloatTrackedDeviceProperty(OpenVR.k_unTrackedDeviceIndex_Hmd, ETrackedDeviceProperty.Prop_DisplayFrequency_Float, ref propertyError);
+            hz = propertyError == ETrackedPropertyError.TrackedProp_Success ? value : 0f;
+        }
+
+        foreach (var line in FrameTimingWire.Encode(sequence, batch, hz))
+        {
+            ReadSnapshot(token, line);
+            sequence++;
+        }
+
+        return sequence;
     }
 
     private static string ReadSnapshot(string token, string command = "snapshot")
