@@ -71,6 +71,8 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         {
             SummaryText.Text = "Monitoring is stopped. Headset samples run only from the button.";
         }
+
+        ShowThermalWatch();
     }
 
     private void Analyze_Click(object sender, RoutedEventArgs e)
@@ -114,6 +116,54 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
     }
 
     private async void PcSample_Click(object sender, RoutedEventArgs e) => await SamplePcAsync();
+
+    private async void HeadsetHardware_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TelemetryCollectionPolicy.AllowHeadsetAdb(pcvrSessionActive: false, userRequested: true))
+        {
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _headsetFlight, 1, 0) != 0)
+        {
+            HardwareBox.Text = "A headset sample is already running.";
+            return;
+        }
+
+        HardwareBox.Text = "Reading headset CPU/GPU…";
+        try
+        {
+            var settings = App.Instance.Settings.Current.Headset;
+            var sample = await Task.Run(() => App.Instance.Headset.ReadHardwareSample(settings)).ConfigureAwait(true);
+            ShowHardware(sample);
+            var when = DateTimeOffset.Now;
+            _monitor.TryRecord(sample.ToTelemetry(when, "headset"), EvidenceKind.LiveSample, when);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
+        {
+            HardwareBox.Text = "Headset CPU/GPU not read: " + ex.Message;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _headsetFlight, 0);
+            ShowThermalWatch();
+        }
+    }
+
+    private void ShowHardware(HeadsetHardwareSample sample)
+    {
+        var headset = App.Instance.Settings.Current.Headset;
+        int? Requested(MetaQuestTrayTool.Models.HeadsetPerformanceLevel level) =>
+            level == MetaQuestTrayTool.Models.HeadsetPerformanceLevel.AppDefault ? null : (int)level;
+        HardwareBox.Text = sample.ToDisplayText(Requested(headset.EffectiveCpuLevel), Requested(headset.EffectiveGpuLevel))
+            + Environment.NewLine + "Sampled " + sample.SampledUtc.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + ".";
+    }
+
+    private void ShowThermalWatch()
+    {
+        var session = App.Instance.Headset.PerformanceSession;
+        ThermalWatchText.Text = session is null ? "Thermal watch unavailable." : session.Status.ToDisplayText(DateTimeOffset.UtcNow);
+    }
 
     private void Start_Click(object sender, RoutedEventArgs e)
     {
@@ -416,8 +466,26 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
                 var stamped = DateTimeOffset.Now;
                 var metrics = HeadsetTelemetry.FromSample(sample, stamped, "headset").ToList();
                 metrics.AddRange(StreamingTelemetry.Parse(string.Join('\n', sample.Samples.Select(item => item.RawLine)), "headset", stamped));
+                HeadsetHardwareSample? hardware = null;
+                try
+                {
+                    // Same 15 s cadence and session gate as the logcat sample; one more adb process per tick.
+                    hardware = App.Instance.Headset.ReadHardwareSample(App.Instance.Settings.Current.Headset);
+                    metrics.AddRange(hardware.ToTelemetry(stamped, "headset"));
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
+                {
+                    metrics.Add(TelemetryMetric.Unavailable("HeadsetGpuClock", "MHz", "kgsl", "headset", stamped, "Hardware sample failed: " + ex.GetType().Name));
+                }
+
                 Dispatcher.Invoke(() =>
                 {
+                    if (hardware is not null)
+                    {
+                        ShowHardware(hardware);
+                    }
+
+                    ShowThermalWatch();
                     _monitor.TryRecord(metrics, EvidenceKind.RuntimeEvidence, stamped);
                     Show(LivePerformanceMonitor.Label(metrics, EvidenceKind.RuntimeEvidence, stamped), sample.ToDisplayText(), EvidenceKind.RuntimeEvidence);
                 });

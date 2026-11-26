@@ -79,8 +79,8 @@ There is **no CPU level 7** and **no GPU level 7** in Meta's tables. CPU level 8
 
 ## Consequences for this application
 
-1. **Requested ≠ measured.** A successful `setprop` readback proves the property value, not the clock. The only documented measured-clock source is `cur_freq` (S1), which this app does not read yet (TODO TEL-004).
-2. **Pins are not thermally neutral.** Because a pin overrides the OS's severe-throttling step (S1), the app's normal 0–4 pins and the opt-in level 7 both affect thermal behavior. The level 7 watch restores at Android thermal status ≥ 3 since commit `a317f2a`; the 0–4 pins have no watch (TODO GPU-006).
+1. **Requested ≠ measured.** A successful `setprop` readback proves the property value, not the clock. The only documented measured-clock source is `cur_freq` (S1). Since Phase 2 the Performance page reads it (TEL-004), labeled measured, and shows unavailable with the reason when the shell user cannot read it.
+2. **Pins are not thermally neutral.** Because a pin overrides the OS's severe-throttling step (S1), the app's normal 0–4 pins and the opt-in level 7 both affect thermal behavior. The level 7 watch restores at Android thermal status ≥ 3 since commit `a317f2a`; since Phase 2 the 0–4 pins share that watch (GPU-006).
 3. **Clearing is documented.** Meta documents the empty-string clear. The restoration fix in `a317f2a` uses `setprop <name> ''`, sent as one shell argument because adb joins arguments into one device command line. Hardware confirmation that the quoting reaches the device as an empty value is still required (TODO HW-003).
 4. **Levels 5, 6, and 8 are documented but not exposed.** Meta documents them as app-requestable in specific modes with prerequisites; it does not document that an ADB pin to those levels is accepted or safe outside those modes. They stay in the roadmap (TODO GPU-007) behind model detection, opt-in, snapshot, thermal watch, and measured-clock readback.
 5. **Level 7 stays experimental, Quest 3 only.** It is not in Meta's tables. Its only evidence is Pyrowave's script and short screens.
@@ -96,3 +96,21 @@ Rift and Rift S render on the PC GPU and have no Android OS, no ADB, and no head
 - Is `/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq` readable over `adb shell` without root on current Horizon OS? (HW-006)
 - Do pins of GPU 5/6 and CPU 5/6/8 read back, and does `cur_freq` follow them on Quest 3, 3S, 2, and Pro? (HW-007)
 - What does `dumpsys thermalservice` report on a Quest 3 under sustained level 7 load, and when does it reach status 3? (HW-004)
+
+## Phase 2 re-verification (2026-11-25)
+
+S1 was fetched again on 2026-11-25 and still says "last updated 2026-11-12". Confirmed statements used by Phase 2 code:
+
+| Statement (S1) | Used by |
+| --- | --- |
+| A pin "sets a level, not a frequency", overrides the clock-limit table including the passthrough cap, and overrides the one-level reduction under severe throttling | GPU-006: every pin is watched |
+| A pin does **not** override the Quest 3/3S charging boost; on USB/AC the GPU ceiling rises to 640 MHz and the CPU ceiling to 2.21 GHz while the reported level is unchanged | CAP-005: Performance page explains the boost and shows the measured clock |
+| `cat /sys/class/kgsl/kgsl-3d0/devfreq/cur_freq` reads the current GPU frequency in Hz | TEL-004 |
+| Quest 3/3S CPU 5 needs CPU/GPU trading −1, CPU 6 needs CPU Boost, GPU 5/6 need trading +1 and/or dynamic resolution; Quest 2/Pro CPU 5/6/8 depend on dual-core mode or CPU Boost, GPU 5 on dynamic resolution | GPU-007: not offered as ADB pins |
+| Quest 3/3S tables list CPU 0–6 and 8; there is no CPU level 7 | GPU-007: CPU 7 refused in code |
+| Thermal throttling turns off the charging boost and CPU Boost hint on Quest 3/3S | Display text only |
+
+The page itself carries an editorial note that it is still checking whether kernel or hardware thermal protection outside CRCS can lower a pinned clock. This project does not claim either way; HW-004 and HW-016 record what testers observe.
+
+Not taken from community sources: no frequency table, sysfs path, or level limit in Phase 2 code comes from a forum post. Quest3-Pyrowave (S5) remains the only source for GPU level 7.
+

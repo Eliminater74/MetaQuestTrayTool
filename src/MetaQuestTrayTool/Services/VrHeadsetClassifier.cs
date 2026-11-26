@@ -15,12 +15,6 @@ public static class VrHeadsetClassifier
         "android_x86", "vbox86", "vsoc", "cuttlefish"
     ];
 
-    private static readonly string[] MetaTokens =
-    [
-        "quest", "oculus", "hollywood", "eureka", "pacific", "seacliff",
-        "quest_3s", "quest 3s", "horizon os"
-    ];
-
     private static readonly string[] SamsungXrTokens =
     [
         "galaxy xr", "galaxyxr", "moohan", "android xr", "androidxr"
@@ -75,7 +69,7 @@ public static class VrHeadsetClassifier
             return false;
         }
 
-        if (ContainsAny(blob, MetaTokens) || !string.IsNullOrWhiteSpace(probe?.OculusDevice))
+        if (LooksLikeMetaQuest(device, probe))
         {
             return true;
         }
@@ -108,6 +102,54 @@ public static class VrHeadsetClassifier
 
         return false;
     }
+
+    /// <summary>
+    /// Meta headsets are recognized by identity, not by a substring: the ro.oculus.device property, an Oculus/Meta
+    /// manufacturer or brand, an Oculus/Meta build fingerprint, a model that names a Quest as a word ("Quest 3",
+    /// not "Conquest"), or a known codename (monterey, hollywood, seacliff, eureka, pacific). "panther" (Quest 3S)
+    /// is also a Pixel 7 codename and counts only with Meta context.
+    /// </summary>
+    internal static bool LooksLikeMetaQuest(AdbDevice device, DeviceProbe? probe)
+    {
+        if (!string.IsNullOrWhiteSpace(probe?.OculusDevice))
+        {
+            return true;
+        }
+
+        if (IsMetaName(probe?.Manufacturer) || IsMetaName(probe?.Brand))
+        {
+            return true;
+        }
+
+        var fingerprint = probe?.Fingerprint ?? string.Empty;
+        if (fingerprint.StartsWith("oculus/", StringComparison.OrdinalIgnoreCase) || fingerprint.StartsWith("meta/", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (HeadsetFamilyClassifier.Classify(device.Model) != HeadsetFamily.Unknown
+            || HeadsetFamilyClassifier.Classify(probe?.Model) != HeadsetFamily.Unknown)
+        {
+            return true;
+        }
+
+        foreach (var codename in new[] { device.Product, device.DeviceName, probe?.Device })
+        {
+            var family = HeadsetFamilyClassifier.ClassifyCodename(codename);
+            if ((family != HeadsetFamily.Unknown && family != HeadsetFamily.Quest3S)
+                || string.Equals(codename?.Trim(), "pacific", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsMetaName(string? value) =>
+        string.Equals(value?.Trim(), "Oculus", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(value?.Trim(), "Meta", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(value?.Trim(), "Meta Platforms", StringComparison.OrdinalIgnoreCase);
 
     public static string DescribeIgnored(AdbDevice device, DeviceProbe? probe = null)
     {

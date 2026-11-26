@@ -7,6 +7,17 @@
       <TextBlock Style="{StaticResource PageHintStyle}"
                  Text="Advisory diagnostics only. Nothing here changes Link, SteamVR, or headset settings. PC history does not use ADB. A short headset sample runs only while monitoring is started, this page is visible, and a PCVR session is already active. Pasted logs, property readback, and runtime samples stay labeled. Missing metrics stay blank. SteamVR frame timing is not read here. Hardware verification is pending."/>
       <TextBlock x:Name="SummaryText" Margin="0,0,0,8" TextWrapping="Wrap"/>
+      <TextBlock Text="Headset CPU / GPU" Style="{StaticResource SettingLabelStyle}"/>
+      <TextBlock x:Name="ThermalWatchText" Margin="0,0,0,6" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}"
+                 AutomationProperties.Name="Thermal watch status"
+                 ToolTip="What this app has pinned on the headset and the thermal watch's last reading. Reading this runs no ADB command."/>
+      <WrapPanel Margin="0,0,0,6">
+        <Button Content="Read headset CPU/GPU now" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="HeadsetHardware_Click"
+                ToolTip="One read-only ADB command: CPU/GPU level property readback, GPU clock and busy % from the kgsl sysfs files, CPU cluster clocks from cpufreq, CPU utilization from /proc/stat (needs a second reading), battery, and Android thermal status. Anything the firmware does not let the adb shell read is shown as unavailable with the reason, never as 0. Also taken with each live headset sample while monitoring a PCVR session."/>
+      </WrapPanel>
+      <TextBox x:Name="HardwareBox" IsReadOnly="True" TextWrapping="Wrap" MinHeight="96" AcceptsReturn="True" Margin="0,0,0,8"
+               AutomationProperties.Name="Headset hardware measurements"
+               Text="Not read yet. A requested level and its property readback are not clock measurements."/>
       <TextBlock Text="Optional log" Style="{StaticResource SettingLabelStyle}"/>
       <TextBox x:Name="LogBox" Height="72" AcceptsReturn="True" TextWrapping="Wrap" Margin="0,0,0,8"
                ToolTip="Paste a VrApi line or a provider log. Analyze does not invent fields that are absent."/>

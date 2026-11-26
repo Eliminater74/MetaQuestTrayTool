@@ -21,8 +21,10 @@ Rules:
 | Windows power plan | `PowerPlanService` | Implemented (Power page) | Add to session record |
 | Headset FPS, CPU/GPU level, utilization, FFR, SpaceWarp | VrApi logcat (10 s sample, or periodic during session) | Implemented when emitted | TEL-010 |
 | Headset battery level / temperature / charging | `dumpsys battery` | Implemented | — |
-| Headset thermal status | `dumpsys thermalservice` (thermal watch only) | Implemented for the watch | Show on Performance page (TEL-004) |
-| Headset measured GPU clock | — | Unavailable | `/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq` (TEL-004) |
+| Headset thermal status | `dumpsys thermalservice` (watch and Performance page) | Implemented | — |
+| Headset measured GPU clock, range, busy % | kgsl `devfreq/cur_freq`, `max_freq`, `min_freq`, `gpu_busy_percentage` / `gpubusy` | Implemented, readability HW-006 | — |
+| Headset CPU cluster clocks | `cpufreq/policy*/scaling_cur_freq`, `cpuinfo_max_freq` | Implemented, readability HW-006 | — |
+| Headset CPU utilization (total, per core) | `/proc/stat` delta between two samples | Implemented, readability HW-006 | — |
 | SteamVR compositor frame timing | — | Unavailable | OpenVR `IVRCompositor::GetFrameTimings` in the overlay companion (TEL-008) |
 | Meta runtime app/compositor timing | — | Unavailable | Research (TEL-009) |
 | Encode / network / decode latency | — | Unavailable | Provider-specific; usually not exposed (06) |
@@ -36,11 +38,9 @@ Rules:
 - **Tests:** `LivePerformanceMonitorTests`, `PcAndStreamingTelemetryTests`, `TelemetryExportTests`.
 
 ### TEL-002 · Monitor point evidence when no headset sample was taken
-- **Priority / Status:** P3 · READY FOR IMPLEMENTATION
-- **Description:** `LivePerformanceMonitor.Tick` labels the whole point `RuntimeEvidence` whenever `sessionActive` is true, even when the 15 s headset interval suppressed the sample and only PC metrics were collected.
-- **Implementation:** Set the point's evidence from what was actually collected (PC-only → `LiveSample`).
-- **Acceptance:** A tick during a session within 15 s of the previous headset sample produces a `LiveSample` point.
-- **Files:** `Services/Advanced/LivePerformanceMonitor.cs`
+- **Priority / Status:** P3 · AUTOMATED TESTS PASSED
+- **Description:** A tick labels its point `RuntimeEvidence` only when a headset sample was actually collected; PC-only ticks inside a session are `LiveSample`.
+- **Tests:** `AMonitorTickWithoutAHeadsetSampleIsLabeledALiveSample`.
 
 ### TEL-003 · NVML instead of spawning nvidia-smi
 - **Priority / Status:** P2 · PLANNED
@@ -50,10 +50,12 @@ Rules:
 - **Acceptance:** Same values as `nvidia-smi` within rounding on a test PC; no process spawned per sample.
 
 ### TEL-004 · Measured headset GPU clock and thermal status
-- **Priority / Status:** P2 · READY FOR IMPLEMENTATION (readability needs HW-006)
-- **Description:** Read `/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq` (Meta-documented path) and the numeric `Thermal Status` with each headset sample. Label clock as "measured" and keep requested level separate.
-- **Safety:** Read-only; respects the existing session gate and 15 s interval.
-- **Acceptance:** Permission denied or a missing file → "unavailable (not readable on this build)", never 0.
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · HARDWARE VALIDATION REQUIRED (HW-006)
+- **Description:** `HeadsetHardwareTelemetry.Command` is one constant, bounded, read-only adb shell script (no user input; `/proc/stat` capped to 24 lines; thermal service reduced to its status line). It prints a marker before every item so a "Permission denied" or missing file is attributed to that value. `Parse` returns `HardwareMetric`s with state Measured / PropertyReadback / Derived / Unavailable and a source; implausible values (GPU outside 50–2000 MHz, CPU outside 50–5000 MHz, battery outside −20…90 °C) are unavailable, never 0.
+- **Collection:** **Read headset CPU/GPU now** (explicit), and with each live headset sample (15 s, session gate, monitor running, page visible). One adb process per sample. Overlapping samples are refused by the page's in-flight flag.
+- **Device identity:** utilization deltas are only computed against the previous sample of the same serial and firmware fingerprint, within 2 minutes; counter decreases (reboot) are unavailable.
+- **Tests:** `HeadsetHardwareTelemetryTests` (parsing, permission denied, missing, implausible, gpubusy fallback, utilization deltas, reset, stale, display separation, command shape, telemetry unavailable-not-zero).
+- **Remaining:** HW-006 on Quest 2, Pro, 3, 3S: which files the shell user can read on current builds.
 
 ### TEL-005 · Vendor-neutral Windows GPU counters
 - **Priority / Status:** P2 · PLANNED
@@ -61,8 +63,8 @@ Rules:
 - **Acceptance:** Encoder utilization visible during a Link session on NVIDIA and AMD test PCs.
 
 ### TEL-006 · CPU per-core utilization and frequency
-- **Priority / Status:** P3 · PLANNED
-- **Description:** `Processor Information` counters (`% Processor Utility`, `% of Maximum Frequency`, `Processor Frequency`) per logical processor, sampled only while monitoring is running.
+- **Priority / Status:** P3 · PLANNED (PC) · headset side implemented with TEL-004
+- **Description:** PC side: `Processor Information` counters (`% Processor Utility`, `% of Maximum Frequency`, `Processor Frequency`) per logical processor, sampled only while monitoring is running. The headset side (cluster clocks, total and per-core utilization) shipped with TEL-004.
 
 ### TEL-007 · CPU temperature and package power
 - **Priority / Status:** P4 · RESEARCH REQUIRED

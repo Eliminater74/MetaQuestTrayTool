@@ -266,6 +266,34 @@ public sealed class HeadsetSettingsService
         return new HeadsetRecordingDownloadResult(outputPath, recording.RemotePath, file.Length);
     }
 
+    private readonly object _hardwareGate = new();
+    private HeadsetHardwareSample? _lastHardware;
+    private string? _lastHardwareSerial;
+
+    /// <summary>
+    /// TEL-004: one bounded, read-only adb command (see <see cref="HeadsetHardwareTelemetry.Command"/>). The previous
+    /// sample of the same headset and firmware is kept only to turn /proc/stat counters into utilization.
+    /// </summary>
+    public HeadsetHardwareSample ReadHardwareSample(HeadsetSettings settings)
+    {
+        var quest = RequireReadyHeadset(settings);
+        var output = _adb.Shell(quest.Serial, HeadsetHardwareTelemetry.Command);
+        lock (_hardwareGate)
+        {
+            var previous = string.Equals(_lastHardwareSerial, quest.Serial, StringComparison.Ordinal) ? _lastHardware : null;
+            var sample = HeadsetHardwareTelemetry.Parse(output, DateTimeOffset.UtcNow, previous);
+            if (previous is not null && !string.Equals(previous.Fingerprint, sample.Fingerprint, StringComparison.Ordinal))
+            {
+                // Firmware changed between samples: counters are not comparable.
+                sample = HeadsetHardwareTelemetry.Parse(output, sample.SampledUtc, previous: null);
+            }
+
+            _lastHardware = sample;
+            _lastHardwareSerial = quest.Serial;
+            return sample;
+        }
+    }
+
     public string CapturePerformanceSample(HeadsetSettings settings, TimeSpan duration) =>
         CapturePerformanceSampleModel(settings, duration).ToDisplayText();
 
@@ -296,11 +324,19 @@ public sealed class HeadsetSettingsService
         }
 
         var pins = new Dictionary<string, string>(PerformanceOverridesForApply(settings, gpuDecision));
+        var warnings = new List<string>();
+        if (pins.Count > 0 && !HeadsetFamilyClassifier.IsMetaQuest(HeadsetFamilyClassifier.Classify(quest.Model)))
+        {
+            // CAP-003: CPU/GPU pins are Meta Quest debug properties. Another VR headset accepted for generic ADB
+            // tools (or a model string this app does not recognize) gets no pin and no thermal watch.
+            pins.Clear();
+            warnings.Add($"CPU/GPU levels were not written: '{quest.Model ?? "unknown model"}' is not a recognized Meta Quest.");
+        }
+
         var foveation = FoveationOverrides(settings);
         var experimental = ExperimentalOverrides(settings, quest.Model);
 
         var applied = new List<string>();
-        var warnings = new List<string>();
 
         // Every CPU/GPU pin, standard or experimental, goes through one snapshot and one thermal watch.
         // When no pin is requested and none is owned, nothing below talks to the headset.

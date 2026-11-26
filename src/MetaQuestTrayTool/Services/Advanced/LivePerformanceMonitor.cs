@@ -125,6 +125,7 @@ public sealed class LivePerformanceMonitor
         }
 
         var collected = new List<TelemetryMetric>();
+        var headsetCollected = false;
         if (pcMetrics is not null)
         {
             collected.AddRange(Label(pcMetrics, EvidenceKind.LiveSample, utc));
@@ -135,6 +136,7 @@ public sealed class LivePerformanceMonitor
             HeadsetSamplesRequested++;
             _lastHeadsetUtc = utc;
             collected.AddRange(Label(headsetSampler(), EvidenceKind.RuntimeEvidence, utc));
+            headsetCollected = true;
         }
         else if (!sessionActive)
         {
@@ -150,7 +152,8 @@ public sealed class LivePerformanceMonitor
         _points.Add(new MonitorPoint
         {
             Utc = utc,
-            Evidence = sessionActive ? EvidenceKind.RuntimeEvidence : EvidenceKind.LiveSample,
+            // TEL-002: a tick inside a session but within the 15 s headset interval collected only PC metrics.
+            Evidence = headsetCollected ? EvidenceKind.RuntimeEvidence : EvidenceKind.LiveSample,
             Metrics = collected
         });
         while (_points.Count > MaxPoints)

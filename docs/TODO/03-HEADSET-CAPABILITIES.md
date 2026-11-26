@@ -42,7 +42,10 @@ Research date 2026-11-25. Sources: [../research/HEADSET-PERFORMANCE-LEVELS.md](.
 | ADB recording / screenshot | U | U | S | S | S | S | S |
 | Battery temperature (dumpsys) | U | U | S | S | S | S | S |
 | `dumpsys thermalservice` status | U | U | ? | ? · HW | ? · HW | ? · HW | ? · HW |
-| Measured GPU clock (`kgsl cur_freq`) | U | U | ? | ? · HW | ? · HW | ? · HW | ? · HW |
+| Thermal watch on standard pins (this app) | U | U | S · HW | S · HW | S · HW | S · HW | S · HW |
+| Measured GPU clock (`kgsl cur_freq`, read by this app since Phase 2) | U | U | ? | ? · HW | ? · HW | ? · HW | ? · HW |
+| CPU cluster clocks (`cpufreq/policy*/scaling_cur_freq`) | U | U | ? | ? · HW | ? · HW | ? · HW | ? · HW |
+| CPU utilization (`/proc/stat` delta) | U | U | ? | ? · HW | ? · HW | ? · HW | ? · HW |
 | Audio device switching (Windows) | S | S | S | S | S | S | S |
 
 Notes
@@ -54,14 +57,10 @@ Notes
 ---
 
 ### CAP-001 · Surface the capability report in the UI
-- **Priority / Status:** P2 · PLANNED
-- **Description:** `HeadsetCapabilityDiscovery.Discover` already builds a report (model, family, Horizon OS build, fingerprint, standard rates, observed display modes, GPU property, battery temperature, capability states). Show it on the Headset page after **Check ADB now**, and drive control availability from it (UI-009).
-- **Motivation:** Capability-driven UI instead of fixed option lists.
-- **Implementation:** Read-only panel; reuse `HeadsetCapabilityCache`; no new ADB polling.
-- **Dependencies:** none. **Security:** report contains the serial and build fingerprint; redact in support bundles (already done for serials).
-- **Acceptance:** Each capability shows a state (Verified / Documented model / Experimental / Unsupported / Unknown / Temporarily unavailable) and its source.
-- **Tests:** Existing `HeadsetCapabilityDiscoveryTests` + view-model tests.
-- **Files:** `Services/Advanced/HeadsetCapabilityDiscovery.cs`, `Views/Pages/HeadsetPage.xaml(.cs)`
+- **Priority / Status:** P2 · IMPLEMENTED (Performance page) · HARDWARE VALIDATION REQUIRED (HW-001, HW-006)
+- **Description:** **Read headset CPU/GPU now** on the Performance page shows the runtime-observed identity and capabilities in one read-only adb command: model, codename, manufacturer, platform, Android version, build, classified family, CPU/GPU level readback, whether the kgsl GPU clock, GPU busy, each cpufreq policy, `/proc/stat`, battery, and thermal status are readable (and why not), and the power source. Documented (static) facts stay in this file; observed facts come only from that sample.
+- **Remaining:** show the same identity block on the Headset page after **Check ADB now**; drive control availability from it (UI-009).
+- **Files:** `Services/Advanced/HeadsetHardwareTelemetry.cs`, `Views/Pages/PerformancePage.xaml(.cs)`
 
 ### CAP-002 · Firmware-aware capability gating
 - **Priority / Status:** P3 · RESEARCH REQUIRED
@@ -70,18 +69,14 @@ Notes
 - **Acceptance:** A capability verified on build N shows "verified on N, not verified on M" when M differs.
 
 ### CAP-003 · Unknown and future models default to safe
-- **Priority / Status:** P2 · IMPLEMENTED (keep covered)
-- **Description:** Unknown model → device-default refresh only, GPU level 7 `Unknown` (not applied), experimental refresh refused. Quest 3S is classified before Quest 3 so "Quest 3" substrings cannot grant Quest 3-only experiments.
-- **Tests:** `HeadsetCapabilityDiscoveryTests`, `ExperimentalGpuPolicyTests`.
-- **Acceptance:** A new model string (e.g. a future headset) gets no experimental write until a family is added with evidence.
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED (extended in Phase 2)
+- **Description:** Unknown model → device-default refresh only, GPU level 7 `Unknown` (not applied), experimental refresh refused. Phase 2: CPU/GPU pins are written only to a recognized Meta Quest family; another VR headset accepted for generic ADB tools gets no pin and no watch. `HeadsetFamilyClassifier` now requires the word "Quest" (a phone called "A3S" was classified Quest 3S), uses `ro.product.device` codenames, and returns Unknown when model and codename disagree. `VrHeadsetClassifier` recognizes Meta headsets by identity (ro.oculus.device, Oculus/Meta manufacturer or fingerprint, a Quest model word, known codenames) instead of the substring "quest", which matched "Conquest" and "Request".
+- **Tests:** `HeadsetFamilyUsesModelAndCodenameAndRefusesContradictions`, `MetaQuestRecognitionUsesIdentityNotASubstring`, `HeadsetCapabilityDiscoveryTests`, `ExperimentalGpuPolicyTests`.
 
 ### CAP-004 · Model-string fixtures for every shipping variant
-- **Priority / Status:** P3 · PLANNED
-- **Description:** Add classifier fixtures for exact `ro.product.model` strings observed on each headset, including Quest 3S variants (e.g. special editions) and Quest Pro, collected from tester support bundles.
-- **Hardware:** One `getprop ro.product.model` per variant (HW-001).
+- **Priority / Status:** P3 · AUTOMATED TESTS PASSED · HARDWARE VALIDATION REQUIRED (HW-001)
+- **Description:** Fixtures cover Quest, Oculus Quest, Quest 2, Oculus Quest 2, Quest Pro, Quest 3, Quest_3, Quest 3S, Quest_3S, "Quest 3S Xbox Edition", codenames monterey/hollywood/seacliff/eureka/panther, and non-Quest look-alikes. The exact strings on every retail variant still need tester support bundles (HW-001).
 
 ### CAP-005 · Charging-boost awareness
-- **Priority / Status:** P3 · PLANNED
-- **Description:** On Quest 3/3S the OS raises the GPU ceiling to 640 MHz (the level-6 clock) on USB/AC power, including a Link cable. Show this in the Headset page and Performance page so users understand that a wired session may already reach level-6 clocks without any pin. Optionally expose `debug.crcs.disable_charging_boost` as a diagnostic toggle for A/B testing (documented by Meta; clear with an empty value).
-- **Dependencies:** TEL-004 for measured clocks.
-- **Safety:** The toggle only lowers a ceiling; still snapshot and restore it.
+- **Priority / Status:** P3 · IMPLEMENTED (explanation only)
+- **Description:** When a Quest 3/3S sample reports USB or AC power, the Performance page says the OS may raise the GPU/CPU ceiling (Meta charging boost, S1) and to compare the measured clock rather than the level. The `debug.crcs.disable_charging_boost` A/B toggle is not offered; it stays a candidate for a later diagnostic with snapshot and restore.

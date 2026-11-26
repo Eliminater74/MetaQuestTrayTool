@@ -80,10 +80,10 @@ Rules for this area:
 - **Remaining:** behavior on a headset (HW-016); thermal-status line format on current Horizon OS builds (HW-004).
 
 ### GPU-007 · Documented levels above 4 (GPU 5/6, CPU 5/6/8)
-- **Priority / Status:** P3 · RESEARCH REQUIRED
-- **Description:** Meta documents these levels for app requests in `SustainedHigh` / `Boost` with prerequisites (dynamic resolution, CPU/GPU trading, dual-core). It does not document that an ADB pin to them is accepted, clamped, or safe outside those modes.
-- **Requirements before implementation:** HW-007 readback and measured-clock (`cur_freq`) results per model and build; GPU-006 thermal watch in place; a per-model table driven by the capability report (Quest 2/Pro GPU max 5, Quest 3/3S GPU max 6, CPU 7 never offered); explicit opt-in separate from 0–4; snapshot, restore, cancellation, reboot handling, and logging identical to level 7; requested level shown next to measured clock.
-- **Acceptance:** Each exposed level has at least two independent tester reports per model showing readback, measured clock change, and thermal behavior over 20 minutes.
+- **Priority / Status:** P3 · RESEARCH REQUIRED · DEFERRED pending HW-007
+- **Phase 2 finding (S1 re-read 2026-11-25):** Meta ties every level above 4 to an app-side mode the tray cannot enable for another app: Quest 3/3S CPU 5 needs CPU/GPU trading −1, CPU 6 needs CPU Boost, GPU 5/6 need trading +1 and/or dynamic resolution; Quest 2/Pro CPU 5/6/8 depend on dual-core mode or CPU Boost and GPU 5 on dynamic resolution. A pin "sets a level, not a frequency". There is no evidence that an ADB pin to 5, 6, or 8 is accepted, clamped, or safe outside those modes. There is no CPU level 7 on any table, so it has no legitimate support.
+- **Decision:** not exposed. `PerformancePins.IsAllowedValue` refuses 5, 6, 8, and CPU 7 in code, so a hand-edited or imported setting cannot write them either. The GPU-006 watch and the measured clock (TEL-004) — two prerequisites — now exist.
+- **Acceptance before any exposure:** for each model and Horizon OS build, at least two independent tester reports (HW-007) showing: the pin reads back; `cur_freq` changes accordingly (and is not explained by the charging boost — test on battery and on USB, with `debug.crcs.disable_charging_boost` cleared afterwards); VrApi/OVR Metrics level; Android thermal status and battery temperature every minute for 20 minutes; clean restore with an empty readback. Then: per-model table from the capability report, separate opt-in from 0–4, identical snapshot/restore/watch, requested level next to measured clock.
 - **Do not:** expose a level only because it appears in a table; invent intermediate levels; offer CPU level 7.
 
 ### GPU-008 · "Reset live ADB overrides" uses documented clears and the snapshot
@@ -98,9 +98,9 @@ Rules for this area:
 - **Tests:** `RetriesWhileUnreachableBackOffToFiveMinutes` (drives the real background loop with an injected wait).
 
 ### GPU-010 · Requested vs measured performance display
-- **Priority / Status:** P2 · PLANNED
-- **Description:** Show requested level, property readback, runtime-reported level (VrApi logcat), and measured GPU clock (`cur_freq`) side by side wherever a level is applied. `ExperimentalGpuPolicy.DescribeObservation` already formats this; it lacks the measured clock.
-- **Dependencies:** TEL-004.
+- **Priority / Status:** P2 · IMPLEMENTED · HARDWARE VALIDATION REQUIRED (HW-006)
+- **Description:** The Performance page shows, per sample: requested CPU/GPU level (settings), property readback (getprop), measured GPU clock (`cur_freq`) and range, GPU busy, measured CPU cluster clocks, CPU utilization, battery, thermal status, and the thermal watch state. The runtime-reported level stays in the VrApi sample. A documented level table is never shown as a clock.
+- **Tests:** `TheDisplayKeepsRequestedReadbackAndMeasuredApart`.
 
 ### GPU-011 · Level 7 hardware acceptance
 - **Priority / Status:** P1 (to leave experimental) · HARDWARE VALIDATION REQUIRED

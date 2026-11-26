@@ -55,30 +55,30 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | UI-008 | Disabled-state readability | P3 | PLANNED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
 | UI-009 | Capability-driven Headset page | P2 | PLANNED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
 | UI-010 | Accessibility pass | P3 | PLANNED | [02-UI-AND-THEMES.md](02-UI-AND-THEMES.md) |
-| CAP-001 | Surface the capability report in the UI | P2 | PLANNED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
+| CAP-001 | Surface the capability report in the UI | P2 | IMPLEMENTED · HW pending | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
 | CAP-002 | Firmware-aware capability gating | P3 | RESEARCH REQUIRED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
-| CAP-003 | Unknown and future models default to safe | P2 | IMPLEMENTED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
-| CAP-004 | Model-string fixtures for every shipping variant | P3 | PLANNED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
-| CAP-005 | Charging-boost awareness | P3 | PLANNED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
+| CAP-003 | Unknown and future models default to safe | P2 | AUTOMATED TESTS PASSED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
+| CAP-004 | Model-string fixtures for every shipping variant | P3 | AUTOMATED TESTS PASSED · HW pending | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
+| CAP-005 | Charging-boost awareness | P3 | IMPLEMENTED | [03-HEADSET-CAPABILITIES.md](03-HEADSET-CAPABILITIES.md) |
 | GPU-001 | Clear an originally unset property on restore and rollback | P1 | AUTOMATED TESTS PASSED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-002 | Evaluate Android's numeric thermal status | P1 | AUTOMATED TESTS PASSED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-003 | Unreadable thermal latch fails closed | P2 | AUTOMATED TESTS PASSED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-004 | Experimental refresh restoration and fingerprint gate | P2 | AUTOMATED TESTS PASSED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-005 | Accurate thermal disclosure for pins | P1 | COMPLETED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-006 | Thermal watch for any pinned level | P1 | AUTOMATED TESTS PASSED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
-| GPU-007 | Documented levels above 4 (GPU 5/6, CPU 5/6/8) | P3 | RESEARCH REQUIRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-007 | Documented levels above 4 (GPU 5/6, CPU 5/6/8) | P3 | RESEARCH REQUIRED (deferred, refused in code) | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-008 | "Reset live ADB overrides" uses documented clears and the snapshot | P2 | IMPLEMENTED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-009 | Bounded restoration retry | P3 | AUTOMATED TESTS PASSED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
-| GPU-010 | Requested vs measured performance display | P2 | PLANNED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
+| GPU-010 | Requested vs measured performance display | P2 | IMPLEMENTED · HW pending | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-011 | Level 7 hardware acceptance | P1 | HARDWARE VALIDATION REQUIRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-012 | Quest 3S level 7 | P4 | DEFERRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | GPU-013 | App-only performance features | P4 | DEFERRED | [04-CPU-GPU-THERMAL.md](04-CPU-GPU-THERMAL.md) |
 | TEL-001 | Provenance labels on every metric | P1 | IMPLEMENTED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
-| TEL-002 | Monitor point evidence when no headset sample was taken | P3 | READY FOR IMPLEMENTATION | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-002 | Monitor point evidence when no headset sample was taken | P3 | AUTOMATED TESTS PASSED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
 | TEL-003 | NVML instead of spawning nvidia-smi | P2 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
-| TEL-004 | Measured headset GPU clock and thermal status | P2 | READY FOR IMPLEMENTATION | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-004 | Measured headset GPU clock and thermal status | P2 | AUTOMATED TESTS PASSED · HW pending | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
 | TEL-005 | Vendor-neutral Windows GPU counters | P2 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
-| TEL-006 | CPU per-core utilization and frequency | P3 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
+| TEL-006 | CPU per-core utilization and frequency | P3 | PLANNED (PC); headset side done | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
 | TEL-007 | CPU temperature and package power | P4 | RESEARCH REQUIRED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
 | TEL-008 | SteamVR compositor frame timing | P2 | PLANNED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |
 | TEL-009 | Meta runtime timing | P3 | RESEARCH REQUIRED | [05-PERFORMANCE-TELEMETRY.md](05-PERFORMANCE-TELEMETRY.md) |

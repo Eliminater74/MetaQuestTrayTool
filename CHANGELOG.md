@@ -19,7 +19,13 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 - Closing overlays on Link connect and restarting SteamVR now check more than the process name: the process must be in your Windows session, and it must not be part of Windows, this app, a VR runtime, or a streaming app. A SteamVR restart only stops processes inside the SteamVR folder when that folder is known.
 - Headset property writes refuse names other than `debug.*` and values with characters the headset shell would interpret.
 
+### Added
+- **Performance → Read headset CPU/GPU now** reads, in one ADB command, the CPU/GPU level property readback, the GPU clock now and its range (`/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq`, the path Meta documents), GPU busy %, each CPU cluster's clock, CPU utilization (from two readings), battery, power source, and Android thermal status. Values the firmware does not let ADB read show as unavailable with the reason, never as 0. The requested level, its readback, and the measured clock are shown separately. The same reading is taken with each live headset sample while you monitor a PCVR session. On a Quest 3/3S on USB power the page explains Meta's charging boost. Not yet confirmed on a headset.
+- The Performance page shows the thermal watch status for pinned CPU/GPU levels.
+
 ### Fixed
+- Headset recognition no longer relies on the text "quest" appearing anywhere (it matched names such as "Conquest"), and a phone model containing "3S" is no longer treated as a Quest 3S. CPU/GPU levels are written only to a recognized Meta Quest.
+- Monitor history points taken during a session but without a headset sample were labeled as runtime evidence; they are now labeled as PC live samples.
 - Importing a copied `settings.json` (rather than an exported backup) replaced every setting with defaults and deleted all game profiles. Both file shapes now import their own content.
 - Turning GPU level 7 off while the snapshot tracked only the experimental refresh rate left a false "restoration pending" warning that survived restarts.
 - A fully rolled-back headset apply kept its snapshot, which blocked a different headset and caused a false recovery at the next start.
