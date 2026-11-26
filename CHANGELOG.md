@@ -15,8 +15,12 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 - Restoration retries while the headset is unreachable back off from 20 seconds to every 5 minutes.
 - Startup recovery of a leftover CPU/GPU level runs in the background, so the tray icon is not held up by ADB timeouts.
 - New **Set aside other headset's snapshot…** button for a snapshot left by a headset that is no longer available. It asks first, keeps the file as `.discarded`, and writes nothing to either headset.
+- **Imported settings can no longer run commands by themselves.** Headset ADB lines, Debug Tool CLI lines, profile commands, and the list of processes closed on Link connect are kept from the backup but held back until you approve them under **Advanced → Review imported commands…**, or edit them yourself. Imported start-with-Windows, start-as-administrator, and automatic elevation choices are ignored in favour of this PC's. Malformed values, oversized lists, control characters, and unknown option values are corrected, and files larger than 5 MB are refused.
+- Closing overlays on Link connect and restarting SteamVR now check more than the process name: the process must be in your Windows session, and it must not be part of Windows, this app, a VR runtime, or a streaming app. A SteamVR restart only stops processes inside the SteamVR folder when that folder is known.
+- Headset property writes refuse names other than `debug.*` and values with characters the headset shell would interpret.
 
 ### Fixed
+- Importing a copied `settings.json` (rather than an exported backup) replaced every setting with defaults and deleted all game profiles. Both file shapes now import their own content.
 - Turning GPU level 7 off while the snapshot tracked only the experimental refresh rate left a false "restoration pending" warning that survived restarts.
 - A fully rolled-back headset apply kept its snapshot, which blocked a different headset and caused a false recovery at the next start.
 - **Import settings** treats the backup file as untrusted. Quest 3 GPU level 7, experimental 144/207 Hz refresh, and the experimental headset preferences in game profiles are turned off on import, so a shared backup cannot opt you into them. After import, a summary lists anything that can run commands or close processes automatically: headset ADB lines, Debug Tool CLI lines, profile commands, launch arguments, overlay process names closed on Link connect, and a disabled trusted-headset check. Nothing imported is removed.

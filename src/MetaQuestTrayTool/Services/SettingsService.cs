@@ -16,8 +16,18 @@ public sealed class SettingsImportReview
     public int OverlayProcessesClosedOnConnect { get; init; }
     public bool TrustedHeadsetCheckOff { get; init; }
 
+    /// <summary>Machine-local startup and elevation choices kept from this PC instead of the backup.</summary>
+    public IReadOnlyList<string> KeptLocal { get; init; } = [];
+
+    /// <summary>Values that were malformed, out of range, or too large and were reset or dropped.</summary>
+    public IReadOnlyList<string> Corrected { get; init; } = [];
+
+    /// <summary>Command lines and process names that will not run automatically until approved.</summary>
+    public int QuarantinedItems =>
+        HeadsetAdbCommands + GlobalCliCommands + GlobalAdbCommands + ProfileCommands + OverlayProcessesClosedOnConnect;
+
     public bool NeedsReview =>
-        HeadsetAdbCommands + GlobalCliCommands + GlobalAdbCommands + ProfileCommands + ProfilesWithLaunchArguments + OverlayProcessesClosedOnConnect > 0
+        QuarantinedItems + ProfilesWithLaunchArguments > 0
         || TrustedHeadsetCheckOff;
 
     public string ToDisplayText()
@@ -28,21 +38,50 @@ public sealed class SettingsImportReview
             lines.Add("Turned off because imported files are not trusted: " + string.Join(", ", DisabledExperimental) + ". Opt in again on the Headset page if you want them.");
         }
 
-        if (NeedsReview)
+        if (QuarantinedItems > 0)
         {
             var parts = new List<string>();
             if (HeadsetAdbCommands > 0) parts.Add($"{HeadsetAdbCommands} headset ADB command line(s) (Headset page)");
             if (GlobalAdbCommands > 0) parts.Add($"{GlobalAdbCommands} global headset ADB line(s) (Game Settings)");
             if (GlobalCliCommands > 0) parts.Add($"{GlobalCliCommands} Debug Tool CLI line(s) (Game Settings)");
             if (ProfileCommands > 0) parts.Add($"{ProfileCommands} command line(s) in game profiles");
-            if (ProfilesWithLaunchArguments > 0) parts.Add($"{ProfilesWithLaunchArguments} profile(s) with launch arguments");
             if (OverlayProcessesClosedOnConnect > 0) parts.Add($"{OverlayProcessesClosedOnConnect} process name(s) closed on Link connect");
-            if (TrustedHeadsetCheckOff) parts.Add("the trusted-headset check is off");
-            lines.Add("Review before your next headset or game session: " + string.Join("; ", parts) + ". These run or apply automatically.");
+            lines.Add("Imported and disabled until you approve them (Advanced page → Review imported commands, or edit them yourself): "
+                + string.Join("; ", parts) + ". Until then they do not run automatically.");
+        }
+
+        var notes = new List<string>();
+        if (ProfilesWithLaunchArguments > 0) notes.Add($"{ProfilesWithLaunchArguments} profile(s) with launch arguments (used only when you launch that game)");
+        if (TrustedHeadsetCheckOff) notes.Add("the trusted-headset check is off");
+        if (notes.Count > 0)
+        {
+            lines.Add("Also check: " + string.Join("; ", notes) + ".");
+        }
+
+        if (KeptLocal.Count > 0)
+        {
+            lines.Add("Kept from this PC instead of the backup: " + string.Join(", ", KeptLocal) + ".");
+        }
+
+        if (Corrected.Count > 0)
+        {
+            lines.Add("Corrected while importing: " + string.Join("; ", Corrected) + ".");
         }
 
         return lines.Count == 0 ? "No experimental opt-ins or command lines were imported." : string.Join(Environment.NewLine, lines);
     }
+}
+
+/// <summary>Everything currently held back from automatic execution because it came from an import.</summary>
+public sealed class ImportedCommandReview
+{
+    public IReadOnlyList<string> Lines { get; init; } = [];
+    public int Count { get; init; }
+    public bool Any => Count > 0;
+
+    public string ToDisplayText() => Any
+        ? string.Join(Environment.NewLine, Lines)
+        : "No imported commands are waiting for review.";
 }
 
 public sealed class SettingsService
@@ -214,35 +253,28 @@ public sealed class SettingsService
         }
     }
 
+    /// <summary>Backups are a few hundred KB at most; anything far larger is not a settings file.</summary>
+    internal const long MaxImportBytes = 5 * 1024 * 1024;
+    internal const int MaxCommandLinesPerList = 200;
+    internal const int MaxCommandLineLength = 2000;
+    internal const int MaxProfiles = 1000;
+
     /// <summary>
     /// Replaces settings and profiles with a backup file. The file is treated as untrusted: experimental
-    /// headset opt-ins are turned off, and the returned review lists imported content that can run commands
-    /// or close processes so the user can check it before a headset or game session uses it.
+    /// headset opt-ins are turned off, imported command lines and the overlay close list are kept but held
+    /// back from automatic execution until the user approves them, machine-local startup and elevation choices
+    /// stay as they are on this PC, and malformed values are corrected. Nothing here runs a command.
     /// </summary>
     public SettingsImportReview Import(string path)
     {
-        var json = File.ReadAllText(path);
-        AppSettings? settings = null;
-        try
+        var settings = ReadImportFile(path);
+        AppSettings current;
+        lock (_saveLock)
         {
-            var backup = JsonSerializer.Deserialize<SettingsBackupFile>(json, JsonOptions);
-            if (backup?.Settings is not null)
-            {
-                settings = backup.Settings;
-            }
-        }
-        catch
-        {
-            // fall through to raw settings.json
+            current = Current;
         }
 
-        settings ??= JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
-        if (settings is null)
-        {
-            throw new InvalidOperationException("The backup file could not be read.");
-        }
-
-        var review = SanitizeImported(settings);
+        var review = SanitizeImported(settings, current);
         lock (_saveLock)
         {
             Current = settings;
@@ -256,14 +288,167 @@ public sealed class SettingsService
         return review;
     }
 
+    /// <summary>Reads and parses a backup without touching the stored settings (size limit, JSON errors).</summary>
+    internal static AppSettings ReadImportFile(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists)
+        {
+            throw new InvalidOperationException("The backup file was not found.");
+        }
+
+        if (info.Length > MaxImportBytes)
+        {
+            throw new InvalidOperationException($"The backup file is larger than {MaxImportBytes / 1024 / 1024} MB, so it is not a settings backup. Nothing was imported.");
+        }
+
+        return ParseImport(File.ReadAllText(path));
+    }
+
     /// <summary>
-    /// Turns off experimental headset opt-ins in imported settings and counts imported content that can
-    /// execute. Nothing here runs a command.
+    /// A backup written by Export wraps the settings in a "Settings" object; a copied settings.json is the bare
+    /// object. The wrapper is detected by that property. Before, the file was first deserialized as the wrapper,
+    /// whose Settings property defaults to a new object, so a bare settings.json imported defaults and wiped
+    /// every profile (AUD-031).
     /// </summary>
-    internal static SettingsImportReview SanitizeImported(AppSettings settings)
+    internal static AppSettings ParseImport(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json, new JsonDocumentOptions
+            {
+                AllowTrailingCommas = true,
+                CommentHandling = JsonCommentHandling.Skip,
+                MaxDepth = 64
+            });
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidOperationException("The backup file does not contain a settings object. Nothing was imported.");
+            }
+
+            var source = root;
+            foreach (var property in root.EnumerateObject())
+            {
+                if (string.Equals(property.Name, nameof(SettingsBackupFile.Settings), StringComparison.OrdinalIgnoreCase))
+                {
+                    if (property.Value.ValueKind != JsonValueKind.Object)
+                    {
+                        throw new InvalidOperationException("The backup file's Settings entry is not an object. Nothing was imported.");
+                    }
+
+                    source = property.Value;
+                    break;
+                }
+            }
+
+            return source.Deserialize<AppSettings>(JsonOptions)
+                ?? throw new InvalidOperationException("The backup file could not be read.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException("The backup file is not valid settings JSON (" + ex.Message + "). Nothing was imported.", ex);
+        }
+    }
+
+    /// <summary>Every command line or process name held back from automatic execution, for the review dialog.</summary>
+    public ImportedCommandReview DescribeImportedCommands()
+    {
+        lock (_saveLock)
+        {
+            return DescribeImportedCommands(Current);
+        }
+    }
+
+    internal static ImportedCommandReview DescribeImportedCommands(AppSettings settings)
+    {
+        var lines = new List<string>();
+        var count = 0;
+        void Section(string title, IReadOnlyList<string> items)
+        {
+            if (items.Count == 0)
+            {
+                return;
+            }
+
+            lines.Add(title + ":");
+            lines.AddRange(items.Select(item => "    " + item));
+            count += items.Count;
+        }
+
+        if (settings.Headset.CustomAdbCommandsRequireReview)
+        {
+            Section("Headset ADB lines (Headset page, sent when the headset connects)", settings.Headset.CustomAdbCommands);
+        }
+
+        if (settings.CustomCommands.AdbRequiresReview)
+        {
+            Section("Global headset ADB lines (Game Settings)", settings.CustomCommands.AdbCommands);
+        }
+
+        if (settings.CustomCommands.CliRequiresReview)
+        {
+            Section("Global Oculus Debug Tool CLI lines (Game Settings)", settings.CustomCommands.CliCommands);
+        }
+
+        foreach (var profile in settings.Profiles.Where(profile => profile is not null))
+        {
+            var name = string.IsNullOrWhiteSpace(profile.Name) ? profile.ProcessName : profile.Name;
+            if (profile.CustomCommands.CliRequiresReview)
+            {
+                Section("Profile '" + name + "' Debug Tool CLI lines (run when the game starts)", profile.CustomCommands.CliCommands);
+            }
+
+            if (profile.CustomCommands.AdbRequiresReview)
+            {
+                Section("Profile '" + name + "' headset ADB lines (run when the game starts)", profile.CustomCommands.AdbCommands);
+            }
+        }
+
+        if (settings.OverlayCloseRequiresReview && settings.CloseOverlaysOnLinkConnect)
+        {
+            Section("Processes closed when a Link session connects", settings.OverlayCloseProcesses);
+        }
+
+        return new ImportedCommandReview { Lines = lines, Count = count };
+    }
+
+    /// <summary>User approval from the review dialog: imported commands may run automatically from now on.</summary>
+    public void ApproveImportedCommands()
+    {
+        lock (_saveLock)
+        {
+            ClearReviewFlags(Current);
+        }
+
+        Save();
+    }
+
+    internal static void ClearReviewFlags(AppSettings settings)
+    {
+        settings.Headset.CustomAdbCommandsRequireReview = false;
+        settings.CustomCommands.CliRequiresReview = false;
+        settings.CustomCommands.AdbRequiresReview = false;
+        settings.OverlayCloseRequiresReview = false;
+        foreach (var profile in settings.Profiles.Where(profile => profile is not null))
+        {
+            profile.CustomCommands.CliRequiresReview = false;
+            profile.CustomCommands.AdbRequiresReview = false;
+        }
+    }
+
+    /// <summary>
+    /// Makes imported settings safe to store. Experimental headset opt-ins are turned off; command lines and the
+    /// overlay close list are normalized and marked for review so they cannot run automatically; machine-local
+    /// startup and elevation choices are taken from <paramref name="current"/> when given; malformed or
+    /// out-of-range values are reset. Nothing here runs a command.
+    /// </summary>
+    internal static SettingsImportReview SanitizeImported(AppSettings settings, AppSettings? current = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var disabled = new List<string>();
+        var corrected = new List<string>();
+        var keptLocal = new List<string>();
         var headset = settings.Headset ??= new HeadsetSettings();
         if (headset.ExperimentalGpuMaximumEnabled)
         {
@@ -278,18 +463,45 @@ public sealed class SettingsService
             disabled.Add("experimental 144/207 Hz refresh");
         }
 
+        ResetUndefinedEnums(headset, new HeadsetSettings(), "Headset", corrected);
+
+        headset.CustomAdbCommands = NormalizeCommands(headset.CustomAdbCommands, "headset ADB lines", corrected);
+        headset.CustomAdbCommandsRequireReview = headset.CustomAdbCommands.Count > 0;
+
+        settings.CustomCommands ??= new CustomCommandSet();
+        QuarantineCommandSet(settings.CustomCommands, "global", corrected);
+
+        if (!string.IsNullOrWhiteSpace(headset.WirelessHost)
+            && (headset.WirelessHost.Length > 253 || headset.WirelessHost.Any(ch => char.IsWhiteSpace(ch) || char.IsControl(ch) || ch is ';' or '&' or '|' or '"' or '\'')))
+        {
+            headset.WirelessHost = null;
+            corrected.Add("wireless ADB host was not a host name or address");
+        }
+
+        if (headset.WirelessPort is < 1 or > 65535)
+        {
+            headset.WirelessPort = new HeadsetSettings().WirelessPort;
+            corrected.Add("wireless ADB port was out of range");
+        }
+
         var profiles = settings.Profiles ??= [];
-        profiles.RemoveAll(profile => profile is null);
+        var removedProfiles = profiles.RemoveAll(profile => profile is null);
+        if (profiles.Count > MaxProfiles)
+        {
+            removedProfiles += profiles.Count - MaxProfiles;
+            profiles.RemoveRange(MaxProfiles, profiles.Count - MaxProfiles);
+        }
+
+        if (removedProfiles > 0)
+        {
+            corrected.Add($"{removedProfiles} empty or excess profile entr{(removedProfiles == 1 ? "y" : "ies")} dropped");
+        }
+
         var profileOptIns = 0;
         var profileCommands = 0;
         var launchArguments = 0;
         foreach (var profile in profiles)
         {
-            if (profile is null)
-            {
-                continue;
-            }
-
             if (profile.Pcvr is { } pcvr && (pcvr.ExperimentalGpuMaximum is not null || pcvr.ExperimentalRefreshHz is not null))
             {
                 pcvr.ExperimentalGpuMaximum = null;
@@ -297,6 +509,8 @@ public sealed class SettingsService
                 profileOptIns++;
             }
 
+            profile.CustomCommands ??= new CustomCommandSet();
+            QuarantineCommandSet(profile.CustomCommands, "profile '" + profile.Name + "'", corrected);
             profileCommands += profile.CustomCommands.CliCommands.Count + profile.CustomCommands.AdbCommands.Count;
             if (!string.IsNullOrWhiteSpace(profile.LaunchArguments))
             {
@@ -309,6 +523,31 @@ public sealed class SettingsService
             disabled.Add($"experimental headset preferences in {profileOptIns} game profile(s)");
         }
 
+        settings.ProfileIgnoreProcesses = NormalizeProcessNames(settings.ProfileIgnoreProcesses);
+        settings.OverlayCloseProcesses = NormalizeProcessNames(settings.OverlayCloseProcesses);
+        settings.OverlayCloseRequiresReview = settings.OverlayCloseProcesses.Count > 0;
+
+        if (current is not null)
+        {
+            if (settings.StartWithWindows != current.StartWithWindows)
+            {
+                settings.StartWithWindows = current.StartWithWindows;
+                keptLocal.Add("start with Windows");
+            }
+
+            if (settings.StartWithWindowsAsAdministrator != current.StartWithWindowsAsAdministrator)
+            {
+                settings.StartWithWindowsAsAdministrator = current.StartWithWindowsAsAdministrator;
+                keptLocal.Add("start as administrator");
+            }
+
+            if (settings.AutomaticElevation != current.AutomaticElevation)
+            {
+                settings.AutomaticElevation = current.AutomaticElevation;
+                keptLocal.Add("automatic elevation");
+            }
+        }
+
         return new SettingsImportReview
         {
             DisabledExperimental = disabled,
@@ -317,11 +556,92 @@ public sealed class SettingsService
             GlobalAdbCommands = settings.CustomCommands.AdbCommands.Count,
             ProfileCommands = profileCommands,
             ProfilesWithLaunchArguments = launchArguments,
-            OverlayProcessesClosedOnConnect = settings.CloseOverlaysOnLinkConnect ? settings.OverlayCloseProcesses?.Count ?? 0 : 0,
-            TrustedHeadsetCheckOff = !headset.RequireTrustedHeadset
+            OverlayProcessesClosedOnConnect = settings.CloseOverlaysOnLinkConnect ? settings.OverlayCloseProcesses.Count : 0,
+            TrustedHeadsetCheckOff = !headset.RequireTrustedHeadset,
+            KeptLocal = keptLocal,
+            Corrected = corrected
         };
     }
 
+    private static void QuarantineCommandSet(CustomCommandSet set, string label, List<string> corrected)
+    {
+        set.CliCommands = NormalizeCommands(set.CliCommands, label + " CLI lines", corrected);
+        set.AdbCommands = NormalizeCommands(set.AdbCommands, label + " ADB lines", corrected);
+        set.CliRequiresReview = set.CliCommands.Count > 0;
+        set.AdbRequiresReview = set.AdbCommands.Count > 0;
+    }
+
+    /// <summary>
+    /// Stores imported lines in the exact form the editors produce, so what the review shows is what would run:
+    /// null entries are dropped, an entry with embedded line breaks becomes separate lines, comments and blank
+    /// lines are removed, control characters are refused, and the list and line length are capped.
+    /// </summary>
+    internal static List<string> NormalizeCommands(IEnumerable<string?>? lines, string label, List<string>? corrected = null)
+    {
+        var joined = string.Join("\n", (lines ?? []).Where(line => line is not null));
+        var parsed = CustomCommandSet.ParseLines(joined);
+        var result = new List<string>();
+        var dropped = 0;
+        foreach (var line in parsed)
+        {
+            if (line.Length > MaxCommandLineLength || line.Any(ch => char.IsControl(ch) && ch != '\t'))
+            {
+                dropped++;
+                continue;
+            }
+
+            if (result.Count >= MaxCommandLinesPerList)
+            {
+                dropped++;
+                continue;
+            }
+
+            result.Add(line);
+        }
+
+        if (dropped > 0)
+        {
+            corrected?.Add($"{dropped} {label} dropped (control characters, longer than {MaxCommandLineLength} characters, or more than {MaxCommandLinesPerList} lines)");
+        }
+
+        return result;
+    }
+
+    /// <summary>The same normalization the Game Settings overlay editor applies.</summary>
+    internal static List<string> NormalizeProcessNames(IEnumerable<string?>? names) =>
+        (names ?? [])
+            .Where(name => name is not null)
+            .Select(name => ProfileService.NormalizeProcessName(name!))
+            .Where(name => name.Length is > 0 and <= 260 && !name.Any(char.IsControl))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .Take(MaxCommandLinesPerList)
+            .ToList();
+
+    /// <summary>
+    /// A numeric value outside an enum (for example "GpuLevel": 9) deserializes without error. It is reset to
+    /// the default of a new settings object so the apply path never sees it.
+    /// </summary>
+    private static void ResetUndefinedEnums(object target, object defaults, string section, List<string> corrected)
+    {
+        foreach (var property in target.GetType().GetProperties().Where(property => property.CanRead && property.CanWrite))
+        {
+            var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            if (!type.IsEnum)
+            {
+                continue;
+            }
+
+            var value = property.GetValue(target);
+            if (value is null || Enum.IsDefined(type, value))
+            {
+                continue;
+            }
+
+            property.SetValue(target, property.GetValue(defaults));
+            corrected.Add($"{section}.{property.Name} had an unknown value and was reset");
+        }
+    }
     private void SaveUnlocked()
     {
         AppPaths.EnsureAppDataDirectory();

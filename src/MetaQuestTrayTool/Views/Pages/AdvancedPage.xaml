@@ -64,12 +64,14 @@
                 ToolTip="Launch Meta’s OculusDebugTool.exe from Support\oculus-diagnostics (classic OTT shortcut). Connect Link first; close/reopen if values look stale."/>
 
         <TextBlock Grid.Row="7" Text="Backup" Style="{StaticResource SettingLabelStyle}"/>
-        <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,10">
+        <WrapPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,10">
           <Button Content="Export settings…" Style="{StaticResource AccentButtonStyle}" Click="Export_Click"
                   ToolTip="Export settings (and related config) to a backup file you can restore later."/>
           <Button Content="Import settings…" Style="{StaticResource GhostButtonStyle}" Click="Import_Click"
-                  ToolTip="Import a previously exported settings backup. Overwrites current tray settings."/>
-        </StackPanel>
+                  ToolTip="Import a previously exported settings backup. Overwrites current tray settings. Imported command lines and the overlay close list are kept but do not run automatically until you approve them; experimental headset options are turned off; startup and elevation choices stay as they are on this PC."/>
+          <Button x:Name="ReviewImportedButton" Content="Review imported commands…" Style="{StaticResource GhostButtonStyle}" Click="ReviewImported_Click"
+                  ToolTip="Shows every imported command line and overlay process name that is held back, and lets you allow them to run automatically. Editing a command box yourself also allows that box."/>
+        </WrapPanel>
 
         <TextBlock Grid.Row="8" Text="Updates" Style="{StaticResource SettingLabelStyle}"/>
         <DockPanel Grid.Row="8" Grid.Column="1" Margin="0,0,0,10" LastChildFill="True">

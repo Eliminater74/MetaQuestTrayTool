@@ -17,8 +17,8 @@ Profiles describe user preferences and verified capabilities. Do not hardcode sp
 - **Description:** Attach the BEN-001 result that justified the profile, so a shared profile says on which hardware it was measured.
 
 ### PRF-003 · Settings backup review UI
-- **Priority / Status:** P3 · PLANNED
-- **Description:** Replace the post-import message box with a pre-import review listing every command line, launch argument, and process name, with per-item accept. Builds on `SettingsImportReview`.
+- **Priority / Status:** P3 · IN PROGRESS (first stage implemented with SEC-008)
+- **Description:** Imported command lines and process names are now held back and listed by **Review imported commands…** with an all-or-nothing approval; editing a box approves that box. Remaining: a pre-import review with per-item accept, and launch arguments in the same list.
 
 ### PRF-004 · Game identification
 - **Priority / Status:** P3 · PLANNED

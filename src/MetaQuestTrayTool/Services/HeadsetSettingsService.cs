@@ -462,9 +462,20 @@ public sealed class HeadsetSettingsService
             applied.Add(_adb.SetProp(quest.Serial, "debug.oculus.capture.eye", "1"));
         }
 
-        var extras = extraAdb ?? settings.CustomAdbCommands;
+        // Imported headset ADB lines wait for the user's approval (SEC-008). Lines passed in explicitly are the caller's own.
+        var extras = extraAdb ?? (settings.CustomAdbCommandsRequireReview ? [] : settings.CustomAdbCommands);
+        if (extraAdb is null && settings.CustomAdbCommandsRequireReview && settings.CustomAdbCommands.Count > 0)
+        {
+            warnings.Add($"{settings.CustomAdbCommands.Count} imported custom ADB line(s) were not sent. Review them on the Advanced page (Review imported commands) or edit them on the Headset page.");
+        }
+
         foreach (var line in extras)
         {
+            if (line is null)
+            {
+                continue;
+            }
+
             var shell = line.Trim();
             if (shell.Length == 0 || shell.StartsWith('#'))
             {

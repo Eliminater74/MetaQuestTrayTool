@@ -805,8 +805,28 @@ public sealed class AdbService
 
     public string SetProp(string serial, string name, string value)
     {
+        ValidateSetProp(name, value);
         Run("-s", serial, "shell", "setprop", name, value);
         return $"{name}={value}";
+    }
+
+    /// <summary>
+    /// SEC-003: adb joins shell arguments into one device command line, so the name and value are parsed by the
+    /// headset's shell. Only debug.* names and plain values (letters, digits, '.', '_', ':', '+', '-') are sent;
+    /// anything else (spaces, ';', '$', quotes, backticks, line breaks) is refused before adb runs.
+    /// </summary>
+    internal static void ValidateSetProp(string? name, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(name)
+            || !System.Text.RegularExpressions.Regex.IsMatch(name, @"^debug\.[A-Za-z0-9._]{1,120}$"))
+        {
+            throw new InvalidOperationException("Refused to set a headset property with an unexpected name. Only debug.* names are written.");
+        }
+
+        if (!AdbPropertyTransactionService.IsRestorableValue(value))
+        {
+            throw new InvalidOperationException($"Refused to set {name}: the value contains characters the headset shell would interpret.");
+        }
     }
 
     /// <summary>

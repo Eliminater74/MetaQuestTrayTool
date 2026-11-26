@@ -159,7 +159,13 @@ public partial class HeadsetPage : System.Windows.Controls.UserControl, IShellPa
         var experimentalHz = Read(ExperimentalRefreshRateBox, headset.ExperimentalRefreshHz ?? 0);
         headset.ExperimentalRefreshHz = experimentalHz is 144 or 207 ? experimentalHz : null;
         headset.RequireTrustedHeadset = RequireTrustBox.IsChecked == true;
-        headset.CustomAdbCommands = CustomCommandSet.ParseLines(CustomAdbBox.Text);
+        var customAdb = CustomCommandSet.ParseLines(CustomAdbBox.Text);
+        if (!customAdb.SequenceEqual(headset.CustomAdbCommands, StringComparer.Ordinal))
+        {
+            // A real edit is the user's own content, so it no longer waits for import review.
+            headset.CustomAdbCommands = customAdb;
+            headset.CustomAdbCommandsRequireReview = false;
+        }
         headset.WirelessHost = string.IsNullOrWhiteSpace(WirelessHostBox.Text) ? null : WirelessHostBox.Text.Trim();
         if (int.TryParse(WirelessPortBox.Text?.Trim(), System.Globalization.NumberStyles.Integer,
                 System.Globalization.CultureInfo.InvariantCulture, out var port)

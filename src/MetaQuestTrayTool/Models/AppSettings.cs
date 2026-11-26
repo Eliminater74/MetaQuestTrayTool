@@ -50,6 +50,12 @@ public sealed class AppSettings
     /// </summary>
     public bool CloseOverlaysOnLinkConnect { get; set; }
 
+    /// <summary>
+    /// Set when <see cref="OverlayCloseProcesses"/> came from an imported backup. No process from the list is
+    /// closed (automatically or by hotkey) until the user approves the import or edits the list.
+    /// </summary>
+    public bool OverlayCloseRequiresReview { get; set; }
+
     public List<string> OverlayCloseProcesses { get; set; } =
     [
         "rtss",

@@ -147,7 +147,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | BEN-007 | Provider-level comparisons (bitrate, codec, refresh) | P4 | RESEARCH REQUIRED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
 | PRF-001 | Profile export/import format with schema version | P2 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
 | PRF-002 | Benchmark metadata on profiles | P3 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
-| PRF-003 | Settings backup review UI | P3 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
+| PRF-003 | Settings backup review UI | P3 | IN PROGRESS | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
 | PRF-004 | Game identification | P3 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
 | PRF-005 | Community profile repository (optional) | P4 | RESEARCH REQUIRED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
 | PRF-006 | Profile rollback | P3 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
@@ -157,8 +157,10 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | LEG-004 | Rift-specific documentation | P3 | PLANNED | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
 | PFL-001 | Architecture options paper | P4 | RESEARCH REQUIRED | [17-PUREFUSION-LINK-RESEARCH.md](17-PUREFUSION-LINK-RESEARCH.md) |
 | SEC-001 | Validate restore values before they reach the headset shell | P2 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
-| SEC-002 | Untrusted settings import | P2 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
-| SEC-003 | Quote values in `AdbService.SetProp` | P3 | READY FOR IMPLEMENTATION | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-002 | Untrusted settings import | P2 | AUTOMATED TESTS PASSED (extended by SEC-008) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-003 | Validate names and values in `AdbService.SetProp` | P3 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-008 | Imported command lines and kill lists are inert until approved | P1 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-009 | Name-matched process termination requires identity | P2 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-004 | Redact custom command lines in logs and support bundles | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-005 | Authenticode signing of releases | P3 | BLOCKED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-006 | Keep ADB off the UI thread at startup | P3 | IMPLEMENTED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |

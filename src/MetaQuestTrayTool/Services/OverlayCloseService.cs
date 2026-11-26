@@ -4,18 +4,13 @@ namespace MetaQuestTrayTool.Services;
 
 /// <summary>
 /// Optionally ends overlay / RGB / OSD processes when a PCVR session connects.
-/// Never kills SteamVR, Oculus, or Discord — only the configured overlay list.
+/// Only names in the user's list are considered, and each match must pass <see cref="OverlayClosePolicy"/>:
+/// same Windows session, not this app, not under the Windows directory or this app's folder, and not a VR
+/// runtime, streaming provider, or Windows shell process. A list that came from an imported backup is not
+/// used until the user approves it or edits it.
 /// </summary>
 public sealed class OverlayCloseService
 {
-    private static readonly HashSet<string> NeverKill = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "steam", "steamwebhelper", "steamvr", "vrserver", "vrdashboard", "vrcompositor",
-        "ovrserver_x64", "oculusclient", "oculusdash", "oculusvr", "meta",
-        "discord", "explorer", "csrss", "winlogon", "services", "system",
-        "metaquesttraytool", "dwm"
-    };
-
     private readonly App _app;
 
     public OverlayCloseService(App app) => _app = app;
@@ -28,9 +23,16 @@ public sealed class OverlayCloseService
             return string.Empty;
         }
 
+        if (settings.OverlayCloseRequiresReview && (settings.OverlayCloseProcesses?.Count ?? 0) > 0)
+        {
+            var held = "The overlay close list came from an imported backup and was not used. Approve it on the Advanced page (Review imported commands) or edit it on Game Settings.";
+            _app.Log.Info(held);
+            return force ? held : string.Empty;
+        }
+
         var targets = (settings.OverlayCloseProcesses ?? [])
             .Select(ProfileService.NormalizeProcessName)
-            .Where(name => name.Length > 0 && !NeverKill.Contains(name))
+            .Where(name => name.Length > 0 && !OverlayClosePolicy.NeverClose.Contains(name))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -39,8 +41,13 @@ public sealed class OverlayCloseService
             return string.Empty;
         }
 
+        var sessionId = ProcessIdentity.CurrentSessionId;
+        var selfId = Environment.ProcessId;
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var appDirectory = AppContext.BaseDirectory;
         var closed = new List<string>();
         var forced = new List<string>();
+        var skipped = new List<string>();
         foreach (var name in targets)
         {
             try
@@ -49,6 +56,13 @@ public sealed class OverlayCloseService
                 {
                     using (process)
                     {
+                        var candidate = new ProcessCandidate(name, process.Id, SafeSessionId(process), ProcessIdentity.TryGetImagePath(process));
+                        if (!OverlayClosePolicy.MayClose(candidate, sessionId, selfId, windows, appDirectory, out var why))
+                        {
+                            skipped.Add(name + " (" + why + ")");
+                            continue;
+                        }
+
                         try
                         {
                             process.CloseMainWindow();
@@ -82,6 +96,11 @@ public sealed class OverlayCloseService
             }
         }
 
+        if (skipped.Count > 0)
+        {
+            _app.Log.Info("Overlay close left these running: " + string.Join(", ", skipped.Distinct(StringComparer.OrdinalIgnoreCase)) + ".");
+        }
+
         if (closed.Count == 0)
         {
             return string.Empty;
@@ -96,5 +115,17 @@ public sealed class OverlayCloseService
         SessionFlightRecorder.Mutation("overlay", "CloseConfiguredOverlays", summary, nameof(OverlayCloseService));
         _app.Log.Info(summary);
         return summary;
+    }
+
+    private static int SafeSessionId(Process process)
+    {
+        try
+        {
+            return process.SessionId;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return -1;
+        }
     }
 }

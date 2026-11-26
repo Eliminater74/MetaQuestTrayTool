@@ -51,6 +51,8 @@ P0 critical security/corruption/safety · P1 major correctness/regression · P2 
 | AUD-028 | P2 | Turning level 7 off with an unrelated snapshot left a false "restoration pending" latch | Fixed (second review) | Phase 2 Stage 1 · GPU-001 |
 | AUD-029 | P3 | A fully rolled-back apply kept its snapshot, blocking other headsets and causing a false startup recovery | Fixed (second review) | Phase 2 Stage 1 · GPU-001 |
 | AUD-030 | P3 | Reapply-block text said "after a thermal restoration" when the watch had only ended | Fixed (second review) | Phase 2 Stage 1 · GPU-005 |
+| AUD-031 | P1 | Importing a bare settings.json silently imported defaults and wiped every profile | Fixed (second review) | Phase 2 Stage 3 · SEC-008 |
+| AUD-032 | P1 | Imported command lines and overlay kill names still ran automatically after import | Fixed (second review) | Phase 2 Stage 3 · SEC-008 |
 | AUD-021 | Info | Overlay pipe: 128-bit per-process token, fixed-time compare, current-user ACL, 1024-byte line limit | No defect | — |
 | AUD-022 | Info | Process termination limited to user-configured overlay names (with a never-kill list), owned children, and SteamVR runtime processes on restart | No defect | — |
 | AUD-023 | Info | No `adb kill-server`; `adb disconnect` only for the saved host:port | No defect | — |
@@ -135,4 +137,13 @@ Starting point `50642db` (11 audit commits ahead of `origin/main`, clean tree). 
 - `ec2336e` installer trust: name derived from tag, exact path, HTTPS github.com, no query, default port; SHA-256 and size come from GitHub's asset `digest` (integrity, not publisher authenticity; see SEC-005).
 - `b744f3c` / `7171689` theme resources and wrapping, `1ec16f3` STA collection: re-run, no regressions.
 - `18a2ec0` import review: correct for what it does, but imported commands still run automatically after import. Tracked as SEC-008 (Phase 2 Stage 3).
+
+### AUD-031 — Bare settings.json imported as defaults (P1, fixed)
+- **Root cause:** `Import` first deserialized the file as `SettingsBackupFile`. Unknown properties are ignored and `SettingsBackupFile.Settings` defaults to `new AppSettings()`, so `backup?.Settings is not null` was always true for any JSON object. A copied `settings.json` (no wrapper) therefore replaced every setting with defaults and saved an empty profile list.
+- **Correction:** `ParseImport` looks for a `Settings` object property explicitly and otherwise reads the root as `AppSettings`; non-object roots and a non-object `Settings` are refused.
+- **Verification:** `ABareSettingsFileAndAnExportedBackupBothImportTheirOwnContent` fails with the old parser and passes with the new one.
+
+### AUD-032 — Imported commands still executed automatically (P1, fixed)
+- **Root cause:** `18a2ec0` counted imported command lines and showed a message, but stored them as ordinary settings. The next headset connect, global baseline, game start, or Link connect ran them.
+- **Correction:** SEC-008 review flags; every automatic path checks them.
 

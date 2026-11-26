@@ -23,13 +23,13 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
 - **Description:** Unsafe device originals are not snapshotted. Unsafe recovery entries count as corrupt. `ClearProp` accepts only plain `debug.*` names.
 
 ### SEC-002 · Untrusted settings import
-- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · **Commit:** `18a2ec0`
-- **Description:** Experimental opt-ins are turned off on import. Command lines, launch arguments, overlay kill names, and a disabled trust check are listed for review.
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · **Commit:** `18a2ec0`, extended by SEC-008
+- **Description:** Experimental opt-ins are turned off on import. Command lines, launch arguments, overlay kill names, and a disabled trust check are listed for review. Phase 2 made the listed content inert until approved (SEC-008).
 
-### SEC-003 · Quote values in `AdbService.SetProp`
-- **Priority / Status:** P3 · READY FOR IMPLEMENTATION
-- **Description:** `SetProp` passes `setprop name value` as separate arguments that adb joins for the device shell. All current callers use fixed names and numeric values, and transactions validate values, so nothing is exploitable today. Make the method itself safe: validate name and value with the transaction patterns, and reject anything else.
-- **Acceptance:** Unit test that `SetProp` throws for a value containing a space, `;`, `$`, a backtick, or a quote.
+### SEC-003 · Validate names and values in `AdbService.SetProp`
+- **Priority / Status:** P3 · AUTOMATED TESTS PASSED
+- **Description:** `SetProp` now refuses, before adb runs, any name that is not `debug.` + letters/digits/`.`/`_`, and any value outside `[A-Za-z0-9._:+-]{1,64}` (the transaction pattern). Every existing caller passes fixed `debug.oculus.*` names and numeric or 0/1 values.
+- **Tests:** `ImportTrustBoundaryTests.SetPropSendsOnlyDebugNamesAndPlainValues` (space, `;`, `$()`, backtick, quote, newline, empty, `persist.*`, `ro.*`, name with a space).
 
 ### SEC-004 · Redact custom command lines in logs and support bundles
 - **Priority / Status:** P3 · PLANNED
@@ -48,6 +48,21 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
 ### SEC-007 · Dependency and supply-chain checks
 - **Priority / Status:** P2 · IMPLEMENTED (keep)
 - **Description:** CI runs locked restore, `dotnet list package --vulnerable --include-transitive`, CodeQL, and pinned action SHAs. Bundled `platform-tools/adb.exe` comes from Google. Record its version and hash in the release notes for each update.
+
+### SEC-008 · Imported command lines and kill lists are inert until approved
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED
+- **Description:** SEC-002 listed imported content but it still ran automatically on the next headset connect, game start, or Link connect (AUD-032). Import now stores it with review flags (`HeadsetSettings.CustomAdbCommandsRequireReview`, `CustomCommandSet.CliRequiresReview` / `AdbRequiresReview` for the global set and every profile, `AppSettings.OverlayCloseRequiresReview`). Every automatic path uses `RunnableCli` / `RunnableAdb` or checks the flag and reports what it held back: Headset apply (manual and on connect), global baseline (start, headset connect), profile activation, and overlay close (including the hotkey).
+- **Approval:** Advanced page → **Review imported commands…** lists every held line with its location and asks before allowing them. A real edit of a command box (not an unchanged round-trip through the editor) also releases that box, because edited content is the user's own.
+- **Other import hardening:** 5 MB file limit; bare `settings.json` vs exported wrapper detected explicitly (AUD-031); null lists and entries normalized; entries with embedded line breaks split so the review shows exactly what would run; control characters, lines over 2000 characters, and more than 200 lines per list dropped and reported; unknown numeric enum values reset; malformed wireless ADB host or port reset; start-with-Windows, start-as-administrator, and automatic elevation kept from this PC.
+- **Compatibility:** Older backups without the flags are quarantined on import; settings saved by this build keep the flags. Restoring your own backup needs one approval.
+- **Tests:** `ImportTrustBoundaryTests` (null entries, control characters, caps, enums, local startup choices, wireless target, round-trip, old backup format, malformed/oversized, bare vs wrapped), `SettingsImportReviewTests`.
+- **Files:** `Services/SettingsService.cs`, `Models/CustomCommandSet.cs`, `Models/HeadsetSettings.cs`, `Models/AppSettings.cs`, `App.xaml.cs`, `Services/HeadsetSettingsService.cs`, `Services/OverlayCloseService.cs`, `Views/Pages/AdvancedPage.xaml(.cs)`, `Views/Pages/HeadsetPage.xaml.cs`, `Views/Pages/GameSettingsPage.xaml.cs`
+
+### SEC-009 · Name-matched process termination requires identity
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED
+- **Description:** Two paths end processes found only by name. Overlay close (`OverlayClosePolicy.MayClose`) now also requires the same Windows session, refuses this process, anything under `%WINDIR%` or this app's folder, and a longer never-close list (SteamVR, Meta, Virtual Desktop, ALVR, adb, shell and session processes). SteamVR restart (`DashToSteamVrService.IsSteamVrRuntimeProcess`) stops only same-session processes and, when `openvrpaths.vrpath` names the runtime, only executables inside that folder. Image paths come from `QueryFullProcessImageName` with limited query rights; an unreadable path in the same session is still allowed so elevated overlay tools can be closed. All other `Kill` calls end processes this app started or verified (`IsBundledProcess`, `IsOwnedHelper`, owned children).
+- **Tests:** `OverlayCloseRequiresSessionAndPathOwnership`, `SteamVrRestartStopsOnlyRuntimeProcessesInThisSession`.
+- **Manual:** confirm RTSS/Afterburner still close on Link connect and that a SteamVR restart still works from the default and a non-default Steam library folder.
 
 ## Resource use (tray runs all day)
 

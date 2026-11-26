@@ -1004,6 +1004,13 @@ public sealed class DashToSteamVrService : IDisposable
     private string StopSteamVrRuntime(string reason)
     {
         var killed = 0;
+        var skipped = 0;
+        // A name match is not proof the process is SteamVR. Stop only processes in this Windows session and,
+        // when openvrpaths.vrpath names the runtime, only executables inside that runtime folder.
+        var runtimeRoot = TryResolveSteamVrPaths() is { } paths
+            ? Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(paths.ServerPath)))
+            : null;
+        var sessionId = ProcessIdentity.CurrentSessionId;
         foreach (var name in SteamVrRuntimeProcessNames)
         {
             Process[] processes;
@@ -1018,6 +1025,13 @@ public sealed class DashToSteamVrService : IDisposable
 
             foreach (var process in processes)
             {
+                if (!IsSteamVrRuntimeProcess(process.SessionIdOrMinusOne(), ProcessIdentity.TryGetImagePath(process), sessionId, runtimeRoot))
+                {
+                    skipped++;
+                    process.Dispose();
+                    continue;
+                }
+
                 try
                 {
                     process.Kill(entireProcessTree: true);
@@ -1054,8 +1068,31 @@ public sealed class DashToSteamVrService : IDisposable
         var summary = killed > 0
             ? $"Stopped {killed} SteamVR process(es) ({reason})."
             : $"No SteamVR processes to stop ({reason}).";
+        if (skipped > 0)
+        {
+            summary += $" Left {skipped} process(es) with a SteamVR name running because they are in another Windows session or outside the SteamVR runtime folder.";
+        }
         _app.Log.Info(summary);
         return summary;
+    }
+
+    /// <summary>
+    /// True when a process found by a SteamVR runtime name may be stopped for a SteamVR restart: it runs in this
+    /// Windows session and, when the runtime folder is known and the image path is readable, lives inside it.
+    /// </summary>
+    internal static bool IsSteamVrRuntimeProcess(int processSessionId, string? imagePath, int currentSessionId, string? runtimeRoot)
+    {
+        if (processSessionId != currentSessionId)
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(runtimeRoot) || string.IsNullOrWhiteSpace(imagePath))
+        {
+            return true;
+        }
+
+        return ProcessIdentity.IsUnderDirectory(imagePath, runtimeRoot);
     }
 
     private static readonly string[] SteamVrRuntimeProcessNames =

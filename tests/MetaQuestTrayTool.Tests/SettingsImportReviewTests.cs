@@ -62,8 +62,17 @@ public class SettingsImportReviewTests
         Assert.True(review.TrustedHeadsetCheckOff);
         Assert.Equal(2, settings.Headset.CustomAdbCommands.Count);
         var text = review.ToDisplayText();
-        Assert.Contains("Review before your next headset or game session", text, StringComparison.Ordinal);
+        // SEC-008: imported content is kept but held back from automatic execution until approved.
+        Assert.Contains("disabled until you approve them", text, StringComparison.Ordinal);
         Assert.Contains("trusted-headset check is off", text, StringComparison.Ordinal);
+        Assert.True(settings.Headset.CustomAdbCommandsRequireReview);
+        Assert.True(settings.CustomCommands.CliRequiresReview);
+        Assert.True(settings.CustomCommands.AdbRequiresReview);
+        Assert.True(profile.CustomCommands.AdbRequiresReview);
+        Assert.False(profile.CustomCommands.CliRequiresReview);
+        Assert.True(settings.OverlayCloseRequiresReview);
+        Assert.Empty(settings.CustomCommands.RunnableAdb);
+        Assert.Empty(profile.CustomCommands.RunnableAdb);
     }
 
     [Fact]

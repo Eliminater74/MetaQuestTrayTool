@@ -15,6 +15,41 @@ public partial class AdvancedPage : System.Windows.Controls.UserControl, IShellP
         var profiles = App.Instance.Settings.Current.Profiles.Count;
         StatusText.Text =
             $"Profiles: {profiles}. Settings: {AppPaths.SettingsFile}  ·  Profiles file: {ProfileStore.ProfilesFile}";
+        var held = App.Instance.Settings.DescribeImportedCommands();
+        if (held.Any)
+        {
+            StatusText.Text += Environment.NewLine + $"{held.Count} imported command line(s) or process name(s) are held back until you review them.";
+        }
+    }
+
+    private void ReviewImported_Click(object sender, RoutedEventArgs e)
+    {
+        var held = App.Instance.Settings.DescribeImportedCommands();
+        if (!held.Any)
+        {
+            System.Windows.MessageBox.Show(Window.GetWindow(this), held.ToDisplayText(), App.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var answer = System.Windows.MessageBox.Show(
+            Window.GetWindow(this),
+            "These came from an imported backup and do not run automatically yet:" + Environment.NewLine + Environment.NewLine
+            + held.ToDisplayText() + Environment.NewLine + Environment.NewLine
+            + "Allow them to run automatically (headset connect, game start, Link connect)? Choose No to keep them held back. You can also edit or delete them on the Headset, Game Settings, and profile pages.",
+            App.AppName,
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,
+            MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes)
+        {
+            StatusText.Text = "Imported commands stay held back.";
+            return;
+        }
+
+        App.Instance.Settings.ApproveImportedCommands();
+        App.Instance.Log.Info($"User approved {held.Count} imported command line(s) or process name(s).");
+        Refresh();
+        StatusText.Text = "Imported commands approved. They now run like your own settings.";
     }
 
     private void ResetSettings_Click(object sender, RoutedEventArgs e)

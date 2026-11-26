@@ -854,11 +854,16 @@ public partial class App : System.Windows.Application
         {
             if (!caps.AllowsOculusDebugTool)
                 return new("ODT", ProfileStepStatus.Skipped, caps.OdtSkipMessage);
-            var result = DebugTool.Apply(profile.Settings, profile.CustomCommands.CliCommands);
-            return new("ODT", result.Succeeded ? ProfileStepStatus.Succeeded : ProfileStepStatus.Failed, result.Summary);
+            var result = DebugTool.Apply(profile.Settings, profile.CustomCommands.RunnableCli);
+            var held = profile.CustomCommands.CliRequiresReview && profile.CustomCommands.CliCommands.Count > 0
+                ? " " + profile.CustomCommands.CliCommands.Count + " imported CLI line(s) were not run; they await review."
+                : string.Empty;
+            return new("ODT", result.Succeeded ? ProfileStepStatus.Succeeded : ProfileStepStatus.Failed, result.Summary + held);
         });
-        if (profile.CustomCommands.AdbCommands.Count > 0)
-            coordinator.Run("ADB", () => ApplyCustomAdbResult(profile.CustomCommands.AdbCommands));
+        if (profile.CustomCommands.AdbRequiresReview && profile.CustomCommands.AdbCommands.Count > 0)
+            coordinator.Run("ADB", () => new("ADB", ProfileStepStatus.Skipped, profile.CustomCommands.AdbCommands.Count + " imported ADB line(s) were not run; they await review on the Advanced page."));
+        else if (profile.CustomCommands.AdbCommands.Count > 0)
+            coordinator.Run("ADB", () => ApplyCustomAdbResult(profile.CustomCommands.RunnableAdb));
         if (profile.Link.HasAny)
             coordinator.Run("Link", () =>
             {
@@ -937,7 +942,7 @@ public partial class App : System.Windows.Application
                 parts.Add(caps.OdtSkipMessage);
             }
 
-            var adb = TryApplyCustomAdb(Settings.Current.CustomCommands.AdbCommands);
+            var adb = TryApplyCustomAdb(Settings.Current.CustomCommands.RunnableAdb);
             if (!string.IsNullOrWhiteSpace(adb))
             {
                 parts.Add(adb);
@@ -1002,7 +1007,7 @@ public partial class App : System.Windows.Application
             else if (!caps.AllowsOculusDebugTool)
             {
                 parts.Add(caps.OdtSkipMessage);
-                var adb = TryApplyCustomAdb(Settings.Current.CustomCommands.AdbCommands);
+                var adb = TryApplyCustomAdb(Settings.Current.CustomCommands.RunnableAdb);
                 if (!string.IsNullOrWhiteSpace(adb))
                 {
                     parts.Add(adb);
@@ -1084,14 +1089,19 @@ public partial class App : System.Windows.Application
             }
             else
             {
-                var result = DebugTool.Apply(Settings.Current.DefaultGameSettings, extras.CliCommands);
+                var result = DebugTool.Apply(Settings.Current.DefaultGameSettings, extras.RunnableCli);
                 parts.Add(result.Summary);
             }
         }
 
-        if (extras.AdbCommands.Count > 0)
+        if (extras.HasCommandsAwaitingReview)
         {
-            parts.Add(TryApplyCustomAdb(extras.AdbCommands));
+            parts.Add("Imported global command lines were not run; they await review on the Advanced page.");
+        }
+
+        if (extras.RunnableAdb.Count > 0)
+        {
+            parts.Add(TryApplyCustomAdb(extras.RunnableAdb));
         }
 
         return string.Join(" ", parts.Where(part => !string.IsNullOrWhiteSpace(part))).Trim();

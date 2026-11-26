@@ -201,4 +201,10 @@ public sealed class HeadsetSettings
         get => _customAdbCommands;
         set => _customAdbCommands = value ?? [];
     }
+
+    /// <summary>
+    /// Set when <see cref="CustomAdbCommands"/> came from an imported backup. They are not sent to the headset
+    /// until the user approves them or edits them on the Headset page.
+    /// </summary>
+    public bool CustomAdbCommandsRequireReview { get; set; }
 }

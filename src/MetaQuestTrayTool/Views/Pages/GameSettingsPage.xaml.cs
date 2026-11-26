@@ -273,7 +273,14 @@ public partial class GameSettingsPage : System.Windows.Controls.UserControl, ISh
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(line => line, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        App.Instance.Settings.Current.OverlayCloseProcesses = lines;
+        var current = App.Instance.Settings.Current;
+        if (!lines.SequenceEqual(current.OverlayCloseProcesses ?? [], StringComparer.OrdinalIgnoreCase))
+        {
+            // A real edit is the user's own list, so it no longer waits for import review.
+            current.OverlayCloseProcesses = lines;
+            current.OverlayCloseRequiresReview = false;
+        }
+
         if (saveLog)
         {
             App.Instance.Log.Info($"Overlay close list saved ({lines.Count} process names).");
