@@ -171,13 +171,54 @@ public sealed class DashToSteamVrService : IDisposable
         SyncExitWatchTimer();
     }
 
-    public void Dispose()
+    public void Dispose() => ShutdownAndDrain(TimeSpan.Zero);
+
+    /// <summary>
+    /// Exit path: block new work (no arming, no recovery, no stops), stop both timers, cancel a running OVRService
+    /// recovery and wait up to <paramref name="timeout"/> for it to put the service back. The recovery restores the
+    /// service itself on cancellation (bounded), so the tray never exits with OVRService stopped by its own hold
+    /// unless that start fails, which is reported.
+    /// </summary>
+    public string ShutdownAndDrain(TimeSpan timeout)
     {
         _exit.BeginShutdown();
         CancelPendingAutoLaunch();
-        CancelOvrDrop();
         _sessionTimer.Stop();
         _steamVrExitWatch.Stop();
+        var task = _ovrDropTask;
+        if (task is null || task.IsCompleted)
+        {
+            return string.Empty;
+        }
+
+        CancelOvrDrop();
+        if (timeout <= TimeSpan.Zero)
+        {
+            return "OVRService recovery was running at exit; cancelled without waiting.";
+        }
+
+        var started = Stopwatch.GetTimestamp();
+        bool finished;
+        try
+        {
+            finished = task.Wait(timeout);
+        }
+        catch (AggregateException ex)
+        {
+            return "OVRService recovery failed during exit: " + ex.InnerException?.Message;
+        }
+
+        var waited = Stopwatch.GetElapsedTime(started).TotalSeconds;
+        if (!finished)
+        {
+            return $"OVRService recovery was still running {waited:0.0}s after exit began — OVRService may be stopped. "
+                   + "Start it from Windows Services or the tray after the next start.";
+        }
+
+        var result = _lastRecovery;
+        return result is null
+            ? $"OVRService recovery was running at exit; it finished in {waited:0.0}s."
+            : $"OVRService recovery was running at exit; it finished in {waited:0.0}s ({result.Outcome}). {result.Summary}";
     }
 
     private void CancelOvrDrop()

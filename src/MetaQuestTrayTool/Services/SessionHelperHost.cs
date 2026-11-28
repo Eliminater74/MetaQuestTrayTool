@@ -24,6 +24,9 @@ public static class SessionHelperHost
     internal static string HelperStateFile { get; } =
         Path.Combine(AppPaths.AppDataDirectory, "session-helper.json");
 
+    /// <summary>Why this helper process is exiting (logged by App.OnExit with the helper's process tag).</summary>
+    public static string ExitReason { get; private set; } = "tray exit";
+
     public static bool IsHelperProcess(IEnumerable<string> args) =>
         args.Any(arg => string.Equals(arg, Switch, StringComparison.OrdinalIgnoreCase));
 
@@ -37,6 +40,7 @@ public static class SessionHelperHost
         if (!created)
         {
             mutex.Dispose();
+            ExitReason = "another session helper is already running; this duplicate exits";
             app.Shutdown();
             return;
         }
@@ -112,6 +116,7 @@ public static class SessionHelperHost
                 if (line.Equals("QUIT", StringComparison.OrdinalIgnoreCase))
                 {
                     writer.WriteLine("OK shutting down");
+                    ExitReason = "the tray asked the helper to quit";
                     RequestShutdown(app);
                     return;
                 }
@@ -164,6 +169,7 @@ public static class SessionHelperHost
 
         if (!token.IsCancellationRequested)
         {
+            ExitReason = "the tray process that started the helper has exited";
             RequestShutdown(app);
         }
     }

@@ -82,7 +82,7 @@ public sealed class LinkSessionWatchService : IDisposable
 
     private void BeginPoll()
     {
-        if (Interlocked.Exchange(ref _pollGate, 1) != 0)
+        if (_app.IsShuttingDown || Interlocked.Exchange(ref _pollGate, 1) != 0)
         {
             return;
         }

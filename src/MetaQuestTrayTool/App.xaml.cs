@@ -38,6 +38,9 @@ public partial class App : System.Windows.Application
     private DashToSteamVrService? _dashToSteamVr;
 
     public static App Instance => (App)Current;
+
+    /// <summary>Set when the main tray's exit begins. Watchers must not start new automatic work after this.</summary>
+    public bool IsShuttingDown { get; private set; }
     public SettingsService Settings { get; } = new();
     public LogService Log { get; } = new();
     public OculusRuntimeService Oculus { get; } = new();
@@ -135,6 +138,8 @@ public partial class App : System.Windows.Application
         {
             // The helper only launches unelevated processes. It must not change Windows HDR.
             _isSessionHelper = true;
+            // The helper shares app.log with the tray: tag its lines so its exit is not read as the tray's.
+            LogService.ProcessTag = $"session helper pid {Environment.ProcessId}";
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             SessionHelperHost.Attach(this, e.Args);
             return;
@@ -143,6 +148,7 @@ public partial class App : System.Windows.Application
         var restarting = e.Args.Any(arg => string.Equals(arg, "--restart", StringComparison.OrdinalIgnoreCase));
         if (!TryTakeSingleInstance(restarting, out _singleInstanceMutex))
         {
+            LogService.ProcessTag = $"second instance pid {Environment.ProcessId}";
             RequestExistingInstanceToShow();
             ShowAlreadyRunningMessage();
             Shutdown();
@@ -604,14 +610,38 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        if (_isSessionHelper || !_allowExitCleanup)
+        if (_isSessionHelper)
         {
-            Log.Info($"Meta Quest Tray Tool exiting without owned-session cleanup (code {e.ApplicationExitCode}).");
+            Log.Info($"Session helper exiting: {SessionHelperHost.ExitReason} (code {e.ApplicationExitCode}). The tray is not affected.");
             base.OnExit(e);
             return;
         }
 
+        if (!_allowExitCleanup)
+        {
+            Log.Info($"Second tray instance exiting without cleanup (code {e.ApplicationExitCode}); the running tray keeps working.");
+            base.OnExit(e);
+            return;
+        }
+
+        IsShuttingDown = true;
+        var exitClock = System.Diagnostics.Stopwatch.StartNew();
         Log.Info($"Meta Quest Tray Tool exiting (code {e.ApplicationExitCode}).");
+
+        // 1. Block new automatic work before restoring anything: no SteamVR arming, recovery or stops, no session
+        //    events, no resume restarts. A running OVRService link-drop recovery is cancelled and awaited (bounded):
+        //    it restores the service itself, and the process must not end while it does.
+        var drain = _dashToSteamVr?.ShutdownAndDrain(TimeSpan.FromSeconds(20));
+        if (!string.IsNullOrWhiteSpace(drain))
+        {
+            Log.Info(drain);
+        }
+
+        _linkSessionWatcher?.Dispose();
+        _steamLinkAssist?.Dispose();
+        _updateWatcher?.Dispose();
+        _powerWatcher?.Dispose();
+        _processWatcher?.Dispose();
         try
         {
             var profileRestore = PcvrProfiles.Restore(new HeadsetPcvrProfileActions(this));
@@ -647,15 +677,9 @@ public partial class App : System.Windows.Application
         _showShellEvent?.Dispose();
         _showShellEvent = null;
 
-        // Stop session watchers first so stopping OVRService does not fire exit toasts / audio restore races.
-        _dashToSteamVr?.Dispose();
-        _linkSessionWatcher?.Dispose();
-        _steamLinkAssist?.Dispose();
-        _updateWatcher?.Dispose();
+        // Session watchers were stopped first, so stopping OVRService does not fire exit toasts / audio restore races.
         _headsetWatcher?.Dispose();
-        _powerWatcher?.Dispose();
         _audioWatcher?.Dispose();
-        _processWatcher?.Dispose();
         HotKeys.Dispose();
         Voice.Dispose();
         ExperimentalMsfsVr.Dispose();
@@ -706,6 +730,7 @@ public partial class App : System.Windows.Application
 
         _singleInstanceMutex?.Dispose();
         TryDeleteInstancePid();
+        Log.Info($"Shutdown finished in {exitClock.Elapsed.TotalSeconds:0.0}s.");
         base.OnExit(e);
     }
 

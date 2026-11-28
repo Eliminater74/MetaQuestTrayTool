@@ -182,6 +182,11 @@ public sealed class PowerWatchService : IDisposable
                 return;
             }
 
+            if (_app.IsShuttingDown)
+            {
+                return;
+            }
+
             _app.Log.Info("System resumed from sleep — restarting OVRService.");
             SessionFlightRecorder.Mutation(
                 "ovrservice",

@@ -10,6 +10,13 @@ public sealed class LogService
     private const int MaxEntries = 400;
     private const long MaxFileBytes = 5 * 1024 * 1024;
     private readonly object _sync = new();
+    private static readonly object FileSync = new();
+
+    /// <summary>
+    /// Set for a secondary process that shares app.log (the unelevated session helper, a second instance that is
+    /// about to exit). Every line it writes then names the process, so its exit line is not read as the tray's.
+    /// </summary>
+    public static string? ProcessTag { get; set; }
     private static readonly Regex SensitiveValue = new(
         @"(?<label>\b(?:serial|fingerprint|ssid|wi(?:fi|[-\u2010-\u2015]?fi)(?:\s+ssid)?)(?:\s*[:=]\s*|\s+))(?<value>""[^""]*""|\u201c[^\u201d]*\u201d|[^\s,;)\]]+)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -39,8 +46,11 @@ public sealed class LogService
 
             try
             {
-                AppPaths.EnsureAppDataDirectory();
-                File.WriteAllText(AppPaths.LogFile, string.Empty);
+                lock (FileSync)
+                {
+                    AppPaths.EnsureAppDataDirectory();
+                    File.WriteAllText(AppPaths.LogFile, string.Empty);
+                }
             }
             catch
             {
@@ -59,13 +69,32 @@ public sealed class LogService
         }
     }
 
+    /// <summary>
+    /// Writes the file line on the calling thread (so a worker that logs while the UI thread waits for it, as the
+    /// exit path does for an OVRService recovery, never blocks) and updates the in-memory list on the UI thread.
+    /// </summary>
     private void Add(string level, string message)
     {
+        var tag = ProcessTag;
         var entry = new LogEntry
         {
             Level = level,
-            Message = RedactSensitiveData(message)
+            Message = RedactSensitiveData(string.IsNullOrWhiteSpace(tag) ? message : $"[{tag}] {message}")
         };
+
+        lock (FileSync)
+        {
+            try
+            {
+                AppPaths.EnsureAppDataDirectory();
+                RotateLogIfNeeded();
+                File.AppendAllText(AppPaths.LogFile, entry + Environment.NewLine);
+            }
+            catch
+            {
+                // Logging must never crash the tray app.
+            }
+        }
 
         void Append()
         {
@@ -78,17 +107,6 @@ public sealed class LogService
                 }
             }
 
-            try
-            {
-                AppPaths.EnsureAppDataDirectory();
-                RotateLogIfNeeded();
-                File.AppendAllText(AppPaths.LogFile, entry + Environment.NewLine);
-            }
-            catch
-            {
-                // Logging must never crash the tray app.
-            }
-
             EntryAdded?.Invoke(this, entry);
         }
 
@@ -96,10 +114,16 @@ public sealed class LogService
         if (dispatcher is null || dispatcher.CheckAccess())
         {
             Append();
+            return;
         }
-        else
+
+        try
         {
-            dispatcher.Invoke(Append);
+            dispatcher.BeginInvoke(Append);
+        }
+        catch
+        {
+            // Dispatcher shutting down: the file already has the line.
         }
     }
 
