@@ -618,6 +618,7 @@ public sealed class DashToSteamVrService : IDisposable
             {
                 _wasMetaSession = false;
                 _ranThisMetaSession = false;
+                _metaStreamFirstSeenUtc = null;
                 _exit.Reset();
                 SyncSessionWatch();
                 SyncSteamVrExitWatch();

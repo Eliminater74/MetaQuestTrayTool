@@ -92,7 +92,11 @@ public sealed class SteamLinkAssistService : IDisposable
     private void Poll()
     {
         var status = _app.LinkConnection.Probe(includeEnumHmd: false);
-        var steam = IsSteamLinkSession(status);
+        // Steam Link evidence is needed to enter the session; it then lasts while the SteamVR session does, so a
+        // default-device change during the session does not end it (and restore OpenXR) early.
+        var steam = _wasSteamSession
+            ? status.SessionActive && status.Kind == VrConnectionKind.SteamLinkOrSteamVr
+            : IsSteamLinkSession(status);
         _app.Dispatcher.BeginInvoke(() => ApplyCadence(steam));
         if (!steam)
         {
@@ -224,6 +228,24 @@ public sealed class SteamLinkAssistService : IDisposable
             $"Restored OpenXR to {OpenXrRuntimeService.Label(restoreTo)}.");
     }
 
-    private static bool IsSteamLinkSession(VrConnectionStatus status) =>
-        status.SessionActive && status.Kind == VrConnectionKind.SteamLinkOrSteamVr;
+    /// <summary>
+    /// Steam Link, not just SteamVR: a SteamVR session plus Steam Link evidence (Steam Streaming is the default playback
+    /// device). SteamVR running on Windows without a headset stream is not a Steam Link session (Phase 4, SES-003).
+    /// </summary>
+    private bool IsSteamLinkSession(VrConnectionStatus status)
+    {
+        if (!status.SessionActive || status.Kind != VrConnectionKind.SteamLinkOrSteamVr)
+        {
+            return false;
+        }
+
+        try
+        {
+            return AudioEndpointClassifier.SteamLinkOwnsDefaultPlayback(_app.Audio.ListDevices(Models.AudioDeviceKind.Playback));
+        }
+        catch
+        {
+            return false;
+        }
+    }
 }
