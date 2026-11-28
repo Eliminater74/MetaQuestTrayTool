@@ -259,6 +259,85 @@ public sealed class PcvrSessionTracker
     }
 }
 
+/// <summary>What the Link session watcher does for one tracker update (Phase 4, SES-003).</summary>
+public enum PcvrSessionEffect
+{
+    None,
+
+    /// <summary>Trace only.</summary>
+    Trace,
+
+    /// <summary>A confirmed session started: connect actions (ADB session, overlay close, announcement).</summary>
+    Connect,
+
+    /// <summary>Confirmed session handed off to another confirmed provider without a gap.</summary>
+    Handoff,
+
+    /// <summary>SteamVR runs without Steam Link, Meta Link or Virtual Desktop evidence: no connect actions yet.</summary>
+    Unconfirmed,
+
+    /// <summary>A confirmed session ended into SteamVR-only (for example Air Link dropped and SteamVR stayed).</summary>
+    PreviousEndedNowUnconfirmed,
+
+    /// <summary>An unconfirmed SteamVR session became Steam Link: run the deferred connect actions once.</summary>
+    Confirmed,
+
+    RuntimeChange,
+    EndPending,
+
+    /// <summary>A confirmed session ended: disconnect actions.</summary>
+    End,
+
+    /// <summary>A session that was never confirmed ended: log only (no toast, announcement or audio restore).</summary>
+    QuietEnd
+}
+
+/// <summary>
+/// Maps tracker updates to watcher effects (Phase 4, SES-003). SteamVR running on Windows proves nothing about a headset
+/// (scenario D); until Steam Link, Meta Link or Virtual Desktop evidence exists, the tray does not start automatic headset
+/// ADB, close overlays, announce a connection or report a session end for it.
+/// </summary>
+public static class PcvrSessionEffects
+{
+    public static PcvrSessionEffect For(PcvrSessionUpdate update, long confirmedGeneration)
+    {
+        var unconfirmed = update.Current.Provider == PcvrStreamingProvider.SteamVrUnconfirmed;
+        var currentConfirmed = confirmedGeneration == update.Generation;
+        switch (update.Transition)
+        {
+            case PcvrSessionTransition.Started:
+                return unconfirmed ? PcvrSessionEffect.Unconfirmed : PcvrSessionEffect.Connect;
+            case PcvrSessionTransition.ProviderChanged:
+            {
+                var previousConfirmed = confirmedGeneration == update.Generation - 1;
+                if (unconfirmed)
+                {
+                    return previousConfirmed ? PcvrSessionEffect.PreviousEndedNowUnconfirmed : PcvrSessionEffect.Unconfirmed;
+                }
+
+                return previousConfirmed ? PcvrSessionEffect.Handoff : PcvrSessionEffect.Connect;
+            }
+
+            case PcvrSessionTransition.MetadataChanged:
+                return !currentConfirmed
+                       && update.Previous?.Provider == PcvrStreamingProvider.SteamVrUnconfirmed
+                       && !unconfirmed
+                    ? PcvrSessionEffect.Confirmed
+                    : PcvrSessionEffect.Trace;
+            case PcvrSessionTransition.ProviderChangePending:
+                return PcvrSessionEffect.Trace;
+            case PcvrSessionTransition.RuntimeChanged:
+                return currentConfirmed ? PcvrSessionEffect.RuntimeChange : PcvrSessionEffect.Trace;
+            case PcvrSessionTransition.EndPending:
+                return currentConfirmed ? PcvrSessionEffect.EndPending : PcvrSessionEffect.Trace;
+            case PcvrSessionTransition.Ended:
+                return currentConfirmed ? PcvrSessionEffect.End : PcvrSessionEffect.QuietEnd;
+            default:
+                return PcvrSessionEffect.None;
+        }
+    }
+}
+
 /// <summary>Announces each session generation's connect and disconnect at most once (semantic dedupe, no timers).</summary>
 public sealed class SessionAnnouncementLedger
 {

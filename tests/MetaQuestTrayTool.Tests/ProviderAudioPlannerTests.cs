@@ -124,14 +124,14 @@ public class ProviderAudioPlannerTests
         var plan = ProviderAudioPlanner.Plan(provider, new AudioSwitchSettings(), Playback(steam: false), Recording(steam: false));
 
         Assert.True(plan.LeavesDefaultsAlone);
-        Assert.Contains(plan.Notes, note => note.Contains("not confirmed", StringComparison.Ordinal));
+        Assert.Contains(plan.Notes, note => note.Contains("confirmed", StringComparison.Ordinal));
     }
 
     [Theory]
     [InlineData(PcvrStreamingProvider.MetaLink)]
     [InlineData(PcvrStreamingProvider.SteamLink)]
     [InlineData(PcvrStreamingProvider.VirtualDesktop)]
-    [InlineData(PcvrStreamingProvider.SteamVrUnconfirmed)]
+    [InlineData(PcvrStreamingProvider.Unknown)]
     public void ExplicitUsbHeadset_IsTheUsersOverrideForEveryProvider(PcvrStreamingProvider provider)
     {
         var settings = new AudioSwitchSettings { VrPlaybackDeviceId = UsbHeadset };
@@ -139,6 +139,18 @@ public class ProviderAudioPlannerTests
         var plan = ProviderAudioPlanner.Plan(provider, settings, Playback(vd: true), Recording(vd: true));
 
         Assert.Equal(UsbHeadset, plan.Targets.Playback);
+    }
+
+    /// <summary>Phase 4, scenario D: SteamVR on Windows without a headset stream switches no audio, configured or not.</summary>
+    [Fact]
+    public void SteamVrWithoutAConfirmedStream_LeavesAudioAloneEvenWithConfiguredDevices()
+    {
+        var settings = new AudioSwitchSettings { VrPlaybackDeviceId = UsbHeadset, VrRecordingDeviceId = DesktopMic };
+
+        var plan = ProviderAudioPlanner.Plan(PcvrStreamingProvider.SteamVrUnconfirmed, settings, Playback(steam: false), Recording(steam: false));
+
+        Assert.True(plan.LeavesDefaultsAlone);
+        Assert.Contains(plan.Notes, note => note.Contains("without a confirmed headset stream", StringComparison.Ordinal));
     }
 
     [Fact]

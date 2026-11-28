@@ -11,6 +11,9 @@ public sealed class LinkSessionWatchService : IDisposable
     private readonly App _app;
     private readonly DispatcherTimer _timer;
     private readonly PcvrSessionTracker _tracker = new();
+
+    /// <summary>Generation whose connect actions ran (a confirmed session); 0 when none.</summary>
+    private long _confirmedGeneration;
     private string? _lastFingerprint;
     private int _pollGate;
     private DateTime _resumeQuietUntilUtc = DateTime.MinValue;
@@ -123,6 +126,11 @@ public sealed class LinkSessionWatchService : IDisposable
         {
             _lastFingerprint = fingerprint;
             _tracker.Rebaseline(state);
+            if (state.Live && state.Provider != PcvrStreamingProvider.SteamVrUnconfirmed)
+            {
+                _confirmedGeneration = _tracker.Generation;
+            }
+
             return;
         }
 
@@ -147,24 +155,50 @@ public sealed class LinkSessionWatchService : IDisposable
         var previousFingerprint = _lastFingerprint;
         _lastFingerprint = fingerprint;
         var update = _tracker.Observe(state);
-        switch (update.Transition)
+        var effect = PcvrSessionEffects.For(update, _confirmedGeneration);
+        switch (effect)
         {
-            case PcvrSessionTransition.Started:
+            case PcvrSessionEffect.Connect:
+            case PcvrSessionEffect.Confirmed:
+                _confirmedGeneration = update.Generation;
                 SessionFlightRecorder.State(
                     "link-session",
-                    "started",
+                    effect == PcvrSessionEffect.Confirmed ? "confirmed" : "started",
                     $"generation={update.Generation} provider={state.Provider} runtime={state.Runtime} transport={state.Transport} kind={status.Kind}",
                     nameof(LinkSessionWatchService));
                 _app.Dispatcher.BeginInvoke(() =>
                 {
-                    _app.SessionRecover.NotifySessionStarted();
-                    LogConnected(status, update);
-                    _app.HeadsetWatch?.NotifyPcvrSession(status);
-                    _app.HeadsetAnnouncer.AnnounceSessionConnected(status, update.Generation);
+                    if (effect == PcvrSessionEffect.Confirmed)
+                    {
+                        _app.Log.Info($"{state.Describe()} confirmed for session #{update.Generation} (Steam Streaming is now the default audio device).");
+                    }
+
+                    RunConnectActions(status, update);
                 });
                 return;
 
-            case PcvrSessionTransition.ProviderChanged:
+            case PcvrSessionEffect.Unconfirmed:
+            case PcvrSessionEffect.PreviousEndedNowUnconfirmed:
+                SessionFlightRecorder.State(
+                    "link-session",
+                    "unconfirmed",
+                    $"generation={update.Generation} provider={state.Provider} runtime={state.Runtime} kind={status.Kind} previous={update.Previous?.Provider}",
+                    nameof(LinkSessionWatchService));
+                _app.Dispatcher.BeginInvoke(() =>
+                {
+                    if (effect == PcvrSessionEffect.PreviousEndedNowUnconfirmed)
+                    {
+                        LogSessionEnded(update.Previous?.Kind, status, update.Generation - 1);
+                    }
+
+                    _app.Log.Info(
+                        $"SteamVR is running but no headset stream is confirmed (no Steam Link, Meta Link or Virtual Desktop evidence; session #{update.Generation}). "
+                        + "Headset ADB, overlay closing, announcements and audio switching stay off until one is detected.");
+                });
+                return;
+
+            case PcvrSessionEffect.Handoff:
+                _confirmedGeneration = update.Generation;
                 SessionFlightRecorder.State(
                     "link-session",
                     "provider-changed",
@@ -175,15 +209,28 @@ public sealed class LinkSessionWatchService : IDisposable
                     _app.Log.Info(
                         $"PCVR provider changed: {update.Previous?.Describe() ?? "none"} → {state.Describe()} "
                         + $"(session #{update.Generation}, no idle gap).");
-                    _app.SessionRecover.NotifySessionStarted();
-                    LogConnected(status, update);
-                    _app.HeadsetWatch?.NotifyPcvrSession(status);
                     _app.AudioWatch?.NotifyPcvrProviderChanged(state);
-                    _app.HeadsetAnnouncer.AnnounceSessionConnected(status, update.Generation);
+                    RunConnectActions(status, update);
                 });
                 return;
 
-            case PcvrSessionTransition.RuntimeChanged:
+            case PcvrSessionEffect.QuietEnd:
+                SessionFlightRecorder.State(
+                    "link-session",
+                    "ended-unconfirmed",
+                    $"generation={update.Generation} previousProvider={update.Previous?.Provider}",
+                    nameof(LinkSessionWatchService));
+                _app.Dispatcher.BeginInvoke(() =>
+                {
+                    _app.Log.Info($"SteamVR closed (session #{update.Generation}); no PCVR stream had been confirmed for it, so nothing to restore.");
+                    _app.HeadsetWatch?.NotifyPcvrSessionEnded();
+                });
+                return;
+        }
+
+        switch (update.Transition)
+        {
+            case PcvrSessionTransition.RuntimeChanged when effect == PcvrSessionEffect.RuntimeChange:
                 SessionFlightRecorder.State(
                     "link-session",
                     "runtime-changed",
@@ -198,6 +245,7 @@ public sealed class LinkSessionWatchService : IDisposable
                 });
                 return;
 
+            case PcvrSessionTransition.RuntimeChanged:
             case PcvrSessionTransition.MetadataChanged:
             case PcvrSessionTransition.ProviderChangePending:
                 SessionFlightRecorder.State(
@@ -209,7 +257,7 @@ public sealed class LinkSessionWatchService : IDisposable
                     nameof(LinkSessionWatchService));
                 return;
 
-            case PcvrSessionTransition.EndPending:
+            case PcvrSessionTransition.EndPending when effect == PcvrSessionEffect.EndPending:
                 _app.Log.Info(
                     $"Link drop suspected ({update.PendingPolls}/{PcvrSessionTracker.EndConfirmPollsRequired}) — "
                     + $"{status.InfoBanner}; waiting before treating as session end.");
@@ -235,6 +283,14 @@ public sealed class LinkSessionWatchService : IDisposable
                 $"Meta DeviceCache — {status.InfoBanner}. "
                 + "Headset is on the network without a Link stream (normal if you use Steam Link / VD)."));
         }
+    }
+
+    private void RunConnectActions(VrConnectionStatus status, PcvrSessionUpdate update)
+    {
+        _app.SessionRecover.NotifySessionStarted();
+        LogConnected(status, update);
+        _app.HeadsetWatch?.NotifyPcvrSession(status);
+        _app.HeadsetAnnouncer.AnnounceSessionConnected(status, update.Generation);
     }
 
     /// <summary>Steam Link makes its Steam Streaming speakers the default; only checked while a SteamVR session is live.</summary>

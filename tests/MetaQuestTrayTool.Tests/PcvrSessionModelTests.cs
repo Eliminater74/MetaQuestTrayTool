@@ -264,4 +264,80 @@ public class PcvrSessionModelTests
         Assert.Equal("Steam Link", SteamLink().Describe());
         Assert.Equal("no PCVR session", PcvrSessionState.Idle.Describe());
     }
+
+    private static PcvrSessionState SteamVrOnly() =>
+        PcvrSessionState.From(Status(VrConnectionKind.SteamLinkOrSteamVr, steamVr: true));
+
+    /// <summary>Drives tracker + effect mapping the way LinkSessionWatchService does, keeping the confirmed generation.</summary>
+    private static List<PcvrSessionEffect> Drive(params PcvrSessionState[] states)
+    {
+        var tracker = new PcvrSessionTracker();
+        long confirmed = 0;
+        var effects = new List<PcvrSessionEffect>();
+        foreach (var state in states)
+        {
+            var update = tracker.Observe(state);
+            var effect = PcvrSessionEffects.For(update, confirmed);
+            if (effect is PcvrSessionEffect.Connect or PcvrSessionEffect.Confirmed or PcvrSessionEffect.Handoff)
+            {
+                confirmed = update.Generation;
+            }
+
+            effects.Add(effect);
+        }
+
+        return effects;
+    }
+
+    /// <summary>Phase 4, scenario D: SteamVR on Windows with no headset stream never runs connect or disconnect actions.</summary>
+    [Fact]
+    public void SteamVrWithoutEvidence_IsUnconfirmedAndEndsQuietly()
+    {
+        var effects = Drive(SteamVrOnly(), SteamVrOnly(), PcvrSessionState.Idle, PcvrSessionState.Idle);
+
+        Assert.Equal(
+            [PcvrSessionEffect.Unconfirmed, PcvrSessionEffect.None, PcvrSessionEffect.Trace, PcvrSessionEffect.QuietEnd],
+            effects);
+    }
+
+    [Fact]
+    public void SteamLinkConfirmedLate_RunsTheConnectActionsOnce()
+    {
+        var effects = Drive(SteamVrOnly(), SteamLink(), SteamLink(), SteamLink(air: false), PcvrSessionState.Idle, PcvrSessionState.Idle);
+
+        Assert.Equal(PcvrSessionEffect.Unconfirmed, effects[0]);
+        Assert.Equal(PcvrSessionEffect.Confirmed, effects[1]);
+        Assert.Equal(1, effects.Count(effect => effect is PcvrSessionEffect.Connect or PcvrSessionEffect.Confirmed));
+        Assert.Equal(PcvrSessionEffect.End, effects[^1]);
+    }
+
+    /// <summary>Air Link drops while SteamVR stays running: the Meta session ends; SteamVR alone is not a new connection.</summary>
+    [Fact]
+    public void AirLinkEndingIntoSteamVrOnly_EndsTheMetaSession()
+    {
+        var effects = Drive(AirLink(steamVr: true), SteamVrOnly(), SteamVrOnly(), PcvrSessionState.Idle, PcvrSessionState.Idle);
+
+        Assert.Equal(PcvrSessionEffect.Connect, effects[0]);
+        Assert.Equal(PcvrSessionEffect.Trace, effects[1]);
+        Assert.Equal(PcvrSessionEffect.PreviousEndedNowUnconfirmed, effects[2]);
+        Assert.Equal(PcvrSessionEffect.QuietEnd, effects[^1]);
+    }
+
+    [Fact]
+    public void ConfirmedHandoffs_AreHandoffsAndUnconfirmedToMetaIsAConnect()
+    {
+        Assert.Equal(PcvrSessionEffect.Handoff, Drive(SteamLink(), AirLink(), AirLink())[2]);
+        Assert.Equal(PcvrSessionEffect.Connect, Drive(SteamVrOnly(), AirLink(), AirLink())[2]);
+    }
+
+    [Fact]
+    public void RuntimeChangesAndDropSuspicion_OnlyActOnConfirmedSessions()
+    {
+        var confirmed = Drive(AirLink(), AirLink(steamVr: true), PcvrSessionState.Idle);
+        var unconfirmed = Drive(SteamVrOnly(), PcvrSessionState.Idle);
+
+        Assert.Equal(PcvrSessionEffect.RuntimeChange, confirmed[1]);
+        Assert.Equal(PcvrSessionEffect.EndPending, confirmed[2]);
+        Assert.Equal(PcvrSessionEffect.Trace, unconfirmed[1]);
+    }
 }

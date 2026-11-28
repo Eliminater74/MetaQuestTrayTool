@@ -63,6 +63,14 @@ public static class ProviderAudioPlanner
     {
         provider = Effective(provider, playback, recording);
         var notes = new List<string>();
+        if (provider == PcvrStreamingProvider.SteamVrUnconfirmed)
+        {
+            // Phase 4 (scenario D): SteamVR running without Steam Link, Meta Link or Virtual Desktop evidence is not a
+            // PCVR stream; even configured VR devices are not switched to.
+            notes.Add("SteamVR is running without a confirmed headset stream — leaving Windows audio defaults alone.");
+            return new AudioRoutePlan(provider, AudioRoleIds.None, notes);
+        }
+
         var expected = ExpectedFamily(provider);
         if (expected is null)
         {
