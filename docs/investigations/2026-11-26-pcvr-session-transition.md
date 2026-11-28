@@ -105,7 +105,7 @@ Phase 2 changes (process identity filter on SteamVR stops, thermal guard) did no
   while Meta streams and opens the circuit after two stops; without the old interference it keeps the Air Link
   session and recovers once at the real exit; Steam Link ↔ Air Link switches never intervene.
 - `SteamVrExitCoordinatorTests` (33), `OvrLinkDropSequenceTests` (9), `ServiceMutationGateTests` (3),
-  `PcvrSessionModelTests` (27, including the 18:16:31 fingerprint change), `ProviderAudioPlannerTests` (31,
+  `PcvrSessionModelTests` (27, including the 18:16:31 fingerprint change), `ProviderAudioPlannerTests` (32,
   including the audio sequence), `ShutdownCoordinationTests` (4), `DiagnosticPrivacyTests` (13),
   `ObserveOnlyModeTests` (4). Fake clocks, no sleeps, isolated data directory, no hardware.
 

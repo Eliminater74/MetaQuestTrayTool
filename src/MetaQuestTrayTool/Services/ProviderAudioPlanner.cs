@@ -49,13 +49,10 @@ public static class ProviderAudioPlanner
         IReadOnlyList<AudioDeviceInfo> playback,
         IReadOnlyList<AudioDeviceInfo> recording)
     {
-        if (provider == PcvrStreamingProvider.SteamVrUnconfirmed
-            && playback.Concat(recording).Any(device => Family(device) == AudioEndpointFamily.SteamStreaming))
-        {
-            return PcvrStreamingProvider.SteamLink;
-        }
-
-        return provider;
+        _ = recording;
+        return provider == PcvrStreamingProvider.SteamVrUnconfirmed && AudioEndpointClassifier.SteamLinkOwnsDefaultPlayback(playback)
+            ? PcvrStreamingProvider.SteamLink
+            : provider;
     }
 
     public static AudioRoutePlan Plan(
@@ -78,10 +75,15 @@ public static class ProviderAudioPlanner
             return new AudioRoutePlan(provider, explicitTargets, notes);
         }
 
+        // Steam Streaming endpoints stay installed between sessions: target them only while Steam Link has made its
+        // speakers the default, never by presence (a native SteamVR headset user would get a silent device).
+        var steamLinkLive = expected != AudioEndpointFamily.SteamStreaming || AudioEndpointClassifier.SteamLinkOwnsDefaultPlayback(playback);
         var playbackTarget = Pick(settings.VrPlaybackDeviceId, playback, "playback", expected.Value, provider, notes,
-            () => ProviderDefault(expected.Value, playback, preferDefault: true));
+            () => steamLinkLive ? ProviderDefault(expected.Value, playback, preferDefault: true) : null);
         var recordingTarget = Pick(settings.VrRecordingDeviceId, recording, "recording", expected.Value, provider, notes,
-            () => expected == AudioEndpointFamily.MetaHeadset ? null : ProviderDefault(expected.Value, recording, preferDefault: false));
+            () => expected == AudioEndpointFamily.MetaHeadset || !steamLinkLive
+                ? null
+                : ProviderDefault(expected.Value, recording, preferDefault: false));
         string? commPlayback = null;
         string? commRecording = null;
         if (settings.AlsoSetCommunicationsRole)

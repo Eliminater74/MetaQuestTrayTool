@@ -59,6 +59,14 @@ public static class AudioEndpointClassifier
             : AudioEndpointFamily.Desktop;
     }
 
+    /// <summary>
+    /// Steam Link evidence: a Steam Streaming playback endpoint is the Windows default. Steam installs these endpoints
+    /// once and they usually stay listed while nothing streams, so their presence alone proves nothing; Steam Link
+    /// makes its speakers the default when a session starts.
+    /// </summary>
+    public static bool SteamLinkOwnsDefaultPlayback(IEnumerable<Models.AudioDeviceInfo> playback) =>
+        playback.Any(device => device.IsDefaultMultimedia && Classify(device.Name) == AudioEndpointFamily.SteamStreaming);
+
     /// <summary>True for endpoints that exist only for a VR or streaming session. Never a desktop fallback.</summary>
     public static bool IsSessionEndpoint(string? friendlyName) =>
         Classify(friendlyName) != AudioEndpointFamily.Desktop;

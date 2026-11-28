@@ -815,26 +815,61 @@ public sealed class DashToSteamVrService : IDisposable
 
     private SteamVrRuntimeObservation ObserveRuntime(VrConnectionStatus? status)
     {
-        var server = IsProcessRunning("vrserver");
-        var healthy = server && (IsProcessRunning("vrcompositor") || IsProcessRunning("vrdashboard"));
-        var startup = IsProcessRunning("vrstartup");
+        // One process snapshot per poll instead of a full enumeration per name (these polls run on the UI thread).
+        var running = RunningSteamVrProcessNames();
+        var server = running.Contains("vrserver");
+        var healthy = server && (running.Contains("vrcompositor") || running.Contains("vrdashboard"));
         return new SteamVrRuntimeObservation(
             MetaLinkStreaming: status is not null && IsPreventDashConnect(status),
             SteamVrHealthy: healthy,
             VrServerRunning: server,
-            VrStartupRunning: startup,
-            AnyRuntimeProcess: server || startup || IsSteamVrRuntimePresent(),
+            VrStartupRunning: running.Contains("vrstartup"),
+            AnyRuntimeProcess: running.Count > 0,
             SteamLinkEvidence: HasSteamLinkEvidence());
     }
 
-    /// <summary>Steam Link adds Steam Streaming audio endpoints while it connects and streams.</summary>
+    private static HashSet<string> RunningSteamVrProcessNames()
+    {
+        var wanted = new HashSet<string>(SteamVrRuntimeProcessNames, StringComparer.OrdinalIgnoreCase);
+        var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Process[] all;
+        try
+        {
+            all = Process.GetProcesses();
+        }
+        catch
+        {
+            return found;
+        }
+
+        foreach (var process in all)
+        {
+            try
+            {
+                if (wanted.Contains(process.ProcessName))
+                {
+                    found.Add(process.ProcessName);
+                }
+            }
+            catch
+            {
+                // exited while enumerating
+            }
+            finally
+            {
+                process.Dispose();
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Steam Link makes its Steam Streaming speakers the Windows default while it streams.</summary>
     private bool HasSteamLinkEvidence()
     {
         try
         {
-            return _app.Audio.ListDevices(AudioDeviceKind.Playback)
-                .Concat(_app.Audio.ListDevices(AudioDeviceKind.Recording))
-                .Any(device => AudioEndpointClassifier.Classify(device.Name) == AudioEndpointFamily.SteamStreaming);
+            return AudioEndpointClassifier.SteamLinkOwnsDefaultPlayback(_app.Audio.ListDevices(AudioDeviceKind.Playback));
         }
         catch
         {

@@ -185,5 +185,5 @@ Starting point `50642db` (11 audit commits ahead of `origin/main`, clean tree). 
 | Trigger | November 26 PCVR incident ([../investigations/2026-11-26-pcvr-session-transition.md](../investigations/2026-11-26-pcvr-session-transition.md)) |
 | Findings fixed | LIFE-001…003, SVC-001…002, SES-001…002, PRV-008, AUDIO-001…004, EXIT-001…003, LOG-001, LOG-002 (trusted serial), AUD-038; new DIAG-001 |
 | Open from Phase 3 | AUDIO-005 (Audio page state), LOG-002 (old trace files), HW-019…HW-024 |
-| Tests | 842 passed, 0 failed, 0 skipped (+128 in 9 new classes) |
+| Tests | 843 passed, 0 failed, 0 skipped (+129 in 9 new classes) |
 | Not performed | Any headset, SteamVR, Steam Link, Air Link or audio-device run; any in-app run of the development build |

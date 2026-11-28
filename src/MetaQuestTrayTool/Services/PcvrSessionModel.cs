@@ -56,7 +56,7 @@ public sealed record PcvrSessionState(
     public PcvrProviderFamily Family => FamilyOf(Provider);
 
     /// <param name="status">Probe result.</param>
-    /// <param name="steamLinkEvidence">Steam Streaming audio endpoints are present (Steam Link connects or streams).</param>
+    /// <param name="steamLinkEvidence">A Steam Streaming playback endpoint is the Windows default (Steam Link streams).</param>
     public static PcvrSessionState From(VrConnectionStatus status, bool steamLinkEvidence = false)
     {
         var live = LinkSessionWatchService.IsLivePcvrSession(status);

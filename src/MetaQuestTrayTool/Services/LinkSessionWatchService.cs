@@ -237,7 +237,7 @@ public sealed class LinkSessionWatchService : IDisposable
         }
     }
 
-    /// <summary>Steam Link adds Steam Streaming endpoints; only checked while a SteamVR session is live.</summary>
+    /// <summary>Steam Link makes its Steam Streaming speakers the default; only checked while a SteamVR session is live.</summary>
     private bool HasSteamStreamingAudio(VrConnectionStatus status)
     {
         if (status.Kind != VrConnectionKind.SteamLinkOrSteamVr)
@@ -247,9 +247,7 @@ public sealed class LinkSessionWatchService : IDisposable
 
         try
         {
-            return _app.Audio.ListDevices(AudioDeviceKind.Playback)
-                .Concat(_app.Audio.ListDevices(AudioDeviceKind.Recording))
-                .Any(device => AudioEndpointClassifier.Classify(device.Name) == AudioEndpointFamily.SteamStreaming);
+            return AudioEndpointClassifier.SteamLinkOwnsDefaultPlayback(_app.Audio.ListDevices(AudioDeviceKind.Playback));
         }
         catch
         {

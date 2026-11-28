@@ -37,7 +37,7 @@ Host-side tests use simulated stores, parsers, and offscreen WPF rendering. **No
 | OVRService link-drop ownership and cancellation | `OvrLinkDropSequenceTests` | 9 |
 | OVRService single-flight gate | `ServiceMutationGateTests` | 3 |
 | Provider / runtime / transport model, session transitions, announcement ledger | `PcvrSessionModelTests` | 27 |
-| Provider-aware audio, owned-role restore, endpoint classification | `ProviderAudioPlannerTests` | 31 |
+| Provider-aware audio, owned-role restore, endpoint classification | `ProviderAudioPlannerTests` | 32 |
 | Shutdown logging and recovery drain | `ShutdownCoordinationTests` | 4 |
 | Identifier redaction in logs, trace, exports | `DiagnosticPrivacyTests` | 13 |
 | Troubleshooting Mode — Observe Only | `ObserveOnlyModeTests` | 4 |

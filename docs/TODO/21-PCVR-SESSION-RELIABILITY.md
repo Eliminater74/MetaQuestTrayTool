@@ -82,7 +82,9 @@ has been run on a headset.
 - **Files:** `Services/ProviderAudioPlanner.cs` (new), `AudioDeviceService.cs`, `AudioSwitchWatcher.cs`,
   `SessionRecoverService.cs`, `AudioEndpointClassifier.cs`.
 - **Correction:** Meta Link → Meta audio, Steam Link → Steam Streaming, Virtual Desktop → VD endpoints, ambiguous →
-  leave defaults; explicit devices remain the user's override unless they belong to another provider.
+  leave defaults; explicit devices remain the user's override unless they belong to another provider. Steam
+  Streaming endpoints are targeted only while one is the Windows default (Steam Link sets it); they stay installed
+  between sessions, so presence alone never routes a native SteamVR headset's audio to them (review fix).
 - **Remaining:** manual "apply VR audio" buttons keep the previous Meta-oriented choice; endpoint families come from
   product names (verify on a non-English Windows, HW-022).
 - **Tests:** `ProviderAudioPlannerTests`. **Commit:** `1eb35b8`.

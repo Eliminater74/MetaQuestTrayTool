@@ -91,12 +91,29 @@ public class ProviderAudioPlannerTests
     }
 
     [Fact]
-    public void SteamVrWithSteamStreamingEndpoints_IsTreatedAsSteamLink()
+    public void SteamVrWithSteamStreamingAsTheDefault_IsTreatedAsSteamLink()
     {
-        var plan = ProviderAudioPlanner.Plan(PcvrStreamingProvider.SteamVrUnconfirmed, new AudioSwitchSettings(), Playback(), Recording());
+        var plan = ProviderAudioPlanner.Plan(PcvrStreamingProvider.SteamVrUnconfirmed, new AudioSwitchSettings(), Playback(SteamSpeakers), Recording());
 
         Assert.Equal(PcvrStreamingProvider.SteamLink, plan.Provider);
         Assert.Equal(SteamSpeakers, plan.Targets.Playback);
+    }
+
+    /// <summary>
+    /// Steam keeps its Steam Streaming endpoints installed between sessions. A native SteamVR headset session (no
+    /// Steam Link) with those endpoints merely present must not be routed to them.
+    /// </summary>
+    [Fact]
+    public void SteamStreamingEndpointsMerelyPresent_AreNotSteamLinkEvidence()
+    {
+        var unconfirmed = ProviderAudioPlanner.Plan(PcvrStreamingProvider.SteamVrUnconfirmed, new AudioSwitchSettings(), Playback(), Recording());
+        var steamLinkNotDefault = ProviderAudioPlanner.Plan(PcvrStreamingProvider.SteamLink, new AudioSwitchSettings(), Playback(), Recording());
+
+        Assert.Equal(PcvrStreamingProvider.SteamVrUnconfirmed, unconfirmed.Provider);
+        Assert.True(unconfirmed.LeavesDefaultsAlone);
+        Assert.True(steamLinkNotDefault.LeavesDefaultsAlone);
+        Assert.False(AudioEndpointClassifier.SteamLinkOwnsDefaultPlayback(Playback()));
+        Assert.True(AudioEndpointClassifier.SteamLinkOwnsDefaultPlayback(Playback(SteamSpeakers)));
     }
 
     [Theory]
@@ -166,7 +183,7 @@ public class ProviderAudioPlannerTests
             VrCommunicationsRecordingDeviceId = DesktopMic
         };
 
-        var plan = ProviderAudioPlanner.Plan(PcvrStreamingProvider.SteamLink, settings, Playback(), Recording());
+        var plan = ProviderAudioPlanner.Plan(PcvrStreamingProvider.SteamLink, settings, Playback(SteamSpeakers), Recording());
 
         Assert.Equal(SteamSpeakers, plan.Targets.Playback);
         Assert.Equal(UsbHeadset, plan.Targets.CommunicationsPlayback);
@@ -178,7 +195,9 @@ public class ProviderAudioPlannerTests
     {
         var settings = new AudioSwitchSettings { AlsoSetCommunicationsRole = false };
 
-        var plan = ProviderAudioPlanner.Plan(PcvrStreamingProvider.SteamLink, settings, Playback(), Recording());
+        var plan = ProviderAudioPlanner.Plan(PcvrStreamingProvider.SteamLink, settings, Playback(SteamSpeakers), Recording());
+
+        Assert.Equal(SteamSpeakers, plan.Targets.Playback);
 
         Assert.Null(plan.Targets.CommunicationsPlayback);
         Assert.Null(plan.Targets.CommunicationsRecording);
