@@ -190,6 +190,8 @@ public partial class App : System.Windows.Application
         };
 
         Settings.Load();
+        // The trusted headset serial can appear in log text before ADB lists the device: register it first.
+        SensitiveIdentifiers.RegisterHeadsetSerial(Settings.Current.Headset.TrustedSerial);
         ThemeService.Apply(Settings.Current.Tray.Theme);
         Log.Info($"{AppName} {GetVersion()} started.");
         SessionFlightRecorder.State(
