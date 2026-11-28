@@ -1081,7 +1081,16 @@ public partial class App : System.Windows.Application
                  && Settings.Current.OpenXr.ApplyOnStart
                  && Settings.Current.OpenXr.PreferredRuntime is OpenXrRuntimeKind.Meta or OpenXrRuntimeKind.SteamVr)
         {
-            parts.Add(OpenXr.Set(Settings.Current.OpenXr.PreferredRuntime));
+            var session = PcvrSessionState.From(LinkConnection.Probe(includeEnumHmd: false));
+            if (OpenXrRuntimeService.AutomaticSwitchAllowed(session, Settings.Current.OpenXr.PreferredRuntime, out var openXrSkip))
+            {
+                parts.Add(OpenXr.Set(Settings.Current.OpenXr.PreferredRuntime));
+            }
+            else
+            {
+                SessionFlightRecorder.State("openxr", "AutomaticSwitchSkipped", openXrSkip, reason);
+                parts.Add(openXrSkip);
+            }
         }
 
         var summary = string.Join(" ", parts.Where(part => !string.IsNullOrWhiteSpace(part))).Trim();

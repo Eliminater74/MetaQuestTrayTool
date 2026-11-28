@@ -226,6 +226,27 @@ public sealed class OculusRuntimeService
 
     public string Restart() => Gated("restart", RestartCore);
 
+    /// <summary>
+    /// Automatic restart (sleep resume): restarts OVRService only if it is running. A service that is stopped — by the
+    /// user, by Windows or by an earlier failure — is left stopped (Phase 4, SVC-003).
+    /// </summary>
+    public string RestartIfRunning(string reason) => Gated("restart", () =>
+    {
+        Refresh(force: true);
+        if (!ServiceExists)
+        {
+            return $"{ServiceName} was not found.";
+        }
+
+        if (!IsServiceRunning)
+        {
+            SessionFlightRecorder.State("ovrservice", "RestartSkipped", $"reason={reason} status={ServiceStatus}", nameof(OculusRuntimeService));
+            return $"{ServiceName} is {ServiceStatus}; the automatic restart ({reason}) leaves it as it is.";
+        }
+
+        return RestartCore();
+    });
+
     private string RestartCore()
     {
         Refresh();

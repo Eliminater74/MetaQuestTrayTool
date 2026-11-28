@@ -68,6 +68,34 @@ public sealed class OpenXrRuntimeService
 
     public string Set(OpenXrRuntimeKind kind) => SetResult(kind).Summary;
 
+    /// <summary>
+    /// Whether an automatic (not user-requested) change of the system OpenXR runtime is safe now (Phase 4, OXR-005).
+    /// With no live PCVR session any change is allowed. During a live session only a change to the runtime that is
+    /// actually rendering is allowed (SteamVR for Steam Link or SteamVR over Meta Link, Meta for the Meta runtime):
+    /// switching away would send OpenXR games started later in the session to a runtime that is not driving the
+    /// headset. Virtual Desktop and unknown runtimes are left alone. Explicit user actions do not use this check.
+    /// </summary>
+    internal static bool AutomaticSwitchAllowed(PcvrSessionState session, OpenXrRuntimeKind target, out string reason)
+    {
+        if (!session.Live)
+        {
+            reason = string.Empty;
+            return true;
+        }
+
+        var matches = (session.Runtime, target) switch
+        {
+            (PcvrRenderingRuntime.SteamVr, OpenXrRuntimeKind.SteamVr) => true,
+            (PcvrRenderingRuntime.Meta, OpenXrRuntimeKind.Meta) => session.Provider == PcvrStreamingProvider.MetaLink,
+            _ => false
+        };
+        reason = matches
+            ? string.Empty
+            : $"OpenXR left unchanged: {session.Describe()} is live with the {session.Runtime} runtime; switching to "
+              + $"{Label(target)} now would affect OpenXR games started in this session. It applies when the session ends.";
+        return matches;
+    }
+
     public ProfileStepResult SetResult(OpenXrRuntimeKind kind)
     {
         if (kind is OpenXrRuntimeKind.Inherit)

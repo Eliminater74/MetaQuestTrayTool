@@ -198,7 +198,7 @@ public sealed class PowerWatchService : IDisposable
             {
                 try
                 {
-                    var result = _app.Oculus.Restart();
+                    var result = _app.Oculus.RestartIfRunning("system resume");
                     _app.Dispatcher.BeginInvoke(() => _app.Log.Info(result));
                 }
                 catch (Exception ex)
