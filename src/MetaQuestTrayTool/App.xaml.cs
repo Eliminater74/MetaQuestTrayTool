@@ -632,7 +632,7 @@ public partial class App : System.Windows.Application
 
         IsShuttingDown = true;
         var exitClock = System.Diagnostics.Stopwatch.StartNew();
-        Log.Info($"Meta Quest Tray Tool exiting (code {e.ApplicationExitCode}).");
+        Log.Info($"Meta Quest Tray Tool exiting (code {e.ApplicationExitCode}): shutdown requested — stopping automatic work, then restoring what the tray owns.");
 
         // 1. Block new automatic work before restoring anything: no SteamVR arming, recovery or stops, no session
         //    events, no resume restarts. A running OVRService link-drop recovery is cancelled and awaited (bounded):
@@ -648,6 +648,7 @@ public partial class App : System.Windows.Application
         _updateWatcher?.Dispose();
         _powerWatcher?.Dispose();
         _processWatcher?.Dispose();
+        Log.Info($"Shutdown: automatic work stopped after {exitClock.Elapsed.TotalSeconds:0.0}s; cleanup in progress (profiles, CPU/GPU pins, HDR, audio, companions, Meta exit).");
         try
         {
             var profileRestore = PcvrProfiles.Restore(new HeadsetPcvrProfileActions(this));
@@ -736,7 +737,7 @@ public partial class App : System.Windows.Application
 
         _singleInstanceMutex?.Dispose();
         TryDeleteInstancePid();
-        Log.Info($"Shutdown finished in {exitClock.Elapsed.TotalSeconds:0.0}s.");
+        Log.Info($"Shutdown cleanup completed in {exitClock.Elapsed.TotalSeconds:0.0}s; the tray process exits now.");
         base.OnExit(e);
     }
 
