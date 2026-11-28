@@ -178,6 +178,7 @@ public sealed class LinkSessionWatchService : IDisposable
                     _app.SessionRecover.NotifySessionStarted();
                     LogConnected(status, update);
                     _app.HeadsetWatch?.NotifyPcvrSession(status);
+                    _app.AudioWatch?.NotifyPcvrProviderChanged(state);
                     _app.HeadsetAnnouncer.AnnounceSessionConnected(status, update.Generation);
                 });
                 return;

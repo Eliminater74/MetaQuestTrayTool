@@ -312,6 +312,86 @@ public sealed class AudioDeviceService
             : string.Join(" ", messages);
     }
 
+    /// <summary>Current Windows default endpoint per role.</summary>
+    public AudioRoleIds CurrentDefaults() => new(
+        GetDefault(AudioDeviceKind.Playback)?.Id,
+        GetDefault(AudioDeviceKind.Recording)?.Id,
+        GetDefault(AudioDeviceKind.Playback, communications: true)?.Id,
+        GetDefault(AudioDeviceKind.Recording, communications: true)?.Id);
+
+    /// <summary>Provider-aware VR audio plan from the current endpoint list (see <see cref="ProviderAudioPlanner"/>).</summary>
+    public AudioRoutePlan PlanVrRoute(AudioSwitchSettings settings, PcvrStreamingProvider provider) =>
+        ProviderAudioPlanner.Plan(
+            provider,
+            settings,
+            ListDevices(AudioDeviceKind.Playback, force: true),
+            ListDevices(AudioDeviceKind.Recording, force: true));
+
+    /// <summary>
+    /// Applies a plan for automatic paths. Sets only roles whose target differs from the current default and reports
+    /// those as <paramref name="owned"/> (roles the provider already switched are not the tray's to restore).
+    /// </summary>
+    public string ApplyVrRoute(AudioRoutePlan plan, out AudioRoleIds owned)
+    {
+        var current = CurrentDefaults();
+        var messages = new List<string>(plan.Notes);
+        string? Set(string? target, string? currentId, Func<string, string> apply)
+        {
+            if (target is null || string.Equals(target, currentId, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            var result = apply(target);
+            messages.Add(result);
+            return result.StartsWith("Could not", StringComparison.OrdinalIgnoreCase) ? null : target;
+        }
+
+        owned = new AudioRoleIds(
+            Set(plan.Targets.Playback, current.Playback, id => SetDefault(id, includeCommunications: false)),
+            Set(plan.Targets.Recording, current.Recording, id => SetDefault(id, includeCommunications: false)),
+            Set(plan.Targets.CommunicationsPlayback, current.CommunicationsPlayback, SetCommunicationsDefault),
+            Set(plan.Targets.CommunicationsRecording, current.CommunicationsRecording, SetCommunicationsDefault));
+        if (!plan.LeavesDefaultsAlone && !owned.Any)
+        {
+            messages.Add("The session's audio endpoints are already the Windows defaults (set by the provider); nothing changed.");
+        }
+
+        return string.Join(" ", messages);
+    }
+
+    /// <summary>Restores only the roles the tray set and nobody changed since (see <see cref="ProviderAudioPlanner.PlanRestore"/>).</summary>
+    public string RestoreOwnedDevices(AudioSwitchSettings settings, AudioRoleIds owned)
+    {
+        var fallback = new AudioRoleIds(
+            settings.FallbackPlaybackDeviceId,
+            settings.FallbackRecordingDeviceId,
+            settings.AlsoSetCommunicationsRole ? settings.FallbackCommunicationsPlaybackDeviceId ?? settings.FallbackPlaybackDeviceId : null,
+            settings.AlsoSetCommunicationsRole ? settings.FallbackCommunicationsRecordingDeviceId ?? settings.FallbackRecordingDeviceId : null);
+        var steps = ProviderAudioPlanner.PlanRestore(owned, CurrentDefaults(), fallback, IsDeviceActive);
+        var messages = new List<string>();
+        foreach (var step in steps)
+        {
+            if (step.TargetId is null)
+            {
+                if (step.SkipReason != "not changed by the tray")
+                {
+                    messages.Add($"{char.ToUpperInvariant(step.Role[0])}{step.Role[1..]}: {step.SkipReason}.");
+                }
+
+                continue;
+            }
+
+            messages.Add(step.Role.StartsWith("communications", StringComparison.Ordinal)
+                ? SetCommunicationsDefault(step.TargetId)
+                : SetDefault(step.TargetId, includeCommunications: false));
+        }
+
+        return messages.Count == 0
+            ? "The tray had not changed any audio role this session; nothing to restore."
+            : string.Join(" ", messages);
+    }
+
     public string RestoreFallbackDevices(AudioSwitchSettings settings)
     {
         var messages = new List<string>();
@@ -355,31 +435,36 @@ public sealed class AudioDeviceService
         var commPlayback = GetDefault(AudioDeviceKind.Playback, communications: true);
         var commRecording = GetDefault(AudioDeviceKind.Recording, communications: true);
 
-        // Never store the headset itself as the fallback.
+        // Never store the headset itself, or a streaming provider's virtual endpoint (Steam Link and Virtual
+        // Desktop switch the Windows default themselves before the tray sees the session), as the fallback.
         if (playback is not null
             && !IsConfiguredVrDevice(settings, playback.Id)
-            && !LooksLikeHeadset(playback))
+            && !LooksLikeHeadset(playback)
+            && !AudioEndpointClassifier.IsSessionEndpoint(playback.Name))
         {
             settings.FallbackPlaybackDeviceId = playback.Id;
         }
 
         if (recording is not null
             && !IsConfiguredVrDevice(settings, recording.Id)
-            && !LooksLikeHeadset(recording))
+            && !LooksLikeHeadset(recording)
+            && !AudioEndpointClassifier.IsSessionEndpoint(recording.Name))
         {
             settings.FallbackRecordingDeviceId = recording.Id;
         }
 
         if (commPlayback is not null
             && !IsConfiguredVrDevice(settings, commPlayback.Id)
-            && !LooksLikeHeadset(commPlayback))
+            && !LooksLikeHeadset(commPlayback)
+            && !AudioEndpointClassifier.IsSessionEndpoint(commPlayback.Name))
         {
             settings.FallbackCommunicationsPlaybackDeviceId = commPlayback.Id;
         }
 
         if (commRecording is not null
             && !IsConfiguredVrDevice(settings, commRecording.Id)
-            && !LooksLikeHeadset(commRecording))
+            && !LooksLikeHeadset(commRecording)
+            && !AudioEndpointClassifier.IsSessionEndpoint(commRecording.Name))
         {
             settings.FallbackCommunicationsRecordingDeviceId = commRecording.Id;
         }

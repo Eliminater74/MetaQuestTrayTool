@@ -121,7 +121,12 @@ public sealed class SessionRecoverService
                 if (_app.Audio.IsLinkAudioSessionActive(audio)
                     || _app.Audio.IsCurrentPlaybackHeadset())
                 {
-                    parts.Add(_app.Audio.ApplyVrDevices(audio));
+                    // Same provider-aware choice as automatic switching (Steam Link -> Steam Streaming, not Oculus).
+                    var provider = PcvrSessionState.From(_app.LinkConnection.Probe(includeEnumHmd: false)).Provider;
+                    var plan = _app.Audio.PlanVrRoute(audio, provider == PcvrStreamingProvider.None ? PcvrStreamingProvider.MetaLink : provider);
+                    parts.Add(plan.LeavesDefaultsAlone
+                        ? "Audio: " + string.Join(" ", plan.Notes)
+                        : _app.Audio.ApplyVrRoute(plan, out _));
                 }
                 else if (!string.IsNullOrWhiteSpace(audio.FallbackPlaybackDeviceId))
                 {

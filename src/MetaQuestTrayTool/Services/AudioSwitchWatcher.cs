@@ -6,8 +6,10 @@ namespace MetaQuestTrayTool.Services;
 /// <summary>
 /// Audio policy (user boot settings stay until PCVR, then restore after):
 /// 1. App / Windows start — never call SetDefault (leave desktop audio alone).
-/// 2. PCVR session starts — switch to configured VR devices.
-/// 3. PCVR session ends — restore configured fallback / desktop devices.
+/// 2. PCVR session starts — switch to the streaming provider's endpoints (Meta Link, Steam Link, Virtual Desktop)
+///    or the user's configured VR devices; an ambiguous provider leaves Windows defaults alone.
+/// 3. Provider handoff without an idle gap (Steam Link to Air Link) — re-target VR audio, keep the desktop fallback.
+/// 4. PCVR session ends — restore only the roles the tray set and nobody changed since.
 /// Idle polls are slow; active VR latch polls faster for a clean restore.
 /// Timer stops entirely when auto-switch is disabled.
 /// </summary>
@@ -21,6 +23,15 @@ public sealed class AudioSwitchWatcher : IDisposable
     private bool _vrDevicesApplied;
     private int _deadSessionHits;
     private DateTime _lastFallbackCaptureUtc = DateTime.MinValue;
+    private AudioRoleIds _owned = AudioRoleIds.None;
+    private PcvrStreamingProvider _provider = PcvrStreamingProvider.None;
+    private string? _lastNotLatchedNote;
+
+    /// <summary>Provider the current VR audio latch was made for (None when not latched).</summary>
+    public PcvrStreamingProvider LatchedProvider => _vrDevicesApplied ? _provider : PcvrStreamingProvider.None;
+
+    /// <summary>Roles the tray changed for the current session.</summary>
+    public AudioRoleIds OwnedRoles => _owned;
 
     public AudioSwitchWatcher(App app)
     {
@@ -70,7 +81,7 @@ public sealed class AudioSwitchWatcher : IDisposable
     }
 
     /// <summary>Immediate restore when Link / SteamVR session drop is detected elsewhere.</summary>
-        public void NotifyPcvrSessionEnded(string reason)
+    public void NotifyPcvrSessionEnded(string reason)
     {
         if (!_vrDevicesApplied)
         {
@@ -84,6 +95,35 @@ public sealed class AudioSwitchWatcher : IDisposable
         _baselineHeadsetAudio = false;
         RestoreFallback(reason);
         SyncTimer();
+    }
+
+    /// <summary>
+    /// A live session handed off to another provider without an idle gap. Re-target VR audio for the new provider;
+    /// the desktop fallback is not re-captured (the current defaults are the previous session's streaming endpoints).
+    /// </summary>
+    public void NotifyPcvrProviderChanged(PcvrSessionState state)
+    {
+        if (!_vrDevicesApplied || !_app.Settings.Current.Audio.AutoSwitchEnabled || state.Provider == _provider)
+        {
+            return;
+        }
+
+        var audio = _app.Settings.Current.Audio;
+        var plan = _app.Audio.PlanVrRoute(audio, state.Provider);
+        SessionFlightRecorder.State("audio", "NotifyPcvrProviderChanged", $"from={_provider} to={plan.Provider}", nameof(AudioSwitchWatcher));
+        if (plan.LeavesDefaultsAlone)
+        {
+            _app.Log.Info($"PCVR provider changed to {state.Describe()} — {string.Join(" ", plan.Notes)} VR audio left as it is.");
+            _provider = plan.Provider;
+            return;
+        }
+
+        var result = _app.Audio.ApplyVrRoute(plan, out var owned);
+        _owned = _owned.Merge(owned);
+        _provider = plan.Provider;
+        _deadSessionHits = 0;
+        SessionFlightRecorder.Mutation("audio", "RetargetVr", result, nameof(AudioSwitchWatcher));
+        _app.Log.Info($"PCVR provider changed to {state.Describe()} — VR audio re-targeted, desktop fallback kept. {result}");
     }
 
     private void Poll()
@@ -142,9 +182,11 @@ public sealed class AudioSwitchWatcher : IDisposable
                                    .Any(_app.Audio.IsPersistentVirtualHeadsetDriver);
             if (hardwareStarted || (headsetAudioStarted && (liveStream || hasVrTargets)))
             {
-                SwitchToVr(hardwareStarted
-                    ? "PCVR session started."
-                    : "Headset became Windows default (Link audio) — treating as PCVR start.");
+                SwitchToVr(
+                    hardwareStarted
+                        ? "PCVR session started."
+                        : "Headset became Windows default (Link audio) — treating as PCVR start.",
+                    CurrentProvider(settings));
             }
             else
             {
@@ -244,6 +286,26 @@ public sealed class AudioSwitchWatcher : IDisposable
         }
     }
 
+    /// <summary>Streaming provider of the live session; the OVRService trigger means Meta Link.</summary>
+    private PcvrStreamingProvider CurrentProvider(AudioSwitchSettings settings)
+    {
+        try
+        {
+            var state = PcvrSessionState.From(_app.LinkConnection.Probe(includeEnumHmd: false, includeAudioLink: true));
+            if (!state.Live && settings.Trigger == AudioSwitchTrigger.OculusService)
+            {
+                return PcvrStreamingProvider.MetaLink;
+            }
+
+            // Headset-audio trigger without a live stream yet: Meta Link sets its virtual endpoint first.
+            return state.Live ? state.Provider : PcvrStreamingProvider.MetaLink;
+        }
+        catch
+        {
+            return PcvrStreamingProvider.Unknown;
+        }
+    }
+
     private void RememberDesktopFallback(AudioSwitchSettings audio)
     {
         var beforePlayback = audio.FallbackPlaybackDeviceId;
@@ -256,43 +318,70 @@ public sealed class AudioSwitchWatcher : IDisposable
         }
     }
 
-    private void SwitchToVr(string reason)
+    private void SwitchToVr(string reason, PcvrStreamingProvider provider)
     {
         var audio = _app.Settings.Current.Audio;
+        var plan = _app.Audio.PlanVrRoute(audio, provider);
+        if (plan.LeavesDefaultsAlone)
+        {
+            // Do not latch — otherwise we restore desktop immediately and flap forever. Retry on the next poll
+            // (Steam Link's endpoints appear a few seconds after SteamVR). Log each distinct reason once.
+            var note = $"{reason} Not switching audio: {string.Join(" ", plan.Notes)}";
+            if (!string.Equals(note, _lastNotLatchedNote, StringComparison.Ordinal))
+            {
+                _lastNotLatchedNote = note;
+                _app.Log.Info(note + " Will retry while the session is live.");
+                if (plan.Provider is PcvrStreamingProvider.MetaLink or PcvrStreamingProvider.SteamLink or PcvrStreamingProvider.VirtualDesktop)
+                {
+                    _app.HeadsetAnnouncer.AnnounceAudioRouting("VR audio is unavailable. Check Audio settings.");
+                }
+            }
+
+            return;
+        }
+
+        _lastNotLatchedNote = null;
         if (audio.CaptureFallbackOnEachLinkSession
             || (string.IsNullOrWhiteSpace(audio.FallbackPlaybackDeviceId)
                 && string.IsNullOrWhiteSpace(audio.FallbackRecordingDeviceId)))
         {
+            // Streaming endpoints the provider already made default are never stored (AudioEndpointClassifier).
             var captured = _app.Audio.CaptureCurrentAsFallback(audio);
             _app.Settings.Save();
             _app.Log.Info(captured);
         }
 
-        var result = _app.Audio.ApplyVrDevices(audio);
-        if (result.Contains("No VR audio devices", StringComparison.OrdinalIgnoreCase))
-        {
-            // Do not latch — otherwise we restore desktop immediately and flap forever.
-            _app.Log.Info($"{reason} Could not switch to VR audio ({result}). Will retry when Link/SteamVR is live.");
-            _app.HeadsetAnnouncer.AnnounceAudioRouting("VR audio is unavailable. Check Audio settings.");
-            return;
-        }
-
+        var result = _app.Audio.ApplyVrRoute(plan, out var owned);
         _vrDevicesApplied = true;
+        _owned = owned;
+        _provider = plan.Provider;
         _deadSessionHits = 0;
         _baselineHardware = true;
         _baselineHeadsetAudio = true;
-        SessionFlightRecorder.Mutation("audio", "SwitchToVr", result, nameof(AudioSwitchWatcher));
-        _app.Log.Info($"{reason} Switched to VR audio. {result}");
+        SessionFlightRecorder.Mutation("audio", "SwitchToVr", $"provider={plan.Provider} {result}", nameof(AudioSwitchWatcher));
+        _app.Log.Info($"{reason} VR audio for {PcvrSessionStateLabel(plan.Provider)}. {result}");
     }
+
+    private static string PcvrSessionStateLabel(PcvrStreamingProvider provider) => provider switch
+    {
+        PcvrStreamingProvider.MetaLink => "Meta Link",
+        PcvrStreamingProvider.SteamLink => "Steam Link",
+        PcvrStreamingProvider.VirtualDesktop => "Virtual Desktop",
+        _ => "PCVR"
+    };
 
     private void RestoreFallback(string reason)
     {
-        var result = _app.Audio.RestoreFallbackDevices(_app.Settings.Current.Audio);
+        var owned = _owned;
+        var result = _app.Audio.RestoreOwnedDevices(_app.Settings.Current.Audio, owned);
         _vrDevicesApplied = false;
+        _owned = AudioRoleIds.None;
+        _provider = PcvrStreamingProvider.None;
         SessionFlightRecorder.Mutation("audio", "RestoreFallback", $"{reason} {result}", nameof(AudioSwitchWatcher));
         _app.Log.Info($"{reason} {result}");
-        if (result.Contains("No fallback", StringComparison.OrdinalIgnoreCase)
-            || result.Contains("Could not", StringComparison.OrdinalIgnoreCase))
+        if (owned.Any
+            && (result.Contains("no desktop fallback", StringComparison.OrdinalIgnoreCase)
+                || result.Contains("Could not", StringComparison.OrdinalIgnoreCase)))
         {
             _app.HeadsetAnnouncer.AnnounceAudioRouting("Desktop audio restore failed. Check Audio settings.");
         }
