@@ -79,7 +79,8 @@ public sealed class SupportBundleService
             ["settings-summary.txt"] = BuildSettingsSummary(_app.Settings.Current),
             ["meta-compatibility.txt"] = _app.RuntimeCompatibility.Check(remember: false, runDebugToolProbe: false).ToDisplayText(),
             ["recent-log.txt"] = BuildRecentLog(),
-            ["session-trace.txt"] = BuildSessionTrace()
+            ["session-trace.txt"] = BuildSessionTrace(),
+            ["persistent-overrides.txt"] = BuildPersistentOverrides()
         };
         var headset = _app.Settings.Current.Headset;
         entries["performance-diagnostics.txt"] = SupportBundleService.SanitizeForSupport(DiagnosticReportBuilder.Build(
@@ -225,6 +226,27 @@ public sealed class SupportBundleService
             .Select(entry => entry.ToString());
         var text = string.Join(Environment.NewLine, entries);
         return string.IsNullOrWhiteSpace(text) ? "No in-memory log entries." : text;
+    }
+
+    private string BuildPersistentOverrides()
+    {
+        try
+        {
+            var linkPresent = _app.Link.TryReadStored(out var stored);
+            var (owned, corrupt) = _app.Headset.ReadOwnedProperties();
+            return Services.Diagnostics.PersistentOverrideReport.Build(new Services.Diagnostics.PersistentOverrideInputs(
+                linkPresent,
+                stored,
+                owned,
+                corrupt,
+                _app.DashToSteamVr.IsPreventDashLaunchEnabled(),
+                _app.DashToSteamVr.ReadCoreChannel(),
+                _app.OpenXr.Describe()));
+        }
+        catch (Exception ex)
+        {
+            return "Could not read persistent overrides: " + ex.Message;
+        }
     }
 
     private string BuildSessionTrace()

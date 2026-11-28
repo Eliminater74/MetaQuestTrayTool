@@ -560,6 +560,28 @@ public sealed class HeadsetSettingsService
         return summary;
     }
 
+    /// <summary>
+    /// Headset debug properties this tray wrote and still tracks in its recovery journal (read-only; no ADB call).
+    /// </summary>
+    public (IReadOnlyDictionary<string, string> Applied, bool Corrupt) ReadOwnedProperties()
+    {
+        if (!File.Exists(AppPaths.PropertyRecoveryFile))
+        {
+            return (new Dictionary<string, string>(), false);
+        }
+
+        var transactions = new AdbPropertyTransactionService(new AdbHeadsetPropertyStore(_adb), AppPaths.PropertyRecoveryFile);
+        if (transactions.IsRecoveryCorrupt())
+        {
+            return (new Dictionary<string, string>(), true);
+        }
+
+        var serial = transactions.StoredSerial();
+        return string.IsNullOrWhiteSpace(serial)
+            ? (new Dictionary<string, string>(), false)
+            : (transactions.TrackedAppliedValues(serial), false);
+    }
+
     private string? ReleaseOwnedExperimentalRefresh(string serial)
     {
         if (!File.Exists(AppPaths.PropertyRecoveryFile))

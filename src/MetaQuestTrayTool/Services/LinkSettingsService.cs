@@ -104,6 +104,14 @@ public sealed class LinkSettingsService
         return ReadCurrent(key);
     }
 
+    /// <summary>Stored Link overrides and whether the registry key exists at all (read-only).</summary>
+    public bool TryReadStored(out LinkSettings stored)
+    {
+        using var key = _registry.Open(writable: false);
+        stored = ReadCurrent(key);
+        return key is not null;
+    }
+
     private static LinkSettings ReadCurrent(ILinkSettingsRegistryKey? key)
     {
         if (key is null)
