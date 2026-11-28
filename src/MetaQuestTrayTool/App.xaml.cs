@@ -41,6 +41,9 @@ public partial class App : System.Windows.Application
 
     /// <summary>Set when the main tray's exit begins. Watchers must not start new automatic work after this.</summary>
     public bool IsShuttingDown { get; private set; }
+
+    /// <summary>Troubleshooting Mode — Observe Only (suspends automatic interventions, never thermal safety).</summary>
+    public AutomationPolicy Automation { get; }
     public SettingsService Settings { get; } = new();
     public LogService Log { get; } = new();
     public OculusRuntimeService Oculus { get; } = new();
@@ -128,6 +131,7 @@ public partial class App : System.Windows.Application
         SupportBundles = new SupportBundleService(this);
         SessionTrace = new SessionFlightRecorder(Log, SessionFlightRecorder.DefaultFilePath);
         SessionFlightRecorder.Current = SessionTrace;
+        Automation = new AutomationPolicy(message => Log.Info(message));
     }
 
     protected override void OnStartup(StartupEventArgs e)

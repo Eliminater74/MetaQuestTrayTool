@@ -321,6 +321,12 @@ public sealed class LinkSessionWatchService : IDisposable
             + $"ADB tweaks {(caps.AllowsHeadsetAdb ? "allowed" : "skipped")}; "
             + $"OpenXR switch {(caps.AllowsOpenXrSwitch ? "allowed" : "skipped")}.");
 
+        if (_app.Settings.Current.CloseOverlaysOnLinkConnect
+            && !_app.Automation.Allows(AutomaticAction.OverlayClose, "close the configured overlay programs on Link connect"))
+        {
+            return;
+        }
+
         var overlays = _app.OverlayClose.CloseConfiguredOverlays(status.InfoBanner);
         if (!string.IsNullOrWhiteSpace(overlays))
         {

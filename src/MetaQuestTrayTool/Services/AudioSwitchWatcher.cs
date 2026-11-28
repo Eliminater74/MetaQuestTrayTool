@@ -108,6 +108,11 @@ public sealed class AudioSwitchWatcher : IDisposable
             return;
         }
 
+        if (!_app.Automation.Allows(AutomaticAction.AudioSwitching, $"re-target VR audio to {state.Describe()}"))
+        {
+            return;
+        }
+
         var audio = _app.Settings.Current.Audio;
         var plan = _app.Audio.PlanVrRoute(audio, state.Provider);
         SessionFlightRecorder.State("audio", "NotifyPcvrProviderChanged", $"from={_provider} to={plan.Provider}", nameof(AudioSwitchWatcher));
@@ -320,6 +325,11 @@ public sealed class AudioSwitchWatcher : IDisposable
 
     private void SwitchToVr(string reason, PcvrStreamingProvider provider)
     {
+        if (!_app.Automation.Allows(AutomaticAction.AudioSwitching, $"switch Windows audio to the {PcvrSessionStateLabel(provider)} endpoints"))
+        {
+            return;
+        }
+
         var audio = _app.Settings.Current.Audio;
         var plan = _app.Audio.PlanVrRoute(audio, provider);
         if (plan.LeavesDefaultsAlone)

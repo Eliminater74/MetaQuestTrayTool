@@ -529,6 +529,12 @@ public sealed class HeadsetWatchService : IDisposable
             return;
         }
 
+        if (!_app.Automation.Allows(AutomaticAction.HeadsetAdbTweaks, "apply headset settings over ADB on connect"))
+        {
+            InvokeIfCurrent(generation, () => ApplyCadence(headsetPresent: true));
+            return;
+        }
+
         try
         {
             var result = _app.Headset.Apply(_app.Settings.Current.Headset, origin: HeadsetApplyOrigin.Automatic);

@@ -623,6 +623,7 @@ public sealed class DashToSteamVrService : IDisposable
             var status = _app.LinkConnection.Probe(includeEnumHmd: false, includeAudioLink: true);
             var meta = IsPreventDashConnect(status);
             var observation = ObserveRuntime(status);
+            _exit.ObserveOnly = _app.Automation.ObserveOnly;
 
             // After an OVRService link drop a bounded latch holds auto-launch until Link goes idle. It expires,
             // treats SteamVR started during a live Meta stream as a deliberate new run, and stops a respawn at
@@ -700,6 +701,11 @@ public sealed class DashToSteamVrService : IDisposable
 
             // Give Link a moment to settle after connect before starting SteamVR.
             _ranThisMetaSession = true;
+            if (!_app.Automation.Allows(AutomaticAction.SteamVrAutoLaunch, "start SteamVR for this Meta Link connect"))
+            {
+                return;
+            }
+
             var reason = IsPreventDashLaunchEnabled() || Settings.PreferPreventDashLaunch
                 ? "auto SteamVR (PreventDashLaunch)"
                 : "auto on Meta Link connect";
@@ -880,6 +886,7 @@ public sealed class DashToSteamVrService : IDisposable
             }
 
             var status = _app.LinkConnection.Probe(includeEnumHmd: false, includeAudioLink: true);
+            _exit.ObserveOnly = _app.Automation.ObserveOnly;
             Execute(_exit.ObserveWatch(ObserveRuntime(status), _clock.Elapsed));
         }
         catch (Exception ex)

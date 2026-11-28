@@ -182,7 +182,8 @@ public sealed class PowerWatchService : IDisposable
                 return;
             }
 
-            if (_app.IsShuttingDown)
+            if (_app.IsShuttingDown
+                || !_app.Automation.Allows(AutomaticAction.RuntimeServiceManagement, "restart OVRService after the PC woke from sleep"))
             {
                 return;
             }

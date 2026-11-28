@@ -245,7 +245,32 @@ public sealed class TrayIconHost : IDisposable
         {
             var summary = _app.SessionRecover.Recover("tray menu");
             Notify("PCVR recover", summary.Length > 120 ? summary[..117] + "…" : summary);
-        }));
+        })
+        {
+            ToolTipText = "Restarts OVRService (this interrupts a running Meta Link / Air Link stream), re-applies Link, "
+                          + "game and audio settings, and restores OpenXR after a Steam Link drop. It does not stop SteamVR."
+        });
+        var observeOnly = new ToolStripMenuItem("Troubleshooting Mode — Observe Only")
+        {
+            Name = "ObserveOnly",
+            CheckOnClick = true,
+            Checked = _app.Automation.ObserveOnly,
+            ToolTipText = "Pause the tray's automatic interventions (OVRService restarts, SteamVR start/stop, audio and "
+                          + "OpenXR switching, profiles, headset settings, overlay closing) to see whether a connection "
+                          + "problem comes from the tray or the VR runtime. Logging continues; thermal protection for "
+                          + "CPU/GPU levels already set keeps running. Ends when the tray restarts."
+        };
+        observeOnly.Click += (_, _) =>
+        {
+            _app.Automation.SetObserveOnly(observeOnly.Checked, "tray menu");
+            Notify(
+                "Troubleshooting Mode",
+                observeOnly.Checked
+                    ? "Observe Only is on: the tray watches and logs but does not intervene automatically."
+                    : "Observe Only is off: automatic handling is back on.");
+        };
+        menu.Opening += (_, _) => observeOnly.Checked = _app.Automation.ObserveOnly;
+        menu.Items.Add(observeOnly);
         menu.Items.Add(new ToolStripMenuItem("Save last-good to active profile", null, (_, _) =>
         {
             var summary = _app.SaveLastGoodToActiveProfile();

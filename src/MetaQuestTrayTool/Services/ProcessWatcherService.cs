@@ -270,6 +270,11 @@ public sealed class ProcessWatcherService : IDisposable
                 continue;
             }
 
+            if (!_app.Automation.Allows(AutomaticAction.ProfileMutation, $"apply the game profile for {processName}"))
+            {
+                return;
+            }
+
             _app.Dispatcher.Invoke(() => ApplyProfile(profile, processName));
             return;
         }

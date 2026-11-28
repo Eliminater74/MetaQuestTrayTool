@@ -151,6 +151,11 @@ public sealed class SteamLinkAssistService : IDisposable
             return;
         }
 
+        if (!_app.Automation.Allows(AutomaticAction.OpenXrSwitching, "switch OpenXR to SteamVR for this Steam Link session"))
+        {
+            return;
+        }
+
         _nudgeDoneThisSession = true;
         _openXrBeforeSwitch = openXr;
         _switchedOpenXrForSession = true;
