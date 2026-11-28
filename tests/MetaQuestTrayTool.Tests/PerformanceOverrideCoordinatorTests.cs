@@ -461,16 +461,16 @@ public sealed class PerformanceOverrideCoordinatorTests : IDisposable
     }
 
     [Fact]
-    public void OverlappingAppliesAreSerializedAndTheLastOneOwnsTheWatch()
+    public async Task OverlappingAppliesAreSerializedAndTheLastOneOwnsTheWatch()
     {
         var h = Harness();
         h.Store.WriteDelay = TimeSpan.FromMilliseconds(40);
         var first = Task.Run(() => h.Coordinator.Apply(Request(Pins((Cpu, "4"), (Gpu, "4")))));
         var second = Task.Run(() => h.Coordinator.Apply(Request(Pins((Cpu, "3"), (Gpu, "3")), HeadsetApplyOrigin.Automatic)));
-        Task.WaitAll(first, second);
+        var results = await Task.WhenAll(first, second);
 
-        Assert.Equal(PerformancePinOutcome.Applied, first.Result.Outcome);
-        Assert.Equal(PerformancePinOutcome.Applied, second.Result.Outcome);
+        Assert.Equal(PerformancePinOutcome.Applied, results[0].Outcome);
+        Assert.Equal(PerformancePinOutcome.Applied, results[1].Outcome);
         var cpu = h.Store.Read("quest", Cpu);
         var gpu = h.Store.Read("quest", Gpu);
         Assert.Equal(cpu, gpu);

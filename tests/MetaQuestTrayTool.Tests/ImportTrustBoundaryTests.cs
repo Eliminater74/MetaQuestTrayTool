@@ -131,7 +131,7 @@ public class ImportTrustBoundaryTests
         Assert.Equal(new HeadsetSettings().RefreshRate, settings.Headset.RefreshRate);
         Assert.Equal(new HeadsetSettings().Ffr, settings.Headset.Ffr);
         Assert.Equal(3, review.Corrected.Count(text => text.Contains("unknown value", StringComparison.Ordinal)));
-        Assert.Empty(HeadsetSettingsService.PerformanceOverrides(settings.Headset).Where(pair => pair.Key.EndsWith("cpuLevel", StringComparison.Ordinal)));
+        Assert.DoesNotContain(HeadsetSettingsService.PerformanceOverrides(settings.Headset), pair => pair.Key.EndsWith("cpuLevel", StringComparison.Ordinal));
     }
 
     [Fact]
