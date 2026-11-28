@@ -43,6 +43,7 @@ public sealed class DashToSteamVrService : IDisposable
     private bool _wasMetaSession;
     private CancellationTokenSource? _ovrDropCts;
     private Task? _ovrDropTask;
+    private volatile OvrLinkDropResult? _lastRecovery;
     private string? _lastNotArmedMessage;
 
     private int _streamingConfirmPolls;
@@ -136,6 +137,9 @@ public sealed class DashToSteamVrService : IDisposable
 
     /// <summary>Exit-watch state, for the Status page, diagnostics and tests.</summary>
     public SteamVrExitPhase ExitPhase => _exit.Phase;
+
+    /// <summary>Result of the last OVRService link-drop recovery this run (null when none ran).</summary>
+    public OvrLinkDropResult? LastRecovery => _lastRecovery;
 
     /// <summary>
     /// SteamVR-exit → OVRService drop. Armed only for SteamVR running over a live Meta Link stream
@@ -918,29 +922,36 @@ public sealed class DashToSteamVrService : IDisposable
         _ovrDropTask = Task.Run(() =>
         {
             var started = Stopwatch.GetTimestamp();
-            string result;
+            OvrLinkDropResult result;
             try
             {
-                result = _app.Oculus.RestartForLinkDrop(OvrHoldForLinkDrop, token);
-            }
-            catch (OperationCanceledException)
-            {
-                result = "Cancelled before OVRService was stopped; nothing changed.";
+                result = _app.Oculus.RunLinkDrop(OvrHoldForLinkDrop, token);
             }
             catch (Exception ex)
             {
-                result = "OVRService recovery failed: " + ex.Message;
+                result = new OvrLinkDropResult(OvrLinkDropOutcome.StartFailed, "OVRService recovery failed: " + ex.Message);
             }
 
             _app.LinkConnection.InvalidateCache();
             var elapsed = Stopwatch.GetElapsedTime(started);
-            var summary = $"SteamVR exit recovery #{operationId} finished after {elapsed.TotalSeconds:0.0}s. {result}";
+            var summary = $"SteamVR exit recovery #{operationId} ({result.Outcome}) finished after {elapsed.TotalSeconds:0.0}s. {result.Summary}";
+            _lastRecovery = result;
+            if (result.LeftServiceStopped)
+            {
+                // Written from this thread so the line reaches app.log even when the dispatcher is shutting down.
+                _app.Log.Warn(summary);
+            }
+
             try
             {
                 _app.Dispatcher.BeginInvoke(() =>
                 {
                     _exit.RecoveryCompleted(operationId, _clock.Elapsed);
-                    _app.Log.Info(summary);
+                    if (!result.LeftServiceStopped)
+                    {
+                        _app.Log.Info(summary);
+                    }
+
                     if (!token.IsCancellationRequested && _app.Settings.Current.ShowNotifications)
                     {
                         _app.TrayNotify("SteamVR exit", summary);

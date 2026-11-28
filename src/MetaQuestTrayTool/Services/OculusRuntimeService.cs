@@ -208,13 +208,25 @@ public sealed class OculusRuntimeService
         return "Meta reset OVRService to Automatic — re-applied Manual-at-boot preference. " + result;
     }
 
-    public string Start() => ChangeState(start: true, TimeSpan.FromSeconds(30));
+    /// <summary>
+    /// One OVRService mutation at a time (start, stop, restart, link-drop recovery). Callers that find another
+    /// mutation running get a "busy" answer instead of an overlapping stop/start cycle.
+    /// </summary>
+    private readonly ServiceMutationGate _mutation = new();
+    private static readonly TimeSpan MutationQueueWait = TimeSpan.FromSeconds(2);
+
+    /// <summary>True while a start, stop, restart or link-drop recovery is running.</summary>
+    public bool IsMutationInProgress => _mutation.IsBusy;
+
+    public string Start() => Gated("start", () => ChangeState(start: true, TimeSpan.FromSeconds(30)));
     public string Stop() => Stop(TimeSpan.FromSeconds(30));
 
     /// <summary>Exit uses a shorter wait so a stuck service cannot hold the tray open for the full control timeout.</summary>
-    public string Stop(TimeSpan wait) => ChangeState(start: false, wait);
+    public string Stop(TimeSpan wait) => Gated("stop", () => ChangeState(start: false, wait));
 
-    public string Restart()
+    public string Restart() => Gated("restart", RestartCore);
+
+    private string RestartCore()
     {
         Refresh();
         if (!ServiceExists)
@@ -224,7 +236,7 @@ public sealed class OculusRuntimeService
 
         if (IsServiceRunning)
         {
-            var stopResult = Stop();
+            var stopResult = ChangeState(start: false, TimeSpan.FromSeconds(30));
             if (IsServiceActionFailure(stopResult))
             {
                 return stopResult;
@@ -237,71 +249,82 @@ public sealed class OculusRuntimeService
             }
         }
 
-        return Start();
+        return ChangeState(start: true, TimeSpan.FromSeconds(30));
+    }
+
+    private string Gated(string operation, Func<string> action)
+    {
+        if (_mutation.TryRun(action, MutationQueueWait, out var result))
+        {
+            return result;
+        }
+
+        SessionFlightRecorder.State("ovrservice", "Busy", $"operation={operation}", nameof(OculusRuntimeService));
+        return $"{ServiceName} {operation} skipped: another {ServiceName} operation (for example a SteamVR exit "
+               + "recovery) is still running. Try again in a few seconds.";
     }
 
     /// <summary>
     /// Stop OVRService, hold it down so Air Link / wired Link fully drops, then start again.
     /// Used after SteamVR exits under PreventDashLaunch (no Dash) so the headset can return to Quest Home
-    /// instead of a black void.
+    /// instead of a black void. See <see cref="OvrLinkDropSequence"/> for the ownership rules.
     /// </summary>
-    public string RestartForLinkDrop(TimeSpan? settleDelay = null, CancellationToken cancellationToken = default)
+    public string RestartForLinkDrop(TimeSpan? settleDelay = null, CancellationToken cancellationToken = default) =>
+        RunLinkDrop(settleDelay.GetValueOrDefault(OvrLinkDropSequence.MinimumHold), cancellationToken).Summary;
+
+    public OvrLinkDropResult RunLinkDrop(TimeSpan hold, CancellationToken cancellationToken)
     {
         Refresh();
         if (!ServiceExists)
         {
-            return $"{ServiceName} was not found.";
+            return new OvrLinkDropResult(OvrLinkDropOutcome.NotInstalled, $"{ServiceName} was not found.");
         }
 
-        var settle = settleDelay.GetValueOrDefault(TimeSpan.FromSeconds(10));
-        if (settle < TimeSpan.FromSeconds(10))
+        if (!_mutation.TryRun(() => RunLinkDropCore(hold, cancellationToken), TimeSpan.Zero, out var result))
         {
-            settle = TimeSpan.FromSeconds(10);
+            SessionFlightRecorder.State("ovrservice", "Busy", "operation=RestartForLinkDrop", nameof(OculusRuntimeService));
+            return new OvrLinkDropResult(OvrLinkDropOutcome.Busy,
+                $"Another {ServiceName} operation is running; the link-drop recovery was skipped.");
         }
 
+        return result;
+    }
+
+    private OvrLinkDropResult RunLinkDropCore(TimeSpan hold, CancellationToken cancellationToken)
+    {
         SessionFlightRecorder.Mutation(
             "ovrservice",
             "RestartForLinkDrop",
-            $"holdSeconds={(int)settle.TotalSeconds}",
+            $"holdSeconds={(int)Math.Max(hold.TotalSeconds, OvrLinkDropSequence.MinimumHold.TotalSeconds)}",
             nameof(OculusRuntimeService));
+        var clock = Stopwatch.StartNew();
+        var result = OvrLinkDropSequence.Run(
+            new ServiceControl(this),
+            hold,
+            cancellationToken,
+            () => clock.Elapsed,
+            static (duration, token) => token.WaitHandle.WaitOne(duration));
+        SessionFlightRecorder.Mutation(
+            "ovrservice",
+            "RestartForLinkDrop.Result",
+            $"outcome={result.Outcome} stop={result.StopDuration.TotalSeconds:0.0}s hold={result.HoldDuration.TotalSeconds:0.0}s "
+            + $"start={result.StartDuration.TotalSeconds:0.0}s",
+            nameof(OculusRuntimeService));
+        return result;
+    }
 
-        var parts = new List<string>();
-
-        if (IsServiceRunning)
+    /// <summary>Ungated control for the link-drop sequence (the caller holds the mutation gate).</summary>
+    private sealed class ServiceControl(OculusRuntimeService owner) : IOvrServiceControl
+    {
+        public bool IsRunning()
         {
-            var stopResult = Stop();
-            parts.Add(stopResult);
-            if (stopResult.Contains("denied", StringComparison.OrdinalIgnoreCase))
-            {
-                return stopResult;
-            }
-        }
-        else
-        {
-            parts.Add($"{ServiceName} already stopped.");
-        }
-
-        Refresh(force: true);
-        if (IsServiceRunning)
-        {
-            parts.Add($"{ServiceName} did not stop; cannot hold it down for Link drop.");
-            return string.Join(" ", parts);
-        }
-
-        var remaining = settle;
-        while (remaining > TimeSpan.Zero)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var slice = remaining > TimeSpan.FromMilliseconds(200) ? TimeSpan.FromMilliseconds(200) : remaining;
-            Thread.Sleep(slice);
-            remaining -= slice;
+            owner.Refresh(force: true);
+            return owner.IsServiceRunning;
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
+        public string Stop(TimeSpan wait) => owner.ChangeState(start: false, wait);
 
-        parts.Add(Start());
-        parts.Add($"Held {ServiceName} stopped {(int)settle.TotalSeconds}s so Link can drop for Quest Home.");
-        return string.Join(" ", parts);
+        public string Start(TimeSpan wait) => owner.ChangeState(start: true, wait);
     }
 
     /// <summary>
@@ -578,4 +601,31 @@ public sealed class OculusRuntimeService
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+}
+
+/// <summary>Single-flight gate: one mutation at a time; a caller that cannot enter within the wait gets <c>false</c>.</summary>
+internal sealed class ServiceMutationGate
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public bool IsBusy => _gate.CurrentCount == 0;
+
+    public bool TryRun<T>(Func<T> action, TimeSpan wait, out T result)
+    {
+        if (!_gate.Wait(wait))
+        {
+            result = default!;
+            return false;
+        }
+
+        try
+        {
+            result = action();
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 }
