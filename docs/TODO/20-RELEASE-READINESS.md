@@ -20,21 +20,25 @@ Releases are the developer's decision. This audit did not change the version, cr
 - **Description:** See AUD-004. Needs HW-015 before the next release.
 
 ### REL-002 · Released beta.1 updater cannot reach the next 1.2.0 build
-- **Priority / Status:** P1 · BLOCKED (developer decision)
-- **Description:** Read from tag `v1.2.0-beta.1` (`81f2d88`):
-  - `CheckLatestAsync` rejects any tag that is not exactly `vX.Y.Z` ("invalid version tag").
-  - It parses its own version `1.2.0-beta.1` as `1.2.0` and offers an update only when `LatestVersion > CurrentVersion`.
-  - It downloads only `MetaQuestTrayTool-Setup-{Major}.{Minor}.{Build}.exe`.
-
-  So for beta.1 users:
+- **Priority / Status:** P1 · READY FOR IMPLEMENTATION (developer decision 2026-11-28: next public release is **v1.2.1**, no beta suffix; publishing is a separate, developer-authorized task)
+- **Released behavior, re-read from tag `v1.2.0-beta.1` (`81f2d88`) in Phase 2:**
+  - `CheckLatestAsync` reads `/releases/latest`. A release marked prerelease, or a tag with a suffix, is treated as **"up to date"** (it returns the current version; it does not show an error, as an earlier version of this item said).
+  - Otherwise the tag must match `^v\d+\.\d+\.\d+$`; the installed `1.2.0-beta.1` parses as `1.2.0`, and an update is offered only when the published number is greater.
+  - The asset must be exactly `MetaQuestTrayTool-Setup-{Major}.{Minor}.{Build}.exe` under `https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/{tag}/`, with a GitHub `sha256:` digest and a size.
 
   | Next public tag | What beta.1's updater does |
   | --- | --- |
-  | `v1.2.0-beta.2` | Error: invalid version tag. Manual download needed. |
-  | `v1.2.0` | "You are on the latest version" (1.2.0 is not greater than 1.2.0). Manual download needed. |
-  | `v1.2.1` or later (stable tag) | Offered and installed. Asset `MetaQuestTrayTool-Setup-1.2.1.exe` matches the old rule. |
-- **Recommendation:** If beta.1 users should update in-app, publish the next stable as `v1.2.1` or later. If the next public build must be `v1.2.0` or `v1.2.0-beta.2`, say clearly in the release notes, README, and announcement that beta.1 users must download it manually.
-- **Acceptance:** Release notes state which path applies; REL-003 performed from an installed beta.1.
+  | `v1.2.0-beta.2` or any suffixed tag | "You are on the latest version". Manual download needed. |
+  | `v1.2.0` | "You are on the latest version" (1.2.0 is not greater than 1.2.0). |
+  | **`v1.2.1`** (chosen) | Offered and installed, if the checklist below holds. |
+- **v1.2.1 publishing checklist (for the release task, not done here):**
+  1. `Directory.Build.props`: `Version` `1.2.1`, `AssemblyVersion`/`FileVersion` `1.2.1.0`; installer `MyAppVersion` `1.2.1`; `CHANGELOG.md` `[Unreleased]` → `[1.2.1] - <date>`.
+  2. Tag exactly `v1.2.1` (no suffix, lower-case `v`).
+  3. GitHub release **not** marked prerelease and marked **latest** (beta.1 reads `/releases/latest` and skips prereleases).
+  4. Asset named exactly `MetaQuestTrayTool-Setup-1.2.1.exe`, uploaded to that release so GitHub records its `digest` (`sha256:`) and size; no second asset with a similar name.
+  5. Release notes: the v1.1.37 updater (read from tag `v1.1.37`: same `^v\d+\.\d+\.\d+$` tag rule, same `Setup-{X.Y.Z}.exe` name, digest required) and the beta.1 updater both accept this release, so both can update in-app; experimental features remain opt-in and hardware-unverified (REL-005).
+  6. REL-003 / HW-015: install beta.1, then update in-app to the candidate published to a draft or a fork.
+- **Tests:** `NumericReleasePolicyTests` model the released beta.1 rules and assert the current updater offers v1.2.1 to beta.1 and expects the same asset name; release candidates and malformed tags are still handled.
 
 ### REL-003 · Updater end-to-end test before release
 - **Priority / Status:** P1 · PLANNED (manual)
@@ -51,3 +55,10 @@ Releases are the developer's decision. This audit did not change the version, cr
 ### REL-006 · Prerelease channel setting
 - **Priority / Status:** P4 · PLANNED
 - **Description:** Today the updater follows `/releases/latest` only. If betas will again be published as GitHub prereleases, add an opt-in "include prereleases" setting that reads `/releases` and filters by `IsReleaseTag`; keep stable-only as the default.
+
+### REL-007 · Installer integrity versus authenticity
+- **Priority / Status:** P2 · DOCUMENTED (review 2026-11-28); signing still SEC-005
+- **Finding:** The updater checks the asset name derived from the tag, the exact release-download path on github.com (HTTPS, default port, no query), the size from release metadata (and the HTTP Content-Length when present), and SHA-256 against the GitHub-provided asset `digest`; it writes to a private temp directory with `FileMode.CreateNew`, deletes a partial or mismatched file, and re-verifies and locks the file until launch. Redirects to GitHub's download host are followed by HttpClient; the hash, not the redirect host, is what is trusted.
+- **Limitation:** the digest and the file come from the same GitHub release, so this proves the download matches what was uploaded, not who uploaded it. A compromised GitHub account or release could ship a matching hash. Installers are not Authenticode-signed (SEC-005, blocked on budget); the updater does not claim a signature.
+- **Possible improvement (not implemented):** publish a detached signature or a hash in a second channel the attacker would also need to control, and verify it before launch.
+

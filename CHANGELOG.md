@@ -8,6 +8,8 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 
 ## [Unreleased]
 
+Planned as **v1.2.1** (numeric, no beta suffix). The in-app updaters in v1.1.37 and v1.2.0-beta.1 both accept a `v1.2.1` release that is marked latest (not prerelease) with the asset `MetaQuestTrayTool-Setup-1.2.1.exe`. The version has not been changed and nothing has been published.
+
 ### Changed
 - **Thermal protection now covers the standard CPU and GPU levels 0–4**, not only experimental GPU level 7. Meta documents that any pinned level overrides the one-level reduction Horizon OS applies under severe thermal throttling. A pin is now written only after battery temperature and Android thermal status pass the same check the watch uses; it is snapshotted and read back, and while it stays pinned the app samples battery temperature and thermal status every 20 seconds (one ADB process per sample). The pin is removed, restoring the previous value or clearing it when it was unset, at thermal status 3 (severe) or higher, at 45 °C battery temperature, when a reading is missing, stale, or the headset stops answering, and when the tray exits. 45 °C is an application gate on battery temperature, not CPU or GPU junction temperature. Nothing is sampled while no level is pinned. The Headset page shows what is pinned and the last reading under the CPU/GPU boxes. Not yet confirmed on a headset.
 - After thermal protection removes a level, **Apply when headset connects** and game profiles no longer pin it again; **Apply to headset now** does. Before, apply-on-connect re-applied GPU level 7 after a thermal trip. A clean tray exit still allows standard levels to be applied again on the next connection; experimental GPU level 7 keeps its stricter rule.

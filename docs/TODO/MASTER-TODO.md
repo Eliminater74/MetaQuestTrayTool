@@ -22,7 +22,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 
 | # | Stage | Key items | Depends on | Why this position |
 | --- | --- | --- | --- | --- |
-| 1 | Existing defect corrections | AUD-001…011 (done), REL-002 decision, REL-003, GPU-008, GPU-009, SEC-003, SEC-006, TEL-002 | — | Correctness and safety before features. REL-002 decides how beta.1 users get the next build. |
+| 1 | Existing defect corrections | AUD-001…034 (done), REL-002 decided (v1.2.1), REL-003, GPU-008, GPU-009, SEC-003, SEC-006, TEL-002 | — | Correctness and safety before features. REL-002 decides how beta.1 users get the next build. |
 | 2 | UI and theme | UI-004…UI-010, TST-001 | — | Small, low-risk, visible to every user. |
 | 3 | Hardware validation of shipped experiments | HW-002…HW-005, HW-008, HW-009, OVL-001/HW-014 | Testers | GPU level 7, 144/207 Hz, and the overlay must not stay "experimental, unverified" indefinitely. |
 | 4 | Capability discovery | CAP-001, CAP-004, CAP-005, UI-009, LEG-001 | Stage 3 data for verified states | The UI and every later optimization need an honest per-device capability model. |
@@ -174,11 +174,12 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | TST-004 | Settings import end-to-end without touching %AppData% | P3 | COMPLETED (isolation) | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-005 | WPF STA tests run in one non-parallel collection | P2 | COMPLETED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | REL-001 | Updater accepts the beta installer name | P1 | AUTOMATED TESTS PASSED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
-| REL-002 | Released beta.1 updater cannot reach the next 1.2.0 build | P1 | BLOCKED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-002 | Released beta.1 updater cannot reach the next 1.2.0 build | P1 | READY FOR IMPLEMENTATION (v1.2.1 decided) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-003 | Updater end-to-end test before release | P1 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-004 | Version and changelog consistency check in CI | P3 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-005 | Release notes discipline | P2 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-006 | Prerelease channel setting | P4 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-007 | Installer integrity versus authenticity | P2 | DOCUMENTED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | HW-001 | Model strings and capability report for each headset variant | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-002 | Standard CPU/GPU levels 0–4 apply, read back, and clear after reboot | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-003 | Restore of an originally unset `debug.oculus.gpuLevel`: after apply 7 → restore, `getprop` is empty and VrApi shows dynamic levels | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
