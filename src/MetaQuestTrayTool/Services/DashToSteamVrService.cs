@@ -247,51 +247,77 @@ public sealed class DashToSteamVrService : IDisposable
         }
 
         OnUi(_exit.ClearLatchForExplicitStart);
-        var parts = new List<string> { "PreventDashLaunch is on — Dash blocked via registry." };
-
         if (!reason.StartsWith("auto", StringComparison.OrdinalIgnoreCase))
         {
             _app.HeadsetAnnouncer.AnnounceSteamVrStarting();
         }
 
-        if (Settings.SwitchOpenXrToSteamVr)
-        {
-            var openXr = _app.OpenXr.ReadActiveKind();
-            if (openXr != OpenXrRuntimeKind.SteamVr)
-            {
-                parts.Add(_app.OpenXr.Set(OpenXrRuntimeKind.SteamVr));
-            }
-            else
-            {
-                parts.Add("OpenXR already SteamVR.");
-            }
-
-            PcvrSetup.SyncSavedOpenXrToSetup(_app);
-        }
-
-        parts.Add(LaunchSteamVr(restartIfRunning: restartSteamVrIfRunning));
-        var steamVrLaunchedOrRunning = IsSteamVrSessionHealthy()
-            || parts[^1].Contains("Started SteamVR", StringComparison.OrdinalIgnoreCase)
-            || parts[^1].Contains("already running", StringComparison.OrdinalIgnoreCase);
-
-        if (Settings.RestartOvrServiceWhenSteamVrExits && steamVrLaunchedOrRunning)
-        {
-            var source = reason.StartsWith("auto", StringComparison.OrdinalIgnoreCase)
-                ? SteamVrArmSource.AutoLaunch
-                : SteamVrArmSource.Manual;
-            var observation = ObserveRuntime(TryProbe());
-            OnUi(() => ApplyArm(source, observation));
-            parts.Add("Will restart OVRService if SteamVR exits while Meta Link is still streaming.");
-        }
-
-        var summary = string.Join(" ", parts.Where(part => !string.IsNullOrWhiteSpace(part))).Trim();
-        _app.Log.Info($"Dash → SteamVR ({reason}): {summary}");
+        var (openXr, openXrProblem) = PrepareOpenXr();
+        var start = LaunchSteamVr(restartIfRunning: restartSteamVrIfRunning);
+        var ovrApplies = ArmAfterStart(reason.StartsWith("auto", StringComparison.OrdinalIgnoreCase)
+            ? SteamVrArmSource.AutoLaunch
+            : SteamVrArmSource.Manual, start.Running);
+        var summary = SteamVrStartSummary.Compose(start.Summary, preventDashBlocked: true, openXr, openXrProblem, ovrApplies);
+        LogStart($"Dash → SteamVR ({reason})", summary, start);
         if (_app.Settings.Current.ShowNotifications)
         {
             _app.TrayNotify("Dash → SteamVR", summary);
         }
 
         return summary;
+    }
+
+    /// <summary>Switches OpenXR to SteamVR when that option is on; reports what happened without repeating it.</summary>
+    private (OpenXrPreparation State, string? Problem) PrepareOpenXr()
+    {
+        if (!Settings.SwitchOpenXrToSteamVr)
+        {
+            return (OpenXrPreparation.NotManaged, null);
+        }
+
+        OpenXrPreparation state;
+        string? problem = null;
+        if (_app.OpenXr.ReadActiveKind() == OpenXrRuntimeKind.SteamVr)
+        {
+            state = OpenXrPreparation.AlreadySteamVr;
+        }
+        else
+        {
+            var result = _app.OpenXr.Set(OpenXrRuntimeKind.SteamVr);
+            state = _app.OpenXr.ReadActiveKind() == OpenXrRuntimeKind.SteamVr
+                ? OpenXrPreparation.SwitchedToSteamVr
+                : OpenXrPreparation.Problem;
+            problem = state == OpenXrPreparation.Problem ? result : null;
+        }
+
+        PcvrSetup.SyncSavedOpenXrToSetup(_app);
+        return (state, problem);
+    }
+
+    /// <summary>
+    /// Arms the exit watch for a SteamVR start and says whether the OVRService restart actually applies now: only
+    /// when Dash is blocked, Meta Link is streaming and Steam Link does not own the session.
+    /// </summary>
+    private bool ArmAfterStart(SteamVrArmSource source, bool steamVrRunning)
+    {
+        if (!Settings.RestartOvrServiceWhenSteamVrExits || !steamVrRunning || !IsPreventDashLaunchEnabled())
+        {
+            return false;
+        }
+
+        var observation = ObserveRuntime(TryProbe());
+        OnUi(() => ApplyArm(source, observation));
+        return observation.MetaLinkStreaming && !observation.SteamLinkEvidence;
+    }
+
+    private void LogStart(string label, string summary, SteamVrStartOutcome start)
+    {
+        _app.Log.Info($"{label}: {summary}");
+        if (!string.IsNullOrWhiteSpace(start.LogDetail))
+        {
+            // Raw helper / launcher diagnostics stay in the log; the notification uses fixed wording.
+            _app.Log.Info($"{label} launch detail: {start.LogDetail}");
+        }
     }
 
     /// <summary>
@@ -303,34 +329,11 @@ public sealed class DashToSteamVrService : IDisposable
         OnUi(_exit.ClearLatchForExplicitStart);
         _app.HeadsetAnnouncer.AnnounceSteamVrStarting();
 
-        var parts = new List<string>();
-        if (Settings.SwitchOpenXrToSteamVr)
-        {
-            var openXr = _app.OpenXr.ReadActiveKind();
-            if (openXr != OpenXrRuntimeKind.SteamVr)
-            {
-                parts.Add(_app.OpenXr.Set(OpenXrRuntimeKind.SteamVr));
-            }
-
-            PcvrSetup.SyncSavedOpenXrToSetup(_app);
-        }
-
-        parts.Add(LaunchSteamVr());
-        var steamVrLaunchedOrRunning = IsSteamVrSessionHealthy()
-            || parts[^1].Contains("Started SteamVR", StringComparison.OrdinalIgnoreCase)
-            || parts[^1].Contains("already running", StringComparison.OrdinalIgnoreCase);
-
-        if (IsPreventDashLaunchEnabled()
-            && Settings.RestartOvrServiceWhenSteamVrExits
-            && steamVrLaunchedOrRunning)
-        {
-            var observation = ObserveRuntime(TryProbe());
-            OnUi(() => ApplyArm(SteamVrArmSource.Manual, observation));
-            parts.Add("Will restart OVRService if SteamVR exits while Meta Link is still streaming.");
-        }
-
-        var summary = string.Join(" ", parts.Where(part => !string.IsNullOrWhiteSpace(part))).Trim();
-        _app.Log.Info($"Start SteamVR ({reason}): {summary}");
+        var (openXr, openXrProblem) = PrepareOpenXr();
+        var start = LaunchSteamVr();
+        var ovrApplies = ArmAfterStart(SteamVrArmSource.Manual, start.Running);
+        var summary = SteamVrStartSummary.Compose(start.Summary, IsPreventDashLaunchEnabled(), openXr, openXrProblem, ovrApplies);
+        LogStart($"Start SteamVR ({reason})", summary, start);
         if (_app.Settings.Current.ShowNotifications)
         {
             _app.TrayNotify("SteamVR", summary);
@@ -1092,7 +1095,12 @@ public sealed class DashToSteamVrService : IDisposable
         });
     }
 
-    private string LaunchSteamVr(bool restartIfRunning = false)
+    /// <param name="Summary">Notification-safe text.</param>
+    /// <param name="Running">SteamVR is running or starting after the call.</param>
+    /// <param name="LogDetail">Raw diagnostics for the log (helper and launcher detail), or null.</param>
+    private readonly record struct SteamVrStartOutcome(string Summary, bool Running, string? LogDetail);
+
+    private SteamVrStartOutcome LaunchSteamVr(bool restartIfRunning = false)
     {
         var (action, reason) = SteamVrLaunchPolicy.Decide(CaptureLaunchState(), restartIfRunning);
         SessionFlightRecorder.State("steamvr-launch", action.ToString(), reason, nameof(DashToSteamVrService));
@@ -1100,8 +1108,9 @@ public sealed class DashToSteamVrService : IDisposable
         {
             case SteamVrLaunchAction.AlreadyRunning:
             case SteamVrLaunchAction.AlreadyStarting:
+                return new SteamVrStartOutcome(reason, Running: true, LogDetail: null);
             case SteamVrLaunchAction.LeaveSteamLinkRuntime:
-                return reason;
+                return new SteamVrStartOutcome(reason, Running: false, LogDetail: null);
         }
 
         var notes = new List<string>();
@@ -1109,16 +1118,19 @@ public sealed class DashToSteamVrService : IDisposable
         {
             if (!_app.Automation.Allows(AutomaticAction.ProcessTermination, "stop SteamVR processes before starting SteamVR (" + reason + ")"))
             {
-                return "Observe-only: SteamVR processes were left running; SteamVR was not restarted.";
+                return new SteamVrStartOutcome("Observe-only: SteamVR processes were left running; SteamVR was not restarted.", false, null);
             }
 
             notes.Add(StopSteamVrRuntime(reason));
         }
 
-        if (SessionHelperClient.TryLaunchSteamVr(out var started))
+        // One start path at a time: the steam:// start (helper, or the Explorer-token fallback only when the helper
+        // provably did not start it), then vrstartup.exe only if nothing was started.
+        var launch = SessionHelperClient.LaunchSteamVr();
+        if (launch.Started)
         {
-            notes.Add("Started SteamVR. " + started);
-            return string.Join(" ", notes);
+            notes.Add(SteamVrStartSummary.StartLine(launch));
+            return new SteamVrStartOutcome(string.Join(" ", notes), true, launch.Warning is null ? null : launch.Detail);
         }
 
         var paths = TryResolveSteamVrPaths();
@@ -1129,12 +1141,12 @@ public sealed class DashToSteamVrService : IDisposable
                 Path.GetDirectoryName(paths.Value.StartupPath),
                 out var exeDetail))
         {
-            notes.Add($"Started SteamVR ({Path.GetFileName(paths.Value.StartupPath)}). " + exeDetail);
-            return string.Join(" ", notes);
+            notes.Add($"Started SteamVR ({Path.GetFileName(paths.Value.StartupPath)}). Warning: the steam:// start did not go through, so vrstartup.exe was started directly.");
+            return new SteamVrStartOutcome(string.Join(" ", notes), true, launch.Detail + " | " + exeDetail);
         }
 
-        notes.Add("Could not start SteamVR: " + started);
-        return string.Join(" ", notes);
+        notes.Add(SteamVrStartSummary.StartLine(launch));
+        return new SteamVrStartOutcome(string.Join(" ", notes), false, launch.Detail);
     }
 
     /// <summary>

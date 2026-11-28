@@ -12,10 +12,66 @@ namespace MetaQuestTrayTool.Services;
 /// logged-on user. Steam-family launches skip the helper when <c>steam.exe</c> is already
 /// elevated so SteamVR matches that Steam instance.
 /// </summary>
+/// <summary>What happened to one request sent to the session helper.</summary>
+public enum HelperSendOutcome
+{
+    /// <summary>The helper answered OK.</summary>
+    Ok,
+
+    /// <summary>The request never reached the helper (no connection, write failed). Nothing was started.</summary>
+    NotDelivered,
+
+    /// <summary>The helper answered ERR. Nothing was started by the helper.</summary>
+    RejectedByHelper,
+
+    /// <summary>The request was delivered but no answer came in time. The helper may be starting the program now.</summary>
+    Unconfirmed
+}
+
+public readonly record struct HelperSendResult(HelperSendOutcome Outcome, string Detail);
+
+/// <summary>
+/// Result of starting a program as the logged-on user. <see cref="Warning"/> is a fixed, notification-safe phrase
+/// (no raw helper text, which could contain words like "failed" and turn a successful start into an error toast);
+/// <see cref="Detail"/> is the full diagnostic text for the log.
+/// </summary>
+public readonly record struct HelperLaunchResult(bool Started, bool Confirmed, bool UsedFallback, string? Warning, string Detail)
+{
+    public string Describe() => Started
+        ? Warning is null ? Detail : $"{Detail} Warning: {Warning}."
+        : Detail;
+}
+
 public static class SessionHelperClient
 {
-    private static readonly TimeSpan PipeConnectTimeout = TimeSpan.FromMilliseconds(800);
-    private static readonly TimeSpan PipeReplyTimeout = TimeSpan.FromMilliseconds(800);
+    /// <summary>Connect wait. The helper re-arms its pipe between requests; 800 ms (before Phase 4) was too tight.</summary>
+    private static readonly TimeSpan PipeConnectTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>PING / PID / QUIT answer immediately.</summary>
+    private static readonly TimeSpan PipeReplyTimeout = TimeSpan.FromSeconds(1);
+
+    /// <summary>A launch answers after ShellExecute / CreateProcess returns, which can take seconds while Steam starts.</summary>
+    internal static readonly TimeSpan LaunchReplyTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>Total wait for a freshly started helper to answer PING.</summary>
+    private static readonly TimeSpan HelperStartupBudget = TimeSpan.FromSeconds(8);
+
+    /// <summary>
+    /// Whether a direct (non-helper) launch may follow a helper result without risking a second copy of the program:
+    /// only when the helper provably did not start it. After <see cref="HelperSendOutcome.Unconfirmed"/> it may be
+    /// starting right now.
+    /// </summary>
+    internal static bool FallbackIsSafe(HelperSendOutcome outcome) =>
+        outcome is HelperSendOutcome.NotDelivered or HelperSendOutcome.RejectedByHelper;
+
+    /// <summary>Notification-safe wording for a helper problem (see <see cref="HelperLaunchResult"/>).</summary>
+    internal static string WarningFor(HelperSendOutcome outcome) => outcome switch
+    {
+        HelperSendOutcome.NotDelivered => "the session helper did not accept the request in time, so the Explorer-token start was used",
+        HelperSendOutcome.RejectedByHelper => "the session helper refused the request, so the Explorer-token start was used",
+        HelperSendOutcome.Unconfirmed => $"the session helper did not confirm the start within {LaunchReplyTimeout.TotalSeconds:0} s; it may still be starting it, so no second start was made",
+        _ => string.Empty
+    };
 
     public static bool IsSteamRunningElevated() =>
         UnelevatedProcessLauncher.TryGetNamedProcessElevated("steam", out var elevated) && elevated;
@@ -38,6 +94,7 @@ public static class SessionHelperClient
 
     public static string EnsureRunning()
     {
+        var clock = Stopwatch.StartNew();
         if (TryPing(out _))
         {
             return "Session helper already running (normal user).";
@@ -68,32 +125,43 @@ public static class SessionHelperClient
             return "Could not start session helper: " + startDetail;
         }
 
-        for (var i = 0; i < 15; i++)
+        string ping;
+        do
         {
             Thread.Sleep(200);
-            if (TryPing(out _))
+            if (TryPing(out ping))
             {
-                return "Started session helper (normal user, " + startDetail + ").";
+                return $"Started session helper in {clock.Elapsed.TotalSeconds:0.0}s (normal user, {startDetail}).";
             }
         }
+        while (clock.Elapsed < HelperStartupBudget);
 
-        TryPing(out var ping);
-        return "Session helper started but did not answer (" + startDetail + " / " + ping + ").";
+        return $"Session helper started but did not answer within {HelperStartupBudget.TotalSeconds:0}s ({startDetail} / {ping}).";
     }
 
     public static bool TryLaunchSteamVr(out string detail) =>
         TryLaunchUri("steam://run/250820", out detail);
 
+    /// <summary>Starts SteamVR (steam://run/250820) as the logged-on user with a structured result.</summary>
+    public static HelperLaunchResult LaunchSteamVr() =>
+        Launch(
+            steamFamily: true,
+            helperCommand: "URI64\t" + Encode("steam://run/250820"),
+            fileName: "steam://run/250820",
+            arguments: null,
+            workingDirectory: null);
+
     public static bool TryLaunchUri(string uri, out string detail)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(uri);
-        return TryLaunch(
+        var result = Launch(
             LooksLikeSteamFamily(uri: uri),
             helperCommand: "URI64\t" + Encode(uri),
             fileName: uri,
             arguments: null,
-            workingDirectory: null,
-            out detail);
+            workingDirectory: null);
+        detail = result.Describe();
+        return result.Started;
     }
 
     public static bool TryLaunchExe(
@@ -103,7 +171,7 @@ public static class SessionHelperClient
         out string detail)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        return TryLaunch(
+        var result = Launch(
             LooksLikeSteamFamily(exePath: path),
             helperCommand: "EXE64\t"
                            + Encode(path) + "\t"
@@ -111,8 +179,9 @@ public static class SessionHelperClient
                            + Encode(workingDirectory),
             fileName: path,
             arguments: arguments,
-            workingDirectory: workingDirectory,
-            out detail);
+            workingDirectory: workingDirectory);
+        detail = result.Describe();
+        return result.Started;
     }
 
     public static void RequestQuit()
@@ -216,13 +285,12 @@ public static class SessionHelperClient
         return string.Join(Environment.NewLine, lines);
     }
 
-    private static bool TryLaunch(
+    private static HelperLaunchResult Launch(
         bool steamFamily,
         string helperCommand,
         string fileName,
         string? arguments,
-        string? workingDirectory,
-        out string detail)
+        string? workingDirectory)
     {
         if (!ShouldUseHelper(steamFamily))
         {
@@ -233,25 +301,31 @@ public static class SessionHelperClient
             var ok = fileName.Contains("://", StringComparison.Ordinal)
                 ? UnelevatedProcessLauncher.TryStartUri(fileName, drop, out var launched)
                 : UnelevatedProcessLauncher.TryStart(fileName, arguments, workingDirectory, drop, out launched);
-            detail = ok ? skipped + " (" + launched + ")" : launched;
-            return ok;
+            return new HelperLaunchResult(ok, ok, UsedFallback: false, Warning: null, ok ? skipped + " (" + launched + ")" : launched);
         }
 
         var helper = EnsureRunning();
-        if (TrySend(helperCommand, out var helperDetail))
+        var sent = Send(helperCommand, LaunchReplyTimeout);
+        if (sent.Outcome == HelperSendOutcome.Ok)
         {
-            detail = "session helper (normal user). " + helper + " " + helperDetail;
-            return true;
+            return new HelperLaunchResult(true, true, false, null, "as the normal user via the session helper. " + helper + " " + sent.Detail);
+        }
+
+        if (!FallbackIsSafe(sent.Outcome))
+        {
+            // Delivered but unconfirmed: a second start path could launch the program twice.
+            return new HelperLaunchResult(true, false, false, WarningFor(sent.Outcome), "start requested from the session helper. " + helper + " " + sent.Detail);
         }
 
         var dropFallback = UnelevatedProcessLauncher.IsCurrentProcessElevated();
         var fallbackOk = fileName.Contains("://", StringComparison.Ordinal)
             ? UnelevatedProcessLauncher.TryStartUri(fileName, dropFallback, out var fallback)
             : UnelevatedProcessLauncher.TryStart(fileName, arguments, workingDirectory, dropFallback, out fallback);
-        detail = fallbackOk
-            ? "helper send failed (" + helperDetail + "); started unelevated. " + fallback
-            : "helper: " + helperDetail + "; direct: " + fallback;
-        return fallbackOk;
+        return fallbackOk
+            ? new HelperLaunchResult(true, true, true, WarningFor(sent.Outcome),
+                $"as the normal user via the Explorer token ({fallback}). Session helper: {sent.Detail} ({helper})")
+            : new HelperLaunchResult(false, false, true, null,
+                $"session helper: {sent.Detail} ({helper}); direct start: {fallback}");
     }
 
     internal static bool LooksLikeSteamFamily(string? uri = null, string? exePath = null)
@@ -278,44 +352,76 @@ public static class SessionHelperClient
 
     private static bool TrySend(string command, out string detail)
     {
-        detail = "session helper not running";
+        var result = Send(command, PipeReplyTimeout);
+        detail = result.Detail;
+        return result.Outcome == HelperSendOutcome.Ok;
+    }
+
+    private static HelperSendResult Send(string command, TimeSpan replyTimeout)
+    {
+        NamedPipeClientStream client;
         try
         {
-            using var client = new NamedPipeClientStream(
-                ".",
-                SessionHelperHost.PipeName,
-                PipeDirection.InOut,
-                PipeOptions.None);
-            client.Connect((int)PipeConnectTimeout.TotalMilliseconds);
-            TrySetPipeTimeouts(client);
-            using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
-            using var reader = new StreamReader(client, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
-            writer.WriteLine(command);
-            var response = ReadLineWithTimeout(reader, PipeReplyTimeout, out var readDetail);
-            if (string.IsNullOrWhiteSpace(response))
-            {
-                detail = readDetail;
-                return false;
-            }
-
-            detail = response.StartsWith("OK", StringComparison.OrdinalIgnoreCase)
-                ? response[2..].Trim()
-                : response;
-            return response.StartsWith("OK", StringComparison.OrdinalIgnoreCase);
+            client = new NamedPipeClientStream(".", SessionHelperHost.PipeName, PipeDirection.InOut, PipeOptions.None);
         }
         catch (Exception ex)
         {
-            detail = ex.Message;
-            return false;
+            return new HelperSendResult(HelperSendOutcome.NotDelivered, "session helper pipe unavailable: " + ex.Message);
+        }
+
+        using (client)
+        {
+            try
+            {
+                client.Connect((int)PipeConnectTimeout.TotalMilliseconds);
+            }
+            catch (TimeoutException)
+            {
+                return new HelperSendResult(HelperSendOutcome.NotDelivered,
+                    $"no connection to the session helper within {PipeConnectTimeout.TotalSeconds:0}s (not running, starting, or busy)");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                return new HelperSendResult(HelperSendOutcome.NotDelivered, "session helper connection refused: " + ex.Message);
+            }
+
+            TrySetPipeTimeouts(client, replyTimeout);
+            try
+            {
+                using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
+                using var reader = new StreamReader(client, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+                try
+                {
+                    writer.WriteLine(command);
+                }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+                {
+                    return new HelperSendResult(HelperSendOutcome.NotDelivered, "request could not be written to the session helper: " + ex.Message);
+                }
+
+                var response = ReadLineWithTimeout(reader, replyTimeout, out var readDetail);
+                if (string.IsNullOrWhiteSpace(response))
+                {
+                    return new HelperSendResult(HelperSendOutcome.Unconfirmed, readDetail);
+                }
+
+                return response.StartsWith("OK", StringComparison.OrdinalIgnoreCase)
+                    ? new HelperSendResult(HelperSendOutcome.Ok, response[2..].Trim())
+                    : new HelperSendResult(HelperSendOutcome.RejectedByHelper, response);
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+            {
+                return new HelperSendResult(HelperSendOutcome.Unconfirmed, "session helper connection closed before it answered: " + ex.Message);
+            }
         }
     }
 
-    private static void TrySetPipeTimeouts(NamedPipeClientStream client)
+    private static void TrySetPipeTimeouts(NamedPipeClientStream client, TimeSpan timeout)
     {
         try
         {
-            client.ReadTimeout = (int)PipeReplyTimeout.TotalMilliseconds;
-            client.WriteTimeout = (int)PipeReplyTimeout.TotalMilliseconds;
+            client.ReadTimeout = (int)timeout.TotalMilliseconds;
+            client.WriteTimeout = (int)timeout.TotalMilliseconds;
         }
         catch
         {
@@ -333,12 +439,12 @@ public static class SessionHelperClient
         }
         catch (OperationCanceledException)
         {
-            detail = "helper reply timed out";
+            detail = $"no answer from the session helper within {timeout.TotalSeconds:0}s";
             return null;
         }
         catch (TimeoutException)
         {
-            detail = "helper reply timed out";
+            detail = $"no answer from the session helper within {timeout.TotalSeconds:0}s";
             return null;
         }
     }

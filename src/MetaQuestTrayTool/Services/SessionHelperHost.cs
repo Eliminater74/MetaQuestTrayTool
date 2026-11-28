@@ -97,20 +97,64 @@ public static class SessionHelperHost
         return 0;
     }
 
+    /// <summary>Pipe instances served at once, so a slow launch (ShellExecute of steam://) cannot block a PING.</summary>
+    internal const int MaxPipeInstances = 4;
+
+    /// <summary>A client that connects but sends nothing is dropped after this long.</summary>
+    private static readonly TimeSpan RequestReadTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Accept loop. Before Phase 4 the helper served one client at a time on a single pipe instance and re-created the
+    /// pipe only after answering, so while a launch request was in ShellExecute every other request's 800 ms connect
+    /// timed out ("The operation has timed out."), and the tray fell back to a second launch path. Each connected
+    /// client is now handled on its own task and the next instance is listening immediately.
+    /// </summary>
     private static void ListenLoop(System.Windows.Application app, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
         {
+            NamedPipeServerStream? server = null;
             try
             {
-                using var server = CreateServer();
+                server = CreateServer();
                 server.WaitForConnectionAsync(token).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
+            {
+                server?.Dispose();
+                return;
+            }
+            catch
+            {
+                // All instances busy, or the pipe could not be created yet: back off briefly instead of spinning.
+                server?.Dispose();
+                if (token.WaitHandle.WaitOne(100))
+                {
+                    return;
+                }
+
+                continue;
+            }
+
+            var connected = server;
+            _ = Task.Run(() => HandleClient(app, connected, token), CancellationToken.None);
+        }
+    }
+
+    private static void HandleClient(System.Windows.Application app, NamedPipeServerStream server, CancellationToken token)
+    {
+        using (server)
+        {
+            try
+            {
                 using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
                 using var writer = new StreamWriter(server, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
-                var line = reader.ReadLine();
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                readCts.CancelAfter(RequestReadTimeout);
+                var line = reader.ReadLineAsync(readCts.Token).AsTask().GetAwaiter().GetResult();
                 if (string.IsNullOrWhiteSpace(line))
                 {
-                    continue;
+                    return;
                 }
 
                 if (line.Equals("QUIT", StringComparison.OrdinalIgnoreCase))
@@ -124,18 +168,14 @@ public static class SessionHelperHost
                 if (line.Equals("PID", StringComparison.OrdinalIgnoreCase))
                 {
                     writer.WriteLine("OK " + Environment.ProcessId);
-                    continue;
+                    return;
                 }
 
                 writer.WriteLine(Handle(line));
             }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
             catch
             {
-                // next client
+                // Client went away, timed out, or the helper is exiting.
             }
         }
     }
@@ -213,7 +253,7 @@ public static class SessionHelperHost
         return NamedPipeServerStreamAcl.Create(
             PipeName,
             PipeDirection.InOut,
-            1,
+            MaxPipeInstances,
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous,
             inBufferSize: 0,
