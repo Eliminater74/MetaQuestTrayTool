@@ -1,0 +1,66 @@
+# PureFusion VR — master roadmap
+
+Planning proposal (2026-11-28). Sequencing follows technical dependencies; later milestones may move as research
+answers questions. **No milestone after 0 is started.** Back to [README](README.md).
+
+## Milestones
+
+| # | Milestone | Items | Depends on | Exit criteria |
+| --- | --- | --- | --- | --- |
+| 0 | Reliable MetaQuestTrayTool foundation | PFVR-001 | Phase 3 fixes, HW-019…HW-024 | Provider detection, session lifecycle, runtime, audio and shutdown behavior accepted on hardware; v1.2.1 released |
+| 1 | Shared provider and runtime interfaces | PFVR-002, PFVR-003 | 0 | Provider / runtime / transport model used by every service; read-only capability discovery per runtime |
+| 2 | Unified desktop game library | PFVR-004, PFVR-005 | 1 | Meta + Steam + standalone discovery in the tray; launches through platform mechanisms only |
+| 3 | SteamVR dashboard prototype | PFVR-006 | 1, 2 | Out-of-process OpenVR dashboard overlay showing the library and essential settings; zero GPU work while hidden (measured) |
+| 4 | Dual-controller interaction | PFVR-007 | 3 | Independent left/right pointers on PureFusion overlays, hardware-accepted on Quest over Link and Steam Link |
+| 5 | Lightweight dashboard product (Lite) | PFVR-008, PFVR-009, PFVR-010 | 3, 4 | Lite preset meets the measured budgets of PFVR-009 |
+| 6 | Meta-native dashboard feasibility | PFVR-011 | 1 | Written answer, with evidence, on what a third party can show inside the Meta runtime |
+| 7 | OpenXR expansion | PFVR-012 | 1, 6 | Overlay path for runtimes that support it; documented fallback where they do not |
+| 8 | Advanced desktop and productivity | PFVR-013 | 3, 4 | Desktop capture, windows, keyboard, audio mixer as optional modules |
+| 9 | PureFusion VR Full | PFVR-014 | 5, 8 | Modular install; unused modules measured at ~zero cost |
+| 10 | AutoTune and PCVR Doctor | PFVR-015, PFVR-016 | 0, 5 | See 11-AUTOTUNE and 12-PCVR-DOCTOR acceptance |
+| 11 | Runtime dependency minimization | PFVR-017 | 7 | Compatibility-layer report with per-game evidence; nothing installed or modified automatically |
+| 12 | PureFusion Link research and development | PFVR-018 | 0, 10 | See 17-PUREFUSION-LINK-RESEARCH |
+| 13 | Potential independent runtime | PFVR-019 | 11, 12 | Feasibility decision only |
+
+Cross-cutting from Milestone 1 on: PFVR-020 (security and entitlements), PFVR-021 (licensing policy), PFVR-022
+(distribution research), PFVR-023 (positioning), PFVR-024 (testing and acceptance), PFVR-025 (project organization).
+
+## Item index
+
+| ID | Title | Priority | Status | File |
+| --- | --- | --- | --- | --- |
+| PFVR-001 | MetaQuestTrayTool reliability foundation | P1 | PLANNED (Phase 3 code done, hardware pending) | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
+| PFVR-002 | Shared provider and runtime interfaces | P2 | PLANNED | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
+| PFVR-003 | Read-only runtime capability discovery | P2 | PLANNED | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
+| PFVR-004 | Unified local VR library | P2 | PLANNED | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-005 | Runtime-aware game launching | P2 | PLANNED | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-006 | SteamVR dashboard prototype | P3 | RESEARCH | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-007 | Independent dual-controller interaction | P3 | RESEARCH | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-008 | Lite edition preset | P3 | PLANNED | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
+| PFVR-009 | Resource budgets and measurement methodology | P2 | RESEARCH | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
+| PFVR-010 | Performance Mode | P3 | RESEARCH | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
+| PFVR-011 | Meta-native dashboard feasibility | P3 | RESEARCH | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
+| PFVR-012 | OpenXR overlay and runtime expansion | P3 | RESEARCH | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
+| PFVR-013 | VR desktop and productivity modules | P4 | PLANNED | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-014 | Full edition modular installation | P4 | PLANNED | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
+| PFVR-015 | AutoTune integration | P3 | PLANNED | [LINK-AUTOTUNE-DOCTOR](LINK-AUTOTUNE-DOCTOR.md) |
+| PFVR-016 | PCVR Doctor integration | P2 | PLANNED | [LINK-AUTOTUNE-DOCTOR](LINK-AUTOTUNE-DOCTOR.md) |
+| PFVR-017 | Runtime dependency minimization research | P4 | RESEARCH | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
+| PFVR-018 | PureFusion Link streaming engine | P4 | RESEARCH | [LINK-AUTOTUNE-DOCTOR](LINK-AUTOTUNE-DOCTOR.md) |
+| PFVR-019 | Independent runtime feasibility | P4 | RESEARCH | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
+| PFVR-020 | Security and entitlement policy | P2 | PLANNED | [SECURITY-LICENSING-DISTRIBUTION](SECURITY-LICENSING-DISTRIBUTION.md) |
+| PFVR-021 | Licensing and dependency policy | P2 | PLANNED | [SECURITY-LICENSING-DISTRIBUTION](SECURITY-LICENSING-DISTRIBUTION.md) |
+| PFVR-022 | Distribution channel research | P4 | RESEARCH | [SECURITY-LICENSING-DISTRIBUTION](SECURITY-LICENSING-DISTRIBUTION.md) |
+| PFVR-023 | Product positioning (provisional) | P4 | PROPOSED | [SECURITY-LICENSING-DISTRIBUTION](SECURITY-LICENSING-DISTRIBUTION.md) |
+| PFVR-024 | Testing and hardware acceptance | P2 | PLANNED | [TESTING-AND-HARDWARE-ACCEPTANCE](TESTING-AND-HARDWARE-ACCEPTANCE.md) |
+| PFVR-025 | Incremental project organization | P3 | PROPOSED | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
+
+## What Phase 3 already delivered toward Milestones 0–1
+
+- Provider / runtime / transport separation (`PcvrSessionState`, `PcvrSessionTracker`) — the seed of PFVR-002.
+- SteamVR lifecycle coordination with ownership, generations and a circuit breaker (`SteamVrExitCoordinator`).
+- One-at-a-time OVRService mutations with restoration on cancel (`OvrLinkDropSequence`, `ServiceMutationGate`).
+- Provider-aware audio with owned-role restore (`ProviderAudioPlanner`).
+- Observe-only troubleshooting and identifier redaction — inputs for PCVR Doctor (PFVR-016).
+
+None of this is accepted on hardware yet (HW-019…HW-024).

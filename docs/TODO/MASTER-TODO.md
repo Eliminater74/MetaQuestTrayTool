@@ -200,6 +200,14 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-017 | SteamVR frame timing via the overlay companion (TEL-008, BEN-002) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-018 | Read-only network check on Air Link / Virtual Desktop (NET-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 
+## PureFusion VR planning (PFVR-)
+
+Long-term architecture and research for PureFusion VR live in [PUREFUSION-VR/](PUREFUSION-VR/README.md):
+25 items (PFVR-001…PFVR-025) across milestones 0–13 in [PUREFUSION-VR/MASTER-ROADMAP.md](PUREFUSION-VR/MASTER-ROADMAP.md).
+They are planning only (statuses RESEARCH, PLANNED or PROPOSED), are not counted in the summary above, and do not
+change the order of this roadmap: MetaQuestTrayTool reliability and the v1.2.1 release (PFVR-001 = Milestone 0)
+come first.
+
 ## Recommended next stage
 
 1. Community hardware runs for HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
