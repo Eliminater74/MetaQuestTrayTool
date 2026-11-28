@@ -6,14 +6,19 @@ namespace MetaQuestTrayTool.Services;
 /// <param name="VrServerRunning">vrserver is running.</param>
 /// <param name="VrStartupRunning">vrstartup is running (SteamVR is starting).</param>
 /// <param name="AnyRuntimeProcess">Any SteamVR runtime process name is running.</param>
-/// <param name="SteamLinkEvidence">Steam Link is connecting or streaming (for example Steam Streaming audio endpoints are active).</param>
+/// <param name="SteamLinkEvidence">Steam Link streams (a Steam Streaming playback device is the Windows default).</param>
+/// <param name="DashBlocked">PreventDashLaunch is actually set in the registry (Meta Dash cannot take over).</param>
+/// <param name="SteamVrPredatesMetaStream">The running vrserver started before the current Meta stream was first
+/// seen, so it belongs to an earlier session (Steam Link, a standalone run) that may still be shutting down.</param>
 public readonly record struct SteamVrRuntimeObservation(
     bool MetaLinkStreaming,
     bool SteamVrHealthy,
     bool VrServerRunning,
     bool VrStartupRunning,
     bool AnyRuntimeProcess,
-    bool SteamLinkEvidence = false)
+    bool SteamLinkEvidence = false,
+    bool DashBlocked = true,
+    bool SteamVrPredatesMetaStream = false)
 {
     public bool SteamVrPresent => SteamVrHealthy || VrServerRunning || VrStartupRunning;
 }
@@ -65,7 +70,6 @@ public enum SteamVrExitActionKind
     RecoveryNotNeeded,
     BeginOvrRecovery,
     HoldAutoLaunch,
-    StopRespawnedRuntime,
     LatchCleared,
     LatchClearedForNewSteamVrRun,
     LatchExpired,
@@ -112,21 +116,25 @@ public readonly record struct SteamVrLinkPollResult(
 /// OVRService for 10 s and starts it again so the headset falls back to Quest Home. Every other SteamVR exit
 /// (Steam Link, SteamVR without a Meta stream, Virtual Desktop) is left alone.
 /// </para>
-/// Protections, after the November 26 incident:
-/// - arms only for SteamVR over a live Meta stream, or an explicit tray start; never during a recovery;
+/// Protections, after the November 26 incident and the Phase 4 review:
+/// - arms only for SteamVR that started during the current Meta stream (or at tray start with both already running),
+///   or on an explicit tray start; never during a recovery. A SteamVR left over from a Steam Link session that is
+///   still shutting down when Air Link connects is not "SteamVR over Meta Link";
+/// - recovers only when Dash is actually blocked, Meta still streams, SteamVR ran over that stream and Steam Link does
+///   not own the session;
 /// - one recovery at a time (operation id), and at most <see cref="MaxRecoveriesPerWindow"/> per
 ///   <see cref="RecoveryWindow"/>; more opens the circuit;
-/// - the post-recovery latch expires after <see cref="LatchLifetime"/>; SteamVR started while Meta Link streams is
-///   treated as a deliberate new run, never as a respawn; at most <see cref="MaxRespawnStops"/> respawn stops per
-///   recovery, then the circuit opens instead of killing again;
-/// - Steam Link evidence means a new provider session: no stops at all.
+/// - the post-recovery latch only holds auto-launch: it expires after <see cref="LatchLifetime"/> and never stops a
+///   SteamVR that appears (a deliberate relaunch, Steam, Steam Link or a game started it);
+/// - a vrserver left without its compositor is stopped only after <see cref="CompositorlessConfirmPolls"/> polls, so a
+///   compositor crash-restart is not killed.
 /// </summary>
 public sealed class SteamVrExitCoordinator
 {
     public const int ExitConfirmPolls = 2;
     public const int MaxWaitForSteamVrPolls = 36;
     public const int LinkIdleConfirmPolls = 3;
-    public const int MaxRespawnStops = 2;
+    public const int CompositorlessConfirmPolls = 3;
     public const int MaxRecoveriesPerWindow = 2;
     public static readonly TimeSpan LatchLifetime = TimeSpan.FromSeconds(90);
     public static readonly TimeSpan RecoveryWindow = TimeSpan.FromMinutes(10);
@@ -138,7 +146,7 @@ public sealed class SteamVrExitCoordinator
     private int _gonePolls;
     private int _waitingPolls;
     private int _idlePolls;
-    private int _respawnStops;
+    private int _compositorlessPolls;
     private TimeSpan _latchUntil;
     private long _operationId;
     private long _activeOperationId;
@@ -187,6 +195,13 @@ public sealed class SteamVrExitCoordinator
             return SteamVrExitDecision.None;
         }
 
+        if (source == SteamVrArmSource.Observed && observation.SteamVrPredatesMetaStream)
+        {
+            return new(SteamVrExitActionKind.NotArmed,
+                "Not arming the SteamVR exit watch: this SteamVR was already running before the Meta Link stream began "
+                + "(an earlier Steam Link or desktop session, possibly still closing).");
+        }
+
         if (Phase == SteamVrExitPhase.CircuitOpen)
         {
             _recentRecoveries.Clear();
@@ -223,6 +238,7 @@ public sealed class SteamVrExitCoordinator
             _sawHealthy |= observation.SteamVrHealthy;
             _gonePolls = 0;
             _waitingPolls = 0;
+            _compositorlessPolls = 0;
             return SteamVrExitDecision.None;
         }
 
@@ -243,10 +259,18 @@ public sealed class SteamVrExitCoordinator
             }
             else
             {
-                // Was healthy, compositor gone: the user left SteamVR and vrserver lingers.
+                // Was healthy, compositor gone: either the user left SteamVR and vrserver lingers, or the compositor
+                // crashed and SteamVR is restarting it. Wait several polls before treating it as a leftover.
+                _compositorlessPolls++;
+                if (_compositorlessPolls < CompositorlessConfirmPolls)
+                {
+                    return SteamVrExitDecision.None;
+                }
+
                 stop = MutationOrSuppressed(
                     SteamVrExitActionKind.StopCompositorlessRuntime,
-                    $"SteamVR exit watch (run #{RunGeneration}): compositor gone after a healthy session — stopping the leftover vrserver.");
+                    $"SteamVR exit watch (run #{RunGeneration}): compositor gone for {_compositorlessPolls} polls after a healthy "
+                    + "session — stopping the leftover vrserver.");
             }
 
             _sawRunning = true;
@@ -281,6 +305,20 @@ public sealed class SteamVrExitCoordinator
             return new(SteamVrExitActionKind.RecoveryNotNeeded,
                 $"SteamVR exited (run #{run}) without a live Meta Link stream under it — OVRService left running "
                 + "(Steam Link, Virtual Desktop and SteamVR-only sessions do not need a Link drop).");
+        }
+
+        if (observation.SteamLinkEvidence)
+        {
+            return new(SteamVrExitActionKind.RecoveryNotNeeded,
+                $"SteamVR exited (run #{run}) while Steam Link owns the session (Steam Streaming is the default audio "
+                + "device) — OVRService left running.");
+        }
+
+        if (!observation.DashBlocked)
+        {
+            return new(SteamVrExitActionKind.RecoveryNotNeeded,
+                $"SteamVR exited over Meta Link (run #{run}) but PreventDashLaunch is not set, so Meta's own home can "
+                + "return by itself — OVRService left running.");
         }
 
         if (ObserveOnly)
@@ -319,7 +357,6 @@ public sealed class SteamVrExitCoordinator
         Phase = SteamVrExitPhase.AwaitingLinkIdle;
         _latchUntil = now + LatchLifetime;
         _idlePolls = 0;
-        _respawnStops = 0;
     }
 
     /// <summary>
@@ -336,7 +373,6 @@ public sealed class SteamVrExitCoordinator
             effect = latch.Kind switch
             {
                 SteamVrExitActionKind.HoldAutoLaunch
-                    or SteamVrExitActionKind.StopRespawnedRuntime
                     or SteamVrExitActionKind.CircuitOpened
                     or SteamVrExitActionKind.Suppressed => SteamVrLinkSessionEffect.HoldThisStream,
                 SteamVrExitActionKind.LatchExpired when observation.MetaLinkStreaming => SteamVrLinkSessionEffect.HoldThisStream,
@@ -370,13 +406,6 @@ public sealed class SteamVrExitCoordinator
             return SteamVrExitDecision.None;
         }
 
-        if (observation.SteamLinkEvidence && observation.AnyRuntimeProcess && !observation.MetaLinkStreaming)
-        {
-            Phase = SteamVrExitPhase.Disarmed;
-            return new(SteamVrExitActionKind.LatchCleared,
-                "Steam Link is connecting — leaving SteamVR alone (it belongs to the new Steam Link session).");
-        }
-
         if (observation.MetaLinkStreaming && observation.SteamVrPresent)
         {
             // SteamVR started during a live Meta stream: the user (or a game) started it on purpose.
@@ -403,26 +432,14 @@ public sealed class SteamVrExitCoordinator
 
         if (observation.AnyRuntimeProcess)
         {
-            if (ObserveOnly)
-            {
-                return new(SteamVrExitActionKind.Suppressed,
-                    "Observe-only: SteamVR reappeared while Meta Link was dropping; would stop it. Nothing changed.");
-            }
-
-            if (_respawnStops >= MaxRespawnStops)
-            {
-                Phase = SteamVrExitPhase.CircuitOpen;
-                return new(SteamVrExitActionKind.CircuitOpened,
-                    $"SteamVR reappeared {_respawnStops + 1} times after the SteamVR exit — something (Steam, a game or "
-                    + "Steam Link) keeps starting it. The tray stopped intervening and leaves SteamVR running. Start "
-                    + "SteamVR from the tray to resume automatic handling.");
-            }
-
-            _respawnStops++;
-            _idlePolls = 0;
-            return new(SteamVrExitActionKind.StopRespawnedRuntime,
-                $"SteamVR reappeared while Meta Link was dropping after the exit ({_respawnStops}/{MaxRespawnStops}) — "
-                + "stopping it so the headset can return to Quest Home");
+            // Phase 4: never stop it. While Link is down a new SteamVR is someone's deliberate run (the user relaunching,
+            // Steam Link starting its session, Steam or a game). The next Meta connect handles it like any other.
+            Phase = SteamVrExitPhase.Disarmed;
+            return new(SteamVrExitActionKind.LatchCleared,
+                observation.SteamLinkEvidence
+                    ? "Steam Link is connecting — leaving SteamVR alone (it belongs to the new Steam Link session)."
+                    : "SteamVR started again after the exit recovery — treating it as a new run (the user, Steam or Steam "
+                      + "Link started it); the tray does not stop it.");
         }
 
         _idlePolls++;
@@ -476,6 +493,7 @@ public sealed class SteamVrExitCoordinator
         _metaStreamedWithSteamVr = false;
         _gonePolls = 0;
         _waitingPolls = 0;
+        _compositorlessPolls = 0;
     }
 
     private void PruneRecoveries(TimeSpan now)

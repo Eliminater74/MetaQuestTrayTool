@@ -16,8 +16,10 @@ public class SteamVrExitCoordinatorTests
         bool server = false,
         bool startup = false,
         bool any = false,
-        bool steamLink = false) =>
-        new(meta, healthy, server || healthy, startup, any || server || healthy || startup, steamLink);
+        bool steamLink = false,
+        bool dashBlocked = true,
+        bool predates = false) =>
+        new(meta, healthy, server || healthy, startup, any || server || healthy || startup, steamLink, dashBlocked, predates);
 
     private static SteamVrExitCoordinator ArmedOverMeta()
     {
@@ -98,16 +100,82 @@ public class SteamVrExitCoordinatorTests
     }
 
     [Fact]
-    public void CompositorGoneAfterHealthySession_StopsLeftoverThenRecovers()
+    public void CompositorGoneAfterHealthySession_StopsLeftoverOnlyAfterThreePollsThenRecovers()
     {
         var exit = ArmedOverMeta();
         exit.ObserveWatch(Obs(meta: true, healthy: true), T0);
 
-        var stop = exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(5));
-        var recover = exit.ObserveWatch(Obs(meta: true), T0 + TimeSpan.FromSeconds(10));
+        var first = exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(5));
+        var second = exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(10));
+        var stop = exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(15));
+        var recover = exit.ObserveWatch(Obs(meta: true), T0 + TimeSpan.FromSeconds(20));
 
+        Assert.Equal(SteamVrExitActionKind.None, first.Kind);
+        Assert.Equal(SteamVrExitActionKind.None, second.Kind);
         Assert.Equal(SteamVrExitActionKind.StopCompositorlessRuntime, stop.Kind);
         Assert.Equal(SteamVrExitActionKind.BeginOvrRecovery, recover.Kind);
+    }
+
+    /// <summary>Phase 4: a compositor that crashes and is restarted by vrserver within two polls is not killed.</summary>
+    [Fact]
+    public void CompositorCrashRestart_IsNotStopped()
+    {
+        var exit = ArmedOverMeta();
+        exit.ObserveWatch(Obs(meta: true, healthy: true), T0);
+
+        var gone1 = exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(5));
+        var gone2 = exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(10));
+        var back = exit.ObserveWatch(Obs(meta: true, healthy: true), T0 + TimeSpan.FromSeconds(15));
+        var gone3 = exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(20));
+
+        Assert.All(new[] { gone1, gone2, back, gone3 }, decision => Assert.Equal(SteamVrExitActionKind.None, decision.Kind));
+        Assert.Equal(SteamVrExitPhase.Watching, exit.Phase);
+    }
+
+    /// <summary>
+    /// Phase 4, scenario 10.1: Steam Link ended but its SteamVR is still closing when Air Link connects. That SteamVR
+    /// started before the Meta stream, so it is not "SteamVR over Meta Link" and its exit must not stop OVRService.
+    /// </summary>
+    [Fact]
+    public void SteamVrLeftFromAnEarlierSession_DoesNotArmOverANewMetaStream()
+    {
+        var exit = new SteamVrExitCoordinator();
+
+        var poll = exit.OnLinkPoll(Obs(meta: true, server: true, predates: true), T0, exitHandlingEnabled: true);
+        var gone = exit.ObserveWatch(Obs(meta: true), T0 + TimeSpan.FromSeconds(5));
+
+        Assert.Equal(SteamVrExitActionKind.NotArmed, poll.Arm.Kind);
+        Assert.Equal(SteamVrExitPhase.Disarmed, exit.Phase);
+        Assert.Equal(SteamVrExitActionKind.None, gone.Kind);
+        // An explicit start or the auto-launch on this stream still arms.
+        Assert.Equal(SteamVrExitActionKind.Armed, exit.Arm(SteamVrArmSource.AutoLaunch, Obs(meta: true, startup: true, predates: true)).Kind);
+    }
+
+    [Fact]
+    public void ExitWhileSteamLinkOwnsTheSession_LeavesOvrServiceAlone()
+    {
+        var exit = ArmedOverMeta();
+        exit.ObserveWatch(Obs(meta: true, healthy: true), T0);
+        exit.ObserveWatch(Obs(meta: true, steamLink: true), T0 + TimeSpan.FromSeconds(5));
+
+        var decision = exit.ObserveWatch(Obs(meta: true, steamLink: true), T0 + TimeSpan.FromSeconds(10));
+
+        Assert.Equal(SteamVrExitActionKind.RecoveryNotNeeded, decision.Kind);
+        Assert.Contains("Steam Link owns", decision.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>Phase 4: PreventDash preferred but the registry value is off (for example Meta reset it): Dash returns on its own.</summary>
+    [Fact]
+    public void ExitWhenDashIsNotActuallyBlocked_LeavesOvrServiceAlone()
+    {
+        var exit = ArmedOverMeta();
+        exit.ObserveWatch(Obs(meta: true, healthy: true, dashBlocked: false), T0);
+        exit.ObserveWatch(Obs(meta: true, dashBlocked: false), T0 + TimeSpan.FromSeconds(5));
+
+        var decision = exit.ObserveWatch(Obs(meta: true, dashBlocked: false), T0 + TimeSpan.FromSeconds(10));
+
+        Assert.Equal(SteamVrExitActionKind.RecoveryNotNeeded, decision.Kind);
+        Assert.Contains("PreventDashLaunch is not set", decision.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -233,33 +301,47 @@ public class SteamVrExitCoordinatorTests
         Assert.Equal(2, exit.RunGeneration);
     }
 
+    /// <summary>
+    /// Phase 4, scenario E: SteamVR appearing while Link is down after a recovery is a deliberate relaunch (or Steam,
+    /// Steam Link, a game). It is never stopped; the latch simply ends.
+    /// </summary>
     [Fact]
-    public void RespawnWhileLinkDrops_IsStoppedAtMostTwiceThenTheCircuitOpens()
+    public void SteamVrAppearingAfterTheRecovery_IsNeverStopped()
     {
         var exit = Latched(T0 + TimeSpan.FromSeconds(31));
-        var t = T0 + TimeSpan.FromSeconds(35);
 
-        var first = exit.ObserveAuto(Obs(startup: true), t);
-        var second = exit.ObserveAuto(Obs(startup: true), t + TimeSpan.FromSeconds(6));
-        var third = exit.ObserveAuto(Obs(startup: true), t + TimeSpan.FromSeconds(12));
-        var fourth = exit.ObserveAuto(Obs(startup: true), t + TimeSpan.FromSeconds(18));
+        var decision = exit.ObserveAuto(Obs(startup: true), T0 + TimeSpan.FromSeconds(35));
+        var later = exit.ObserveAuto(Obs(healthy: true), T0 + TimeSpan.FromSeconds(41));
 
-        Assert.Equal(SteamVrExitActionKind.StopRespawnedRuntime, first.Kind);
-        Assert.Equal(SteamVrExitActionKind.StopRespawnedRuntime, second.Kind);
-        Assert.Equal(SteamVrExitActionKind.CircuitOpened, third.Kind);
-        Assert.Equal(SteamVrExitActionKind.None, fourth.Kind);
-        Assert.Equal(SteamVrExitPhase.CircuitOpen, exit.Phase);
+        Assert.Equal(SteamVrExitActionKind.LatchCleared, decision.Kind);
+        Assert.Contains("does not stop it", decision.Message, StringComparison.Ordinal);
+        Assert.Equal(SteamVrExitActionKind.None, later.Kind);
+        Assert.Equal(SteamVrExitPhase.Disarmed, exit.Phase);
         Assert.False(exit.HoldsAutoLaunch);
+    }
+
+    private static SteamVrExitCoordinator WithOpenCircuit()
+    {
+        var exit = new SteamVrExitCoordinator();
+        for (var i = 0; i < 3; i++)
+        {
+            var t = T0 + TimeSpan.FromMinutes(i * 2);
+            exit.Arm(SteamVrArmSource.Manual, Obs(meta: true, healthy: true));
+            var decision = ExitOverMeta(exit, t);
+            if (decision.Kind == SteamVrExitActionKind.BeginOvrRecovery)
+            {
+                exit.RecoveryCompleted(decision.OperationId, t + TimeSpan.FromSeconds(31));
+                exit.ObserveAuto(Obs(), t + SteamVrExitCoordinator.LatchLifetime + TimeSpan.FromSeconds(31));
+            }
+        }
+
+        return exit;
     }
 
     [Fact]
     public void OpenCircuit_IgnoresObservedRunsButAnExplicitStartResumes()
     {
-        var exit = Latched(T0 + TimeSpan.FromSeconds(31));
-        for (var i = 0; i < 3; i++)
-        {
-            exit.ObserveAuto(Obs(startup: true), T0 + TimeSpan.FromSeconds(40 + (6 * i)));
-        }
+        var exit = WithOpenCircuit();
 
         Assert.Equal(SteamVrExitPhase.CircuitOpen, exit.Phase);
         Assert.Equal(SteamVrExitActionKind.NotArmed, exit.Arm(SteamVrArmSource.Observed, Obs(meta: true, healthy: true)).Kind);
@@ -381,8 +463,10 @@ public class SteamVrExitCoordinatorTests
         exit.ObserveOnly = true;
         exit.ObserveWatch(Obs(meta: true, healthy: true), T0);
 
-        var stop = exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(5));
-        var recover = exit.ObserveWatch(Obs(meta: true), T0 + TimeSpan.FromSeconds(10));
+        exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(5));
+        exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(10));
+        var stop = exit.ObserveWatch(Obs(meta: true, server: true), T0 + TimeSpan.FromSeconds(15));
+        var recover = exit.ObserveWatch(Obs(meta: true), T0 + TimeSpan.FromSeconds(20));
 
         Assert.Equal(SteamVrExitActionKind.Suppressed, stop.Kind);
         Assert.Equal(SteamVrExitActionKind.Suppressed, recover.Kind);
@@ -391,15 +475,14 @@ public class SteamVrExitCoordinatorTests
     }
 
     [Fact]
-    public void ObserveOnly_SuppressesRespawnStops()
+    public void ObserveOnly_LatchNeverStopsAnything()
     {
         var exit = Latched(T0 + TimeSpan.FromSeconds(31));
         exit.ObserveOnly = true;
 
         var decision = exit.ObserveAuto(Obs(startup: true), T0 + TimeSpan.FromSeconds(40));
 
-        Assert.Equal(SteamVrExitActionKind.Suppressed, decision.Kind);
-        Assert.Equal(SteamVrExitPhase.AwaitingLinkIdle, exit.Phase);
+        Assert.Equal(SteamVrExitActionKind.LatchCleared, decision.Kind);
     }
 
     [Fact]

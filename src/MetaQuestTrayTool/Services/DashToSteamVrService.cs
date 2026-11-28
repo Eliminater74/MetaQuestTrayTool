@@ -43,6 +43,7 @@ public sealed class DashToSteamVrService : IDisposable
     private bool _wasMetaSession;
     private CancellationTokenSource? _ovrDropCts;
     private Task? _ovrDropTask;
+    private DateTime? _metaStreamFirstSeenUtc;
     private volatile OvrLinkDropResult? _lastRecovery;
     private string? _lastNotArmedMessage;
 
@@ -622,6 +623,8 @@ public sealed class DashToSteamVrService : IDisposable
 
             var status = _app.LinkConnection.Probe(includeEnumHmd: false, includeAudioLink: true);
             var meta = IsPreventDashConnect(status);
+            // When this Meta stream was first seen: a SteamVR older than it belongs to an earlier session.
+            _metaStreamFirstSeenUtc = meta ? _metaStreamFirstSeenUtc ?? DateTime.UtcNow : null;
             var observation = ObserveRuntime(status);
             _exit.ObserveOnly = _app.Automation.ObserveOnly;
 
@@ -816,22 +819,36 @@ public sealed class DashToSteamVrService : IDisposable
     private SteamVrRuntimeObservation ObserveRuntime(VrConnectionStatus? status)
     {
         // One process snapshot per poll instead of a full enumeration per name (these polls run on the UI thread).
-        var running = RunningSteamVrProcessNames();
+        var snapshot = CaptureSteamVrProcesses();
+        var running = snapshot.Names;
         var server = running.Contains("vrserver");
         var healthy = server && (running.Contains("vrcompositor") || running.Contains("vrdashboard"));
+        var streamSince = _metaStreamFirstSeenUtc;
         return new SteamVrRuntimeObservation(
             MetaLinkStreaming: status is not null && IsPreventDashConnect(status),
             SteamVrHealthy: healthy,
             VrServerRunning: server,
             VrStartupRunning: running.Contains("vrstartup"),
             AnyRuntimeProcess: running.Count > 0,
-            SteamLinkEvidence: HasSteamLinkEvidence());
+            // Audio enumeration only when SteamVR is actually there to protect.
+            SteamLinkEvidence: running.Count > 0 && HasSteamLinkEvidence(),
+            DashBlocked: IsPreventDashLaunchEnabled(),
+            SteamVrPredatesMetaStream: server
+                                       && snapshot.ServerStartedUtc is { } started
+                                       && streamSince is { } since
+                                       && started < since - StreamStartTolerance);
     }
 
-    private static HashSet<string> RunningSteamVrProcessNames()
+    /// <summary>A vrserver started this long before the stream was first seen predates it (poll granularity).</summary>
+    private static readonly TimeSpan StreamStartTolerance = TimeSpan.FromSeconds(10);
+
+    private readonly record struct SteamVrProcessSnapshot(HashSet<string> Names, DateTime? ServerStartedUtc);
+
+    private static SteamVrProcessSnapshot CaptureSteamVrProcesses()
     {
         var wanted = new HashSet<string>(SteamVrRuntimeProcessNames, StringComparer.OrdinalIgnoreCase);
         var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        DateTime? serverStarted = null;
         Process[] all;
         try
         {
@@ -839,16 +856,30 @@ public sealed class DashToSteamVrService : IDisposable
         }
         catch
         {
-            return found;
+            return new SteamVrProcessSnapshot(found, null);
         }
 
         foreach (var process in all)
         {
             try
             {
-                if (wanted.Contains(process.ProcessName))
+                if (!wanted.Contains(process.ProcessName))
                 {
-                    found.Add(process.ProcessName);
+                    continue;
+                }
+
+                found.Add(process.ProcessName);
+                if (string.Equals(process.ProcessName, "vrserver", StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        var startedUtc = process.StartTime.ToUniversalTime();
+                        serverStarted = serverStarted is { } earlier && earlier < startedUtc ? earlier : startedUtc;
+                    }
+                    catch
+                    {
+                        // start time not readable: unknown
+                    }
                 }
             }
             catch
@@ -861,7 +892,21 @@ public sealed class DashToSteamVrService : IDisposable
             }
         }
 
-        return found;
+        return new SteamVrProcessSnapshot(found, serverStarted);
+    }
+
+    private SteamVrLaunchState CaptureLaunchState()
+    {
+        var snapshot = CaptureSteamVrProcesses();
+        var running = snapshot.Names;
+        var server = running.Contains("vrserver");
+        return new SteamVrLaunchState(
+            Healthy: server && (running.Contains("vrcompositor") || running.Contains("vrdashboard")),
+            StartupRunning: running.Contains("vrstartup"),
+            ServerRunning: server,
+            ServerAge: snapshot.ServerStartedUtc is { } started ? DateTime.UtcNow - started : null,
+            AnyRuntimeProcess: running.Count > 0,
+            SteamLinkEvidence: running.Count > 0 && HasSteamLinkEvidence());
     }
 
     /// <summary>Steam Link makes its Steam Streaming speakers the Windows default while it streams.</summary>
@@ -958,7 +1003,6 @@ public sealed class DashToSteamVrService : IDisposable
                 return;
             case SteamVrExitActionKind.StopNeverHealthyRuntime:
             case SteamVrExitActionKind.StopCompositorlessRuntime:
-            case SteamVrExitActionKind.StopRespawnedRuntime:
                 SessionFlightRecorder.Mutation("steamvr-exit", decision.Kind.ToString(), decision.Message, nameof(DashToSteamVrService));
                 StopSteamVrRuntime(decision.Message.TrimEnd('.'));
                 return;
@@ -1050,18 +1094,25 @@ public sealed class DashToSteamVrService : IDisposable
 
     private string LaunchSteamVr(bool restartIfRunning = false)
     {
-        if (IsSteamVrSessionHealthy() && !restartIfRunning)
+        var (action, reason) = SteamVrLaunchPolicy.Decide(CaptureLaunchState(), restartIfRunning);
+        SessionFlightRecorder.State("steamvr-launch", action.ToString(), reason, nameof(DashToSteamVrService));
+        switch (action)
         {
-            return "SteamVR already running (vrserver + compositor).";
+            case SteamVrLaunchAction.AlreadyRunning:
+            case SteamVrLaunchAction.AlreadyStarting:
+            case SteamVrLaunchAction.LeaveSteamLinkRuntime:
+                return reason;
         }
 
         var notes = new List<string>();
-        if (IsSteamVrRuntimePresent() || (restartIfRunning && IsSteamVrSessionHealthy()))
+        if (action is SteamVrLaunchAction.StopLeftoverThenLaunch or SteamVrLaunchAction.RestartThenLaunch)
         {
-            notes.Add(StopSteamVrRuntime(
-                restartIfRunning
-                    ? "restart so SteamVR attaches to this Link session"
-                    : "zombie / invisible SteamVR (vrserver without compositor)"));
+            if (!_app.Automation.Allows(AutomaticAction.ProcessTermination, "stop SteamVR processes before starting SteamVR (" + reason + ")"))
+            {
+                return "Observe-only: SteamVR processes were left running; SteamVR was not restarted.";
+            }
+
+            notes.Add(StopSteamVrRuntime(reason));
         }
 
         if (SessionHelperClient.TryLaunchSteamVr(out var started))

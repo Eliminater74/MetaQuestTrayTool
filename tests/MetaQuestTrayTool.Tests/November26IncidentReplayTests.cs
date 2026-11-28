@@ -77,7 +77,7 @@ public class November26IncidentReplayTests
     }
 
     [Fact]
-    public void NewRules_OnTheSameRecordedSequence_InterveneAFewBoundedTimesThenStop()
+    public void NewRules_OnTheSameRecordedSequence_RecoverOnceAndNeverStopSteamVr()
     {
         var run = NewRulesRun.Replay(RecordedWorld, recoveryDuration: TimeSpan.FromSeconds(21), 29, 600);
 
@@ -88,11 +88,60 @@ public class November26IncidentReplayTests
         Assert.DoesNotContain(run.Decisions, d => IsStop(d.Kind) && RecordedWorld(d.At).MetaLinkStreaming);
         // Nothing arms during a recovery.
         Assert.DoesNotContain(run.Decisions, d => d.Kind == SteamVrExitActionKind.Armed && d.PhaseBefore == SteamVrExitPhase.Recovering);
-        // At most one recovery (the old build made three) and at most two stops before the circuit opens.
+        // At most one recovery (the old build made three) and, since Phase 4, no SteamVR stop at all: SteamVR that
+        // reappears after the recovery (18:19:38 in the log) is treated as a new run.
         Assert.Equal(1, run.Decisions.Count(d => d.Kind == SteamVrExitActionKind.BeginOvrRecovery));
-        Assert.Equal(2, run.Decisions.Count(d => IsStop(d.Kind)));
-        Assert.Contains(run.Decisions, d => d.Kind == SteamVrExitActionKind.CircuitOpened);
-        Assert.Equal(SteamVrExitPhase.CircuitOpen, run.Coordinator.Phase);
+        Assert.DoesNotContain(run.Decisions, d => IsStop(d.Kind));
+        Assert.Contains(run.Decisions, d => d.Kind == SteamVrExitActionKind.LatchCleared);
+        Assert.DoesNotContain(run.Decisions, d => d.Kind == SteamVrExitActionKind.CircuitOpened);
+    }
+
+    /// <summary>
+    /// Phase 4, scenario 10.1: Steam Link ends at 300 s but its SteamVR keeps closing for 25 s; Air Link connects at
+    /// 310 s and stays up. The closing SteamVR predates the Meta stream, so its exit at 325 s must not stop OVRService
+    /// and end the new Air Link session (the released and Phase 3 builds would have).
+    /// </summary>
+    [Fact]
+    public void SteamLinkSteamVrStillClosingWhenAirLinkConnects_DoesNotDropTheNewSession()
+    {
+        static SteamVrRuntimeObservation World(TimeSpan t)
+        {
+            var s = t.TotalSeconds;
+            var steamLink = s < 300;
+            var closingSteamVr = s < 325;                    // vrserver lingers after Steam Link ended
+            var meta = s >= 310;
+            return new SteamVrRuntimeObservation(
+                MetaLinkStreaming: meta,
+                SteamVrHealthy: s < 300,
+                VrServerRunning: closingSteamVr,
+                VrStartupRunning: false,
+                AnyRuntimeProcess: closingSteamVr,
+                SteamLinkEvidence: steamLink,
+                DashBlocked: true,
+                SteamVrPredatesMetaStream: meta && closingSteamVr);
+        }
+
+        var run = NewRulesRun.Replay(World, TimeSpan.FromSeconds(31), 250, 600);
+
+        Assert.DoesNotContain(run.Decisions, d => d.Kind is SteamVrExitActionKind.Armed or SteamVrExitActionKind.BeginOvrRecovery);
+        Assert.DoesNotContain(run.Decisions, d => IsStop(d.Kind));
+        Assert.Contains(run.Decisions, d => d.Kind == SteamVrExitActionKind.NotArmed);
+    }
+
+    /// <summary>The same world under the Phase 3 arming rule (no age check) would have dropped the new Air Link session.</summary>
+    [Fact]
+    public void SameSequenceWithoutTheAgeCheck_WouldHaveDroppedTheNewSession()
+    {
+        static SteamVrRuntimeObservation World(TimeSpan t)
+        {
+            var s = t.TotalSeconds;
+            var closingSteamVr = s < 325;
+            return new SteamVrRuntimeObservation(s >= 310, s < 300, closingSteamVr, false, closingSteamVr, s < 300, true, false);
+        }
+
+        var run = NewRulesRun.Replay(World, TimeSpan.FromSeconds(31), 250, 600);
+
+        Assert.Contains(run.Decisions, d => d.Kind == SteamVrExitActionKind.BeginOvrRecovery);
     }
 
     /// <summary>
@@ -143,8 +192,7 @@ public class November26IncidentReplayTests
     }
 
     private static bool IsStop(SteamVrExitActionKind kind) =>
-        kind is SteamVrExitActionKind.StopRespawnedRuntime
-            or SteamVrExitActionKind.StopCompositorlessRuntime
+        kind is SteamVrExitActionKind.StopCompositorlessRuntime
             or SteamVrExitActionKind.StopNeverHealthyRuntime;
 
     internal sealed record ReplayDecision(TimeSpan At, SteamVrExitActionKind Kind, SteamVrExitPhase PhaseBefore);
