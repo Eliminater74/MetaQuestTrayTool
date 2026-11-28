@@ -3,7 +3,7 @@ using MetaQuestTrayTool.Services;
 namespace MetaQuestTrayTool.Tests;
 
 /// <summary>
-/// Deterministic replay of the 2026-11-26 PCVR incident (docs/incidents/2026-11-26-PCVR-SESSION-TRANSITION.md).
+/// Deterministic replay of the 2026-11-26 PCVR incident (docs/investigations/2026-11-26-pcvr-session-transition.md).
 /// Time is a plain <see cref="TimeSpan"/> after 18:12:00 local; both SteamVR timers tick every 6 s (phase aligned with
 /// the logged recovery requests at 18:17:05 and 18:20:07), as the log's kill timestamps show. No clocks, sleeps, processes or settings files are touched.
 /// <para>
