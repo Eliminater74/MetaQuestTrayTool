@@ -18,6 +18,14 @@
       <TextBox x:Name="HardwareBox" IsReadOnly="True" TextWrapping="Wrap" MinHeight="96" AcceptsReturn="True" Margin="0,0,0,8"
                AutomationProperties.Name="Headset hardware measurements"
                Text="Not read yet. A requested level and its property readback are not clock measurements."/>
+      <TextBlock Text="Connection diagnostics" Style="{StaticResource SettingLabelStyle}"/>
+      <WrapPanel x:Name="ConnectionButtons" Margin="0,0,0,6">
+        <Button Content="Check USB connection" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="UsbCheck_Click"
+                ToolTip="Read-only. Lists Meta USB devices and asks Windows (SetupAPI and the USB hub driver) which speed each port negotiated: USB 2.0 or USB 3.x. Also shows the host controller, external hubs, and whether the device is your trusted headset. Nothing is reset, re-plugged, or changed, no power setting is touched, and no ADB command runs. A negotiated speed is not a throughput measurement."/>
+      </WrapPanel>
+      <TextBox x:Name="ConnectionBox" IsReadOnly="True" TextWrapping="Wrap" MinHeight="72" AcceptsReturn="True" Margin="0,0,0,8"
+               AutomationProperties.Name="Connection diagnostics results"
+               Text="Not checked yet. Each check runs only when you click it."/>
       <TextBlock Text="SteamVR frame timing" Style="{StaticResource SettingLabelStyle}"/>
       <TextBlock x:Name="SteamVrTimingText" Margin="0,0,0,8" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}"
                  AutomationProperties.Name="SteamVR frame timing"

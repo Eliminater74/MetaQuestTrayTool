@@ -30,7 +30,7 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 | HW-009 | P2 | Advanced & Experimental Options and all pages readable at 100/125/150/200 % scaling in all themes (UI-005) | Windows PC |
 | HW-010 | P3 | ALVR stopped-server edits and backup restore (PRV-002) | ALVR + Quest |
 | HW-011 | P4 | Pyrowave SetValues against a live dashboard (PRV-003) | Pyrowave + Quest 3 |
-| HW-012 | P2 | Negotiated USB speed detection on USB 2 and USB 3 ports (USB-001) | Any Quest + PC |
+| HW-012 | P2 | Negotiated USB speed detection (USB-001): Check USB connection with the headset on a USB 3 port with a USB 3 cable (expect SuperSpeed), the same port with a USB 2 cable (expect USB 2.0 and the "socket has a USB 3 side" hint), a USB 2-only port, and through a hub; confirm the trusted-headset association and that nothing is reset | Any Quest + PC |
 | HW-013 | P2 | Rift / Rift S identification data: USB PIDs, ODT CLI headset enumeration, which pages work (LEG-001) | Rift CV1, Rift S |
 | HW-014 | P1 | Overlay companion in SteamVR (OVL-001) | SteamVR + any headset |
 | HW-015 | P2 | Updater from an installed build to the next published tag (REL-003) | Windows PC |

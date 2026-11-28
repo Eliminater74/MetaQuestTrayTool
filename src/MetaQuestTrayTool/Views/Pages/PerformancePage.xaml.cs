@@ -167,6 +167,46 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
             + Environment.NewLine + "Sampled " + sample.SampledUtc.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) + ".";
     }
 
+    private int _connectionCheck;
+
+    /// <summary>USB-001: explicit, read-only; no ADB, no device reset, no power change.</summary>
+    private async void UsbCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (Interlocked.CompareExchange(ref _connectionCheck, 1, 0) != 0)
+        {
+            return;
+        }
+
+        ConnectionBox.Text = "Reading USB devices…";
+        try
+        {
+            var trusted = App.Instance.Settings.Current.Headset.TrustedSerial;
+            bool? link;
+            try
+            {
+                // Same session probe the page already uses on the UI thread; it does not use ADB.
+                var caps = App.Instance.LinkConnection.GetCapabilities();
+                link = caps.SessionActive && caps.Kind is Models.VrConnectionKind.MetaWiredLink or Models.VrConnectionKind.MetaLinkUnknownTransport;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException)
+            {
+                link = null;
+            }
+
+            var report = await Task.Run(() =>
+            {
+                var (devices, error) = Services.Diagnostics.UsbTopologyReader.ReadMetaDevices();
+                return Services.Diagnostics.UsbLinkDiagnostics.Diagnose(devices, trusted, link, error, DateTimeOffset.UtcNow);
+            }).ConfigureAwait(true);
+            ConnectionBox.Text = report.ToDisplayText();
+            App.Instance.Log.Info("USB Link check: " + string.Join(" | ", report.Findings.Select(finding => finding.Text)));
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _connectionCheck, 0);
+        }
+    }
+
     private void ShowSteamVrTiming()
     {
         var now = DateTimeOffset.UtcNow;

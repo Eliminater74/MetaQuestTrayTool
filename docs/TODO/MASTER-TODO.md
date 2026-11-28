@@ -102,8 +102,8 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | NET-003 | Throughput and bufferbloat test | P4 | RESEARCH REQUIRED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
 | NET-004 | Adapter power management diagnostics | P3 | PLANNED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
 | NET-005 | Recommendations engine | P4 | PLANNED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
-| USB-001 | Negotiated USB speed for the headset | P2 | PLANNED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
-| USB-002 | Controller and topology | P3 | PLANNED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
+| USB-001 | Negotiated USB speed for the headset | P2 | AUTOMATED TESTS PASSED · HW pending | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
+| USB-002 | Controller and topology | P3 | IMPLEMENTED (partial) | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
 | USB-003 | Disconnect history | P3 | PLANNED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
 | USB-004 | Charging versus drain over Link | P3 | PLANNED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
 | USB-005 | Selective suspend diagnostics | P3 | PLANNED | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) |
