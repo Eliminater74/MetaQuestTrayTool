@@ -68,6 +68,32 @@ support ZIP and `session-trace.log` (both redact serials now) and the tray versi
 | HW-023 Shutdown | Any PC | Tray running | Exit the tray; read the end of `app.log` | "Shutdown finished in N s"; later lines only with "[session helper pid …]" | Untagged watcher lines after the exit line |
 | HW-024 Observe Only | Quest, any provider | Optionally a CPU/GPU pin applied first | Tray → Troubleshooting Mode — Observe Only, then run a session | "Observe-only: would …" lines and no changes; thermal samples continue for the pin | Any automatic change; thermal watch stops |
 
+## Phase 4 community PCVR matrix (2026-11-28)
+
+Use your normal PCVR routine with the development build; no special setup beyond what is listed. After the session,
+**Advanced → Create support bundle** (it includes `recent-log.txt`, `session-trace.txt` and
+`persistent-overrides.txt`, all with serials replaced by tokens) and note which scenarios you ran. Nothing here has
+been run by the implementation agent. Recovery for any failure: exit the tray, then reconnect normally; if
+OVRService is stopped, start it from the tray (Oculus Service → Start) or Windows Services.
+
+| Scenario | IDs | Preconditions / configuration | Action | Expected | Log events to look for | Failure |
+| --- | --- | --- | --- | --- | --- | --- |
+| Steam Link cold start | HW-025 | Tray running, SteamVR closed | Start Steam Link in the headset | Connects normally; SteamVR not stopped or started twice | `link-session started` with provider Steam Link (or `unconfirmed`, then `confirmed`); `steamvr-launch` lines only if the tray launched it | "Stopped … SteamVR process(es)"; SteamVR restarting |
+| Steam Link reconnect | HW-025 | After a Steam Link session | Disconnect, reconnect Steam Link | Reconnects; one announcement per session | `Ended`, new `started` | Duplicate announcements; OVRService stop |
+| SteamVR normal exit | HW-019 | Any provider | Quit SteamVR | No repeated stops; OVRService restarted only on Meta Link with PreventDash | `RecoveryNotNeeded` or one `SteamVR exit recovery #1` | More than one recovery; stops while streaming |
+| SteamVR deliberate relaunch | HW-019 | Right after quitting SteamVR | Start SteamVR again (Steam, headset or tray) | It starts and stays | `AlreadyStarting` / `treating it as a new run` | SteamVR stopped |
+| Steam Link → Air Link | HW-021 | Steam Link session, SteamVR running | End Steam Link, connect Air Link | Air Link stays connected | `Not arming … already running before the Meta Link stream began`; no `BeginOvrRecovery` | Air Link drops ~10–30 s after connecting |
+| Air Link → Steam Link | HW-021 | Air Link session | End Air Link, start Steam Link | Steam Link connects; no Meta action | `PCVR provider changed` or `Ended` + `started`; no `ovrservice` mutation | OVRService stopped; SteamVR stopped |
+| SteamVR over Air Link | HW-026 | PreventDash on or SteamVR started by you | Air Link, then SteamVR | Provider Meta Air Link, runtime SteamVR | `runtime-changed … Meta → SteamVr` | `provider-changed` to Steam |
+| SteamVR over wired Link | HW-026 | Link cable | Wired Link, then SteamVR | Provider Meta wired Link | as above with transport Usb | Transport Wireless; provider Steam |
+| Steam Link audio | HW-022 | No VR device saved (or one you chose) | Steam Link session | Steam Streaming devices (or your device) | `VR audio for Steam Link` | Oculus Virtual Audio during Steam Link |
+| Meta Link audio | HW-022 | As above | Air Link / wired Link session | Oculus audio (or your device) | `VR audio for Meta Link` | Steam Streaming during Meta Link |
+| PCVR disconnect | HW-022 | After either session | End the session | Desktop devices return; a device you changed during the session is left | `RestoreFallback` with roles restored or skipped and why | Steam Streaming restored as desktop |
+| Tray exit | HW-023 | During or after a session | Exit the tray | Clean exit; no later watcher lines except tagged helper lines | `shutdown requested`, `cleanup in progress`, `Shutdown cleanup completed` | Untagged watcher lines after the exit line; OVRService stopped |
+| Passive troubleshooting | HW-024 | Tray menu → Troubleshooting Mode — Observe Only | Run a session | No automatic changes; "Observe-only: would …" lines | `ObserveOnly.On`, `Suppressed` | Any automatic change |
+| SteamVR without a headset | HW-027 | Quest on a charging cable, no PCVR | Start SteamVR on the PC | Nothing automatic happens | `no headset stream is confirmed` | ADB apply, overlay close, announcement |
+| Start SteamVR notification | HW-028 | Tray running | Dash → SteamVR or Start SteamVR from the tray | "Started SteamVR as the normal user"; "Warning:" only if the fallback was used | `launch detail` line only with a warning | Error toast while SteamVR started; two SteamVR starts |
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

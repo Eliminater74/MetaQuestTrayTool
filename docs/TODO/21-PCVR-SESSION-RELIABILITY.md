@@ -166,3 +166,79 @@ has been run on a headset.
 | Which process wrote the 18:20:27 exit line | A log from a build with EXIT-003 | Read the tag on the next occurrence |
 | What stopped OVRService for 1 s at 18:08:41 | Session-trace `ovrservice` lines with callers | Ask testers to attach `session-trace.log` (now redacted) |
 | Does Steam Link always create Steam Streaming endpoints | HW-022 on several Steam versions | If not, add another Steam Link signal to PRV-008 |
+
+## Phase 4 — connection reliability review (2026-11-28)
+
+Independent review of the Phase 3 code found that the November 26 outcome could still happen through other event orders, that SteamVR startups could be interrupted, and that SteamVR alone counted as a PCVR session. Developer runtime finding of the same day: the Dash → SteamVR notification ("helper send failed (The operation has timed out.)") and shaky visuals with the tray closed.
+
+### LIFE-004 · The post-recovery latch never stops SteamVR
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending (HW-019)
+- **Root cause:** Phase 3 still stopped SteamVR that appeared while Link was down after a recovery (at most twice). That SteamVR is a new run: a deliberate relaunch, Steam Link starting its session before its audio switches, Steam or a game.
+- **Correction:** the latch only holds auto-launch; SteamVR appearing clears it as a new run. `StopRespawnedRuntime` removed; the recovery circuit (two per 10 minutes) stays.
+- **Tests:** `SteamVrExitCoordinatorTests`, `November26IncidentReplayTests` (recorded sequence: one recovery, no SteamVR stop). **Commit:** `316525f`.
+
+### LIFE-005 · Never stop a SteamVR that is still starting
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending (HW-019, HW-025)
+- **Root cause:** `LaunchSteamVr` stopped every SteamVR process that was not fully healthy before launching, so a starting SteamVR (vrstartup, or vrserver before its compositor) was killed as a "zombie" by a tray / hotkey / voice start or the auto-launch; the auto-launch's restart could hit Steam Link's SteamVR on a stale Meta classification.
+- **Correction:** `SteamVrLaunchPolicy` — starting SteamVR (vrstartup, vrserver younger than 60 s or of unreadable age) is left alone; Steam Link evidence prevents restarts and leftover cleanup; only old leftovers are stopped; observe-only skips stops; every decision traced.
+- **Tests:** `SteamVrStartupReliabilityTests` (9). **Commit:** `316525f`.
+
+### LIFE-006 · Only SteamVR started during the current Meta stream is "SteamVR over Meta Link"
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending (HW-021, HW-026)
+- **Root cause:** Steam Link → Air Link with Steam Link's SteamVR still closing armed the exit watch; when that SteamVR finished exiting, the OVRService drop ended the new Air Link session (scenario 10.1). Also: a recovery could run with PreventDash preferred but the registry value off (Dash would return by itself), or while Steam Link owned the session; and the first compositor-less poll stopped vrserver, which also hit a compositor crash-restart.
+- **Correction:** observed arming refuses a vrserver that started more than 10 s before the Meta stream was first seen; recovery requires PreventDashLaunch actually set and no Steam Link evidence; compositor-less stop after 3 polls.
+- **Tests:** `SteamVrExitCoordinatorTests` (+4), `November26IncidentReplayTests` (+2, including a control that reproduces the drop without the age check). **Commit:** `316525f`.
+
+### SVC-003 · Automatic restarts never start a stopped OVRService
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED (logic) · HW pending (HW-020)
+- **Root cause:** the sleep-resume restart used `Restart()`, which starts a stopped service.
+- **Correction:** `RestartIfRunning(reason)` under the single-flight gate; PowerWatchService uses it.
+- **Tests:** none on the host (ServiceController); one status check in the tested gate. **Commit:** `778f49b`.
+
+### SES-003 · SteamVR alone is not a PCVR session
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending (HW-027)
+- **Root cause:** any healthy SteamVR counted as a live session: automatic headset ADB (and apply-on-connect for a Quest on a charging cable), overlay closing, a "Connected" announcement and a "PCVR session ended" toast for SteamVR without a headset; Air Link dropping with SteamVR still running was announced as a new connection.
+- **Correction:** `PcvrSessionEffects` — SteamVR without Steam Link / Meta Link / Virtual Desktop evidence is Unconfirmed (no connect actions), confirmed later runs them once, a confirmed session ending into SteamVR-only ends normally, an unconfirmed one ends quietly; the audio planner leaves defaults alone for it.
+- **Limitation:** Steam Link sessions whose audio stays on the PC are never confirmed (no announcements, overlay closing or automatic ADB for them).
+- **Tests:** `PcvrSessionModelTests` (+5), `ProviderAudioPlannerTests` (+1). **Commit:** `d06e144`.
+
+### HELPER-001 · Session-helper launch reliability, no duplicate start
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED (decision logic) · HW pending (HW-028)
+- **Root cause:** "The operation has timed out." is the pipe-connect `TimeoutException`: the request was not delivered. The helper served one client at a time on a single pipe instance and re-armed only after answering; connect and reply timeouts were 800 ms; a reply arriving after 800 ms would have triggered the fallback after the helper had started SteamVR (duplicate start); the cold-start wait was unbounded in total.
+- **Correction:** up to 4 pipe instances with per-client tasks and a 5 s request read limit; connect 2 s, PING reply 1 s, launch reply 10 s, startup budget 8 s; outcomes Ok / NotDelivered / RejectedByHelper / Unconfirmed; the Explorer-token fallback only after NotDelivered or RejectedByHelper; no second start after Unconfirmed; vrstartup.exe only if nothing started.
+- **Not verified:** the pipe itself was not exercised (same pipe name as the installed tray). **Tests:** `SteamVrStartNotificationTests`. **Commit:** `10e8809`.
+
+### NOTE-001 · Start notifications: severity and wording
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · HW pending (HW-028)
+- **Root cause:** keyword classification made "helper send failed" an error although SteamVR started; phrases repeated; "Will restart OVRService" appeared even for Steam Link.
+- **Correction:** `SteamVrStartSummary` — fallback start = success with "Warning:" (fixed phrase), raw helper text in the log only, one setup line, OVRService sentence only when Dash is blocked, Meta Link streams and Steam Link does not own the session.
+- **Tests:** `SteamVrStartNotificationTests` (14, through the production classifier). **Commit:** `10e8809`.
+
+### PERSIST-001 · Report overrides that stay in effect with the tray closed
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED (report) · EVIDENCE NEEDED
+- **Finding:** shaky visuals with the tray closed are not attributed to the tray. What can persist: Meta Link encoder registry overrides (every Meta Link session, not Steam Link), headset debug properties the tray applied (until reboot, every provider), PreventDash / CoreChannel / OpenXR. ODT settings end with OVRService.
+- **Correction:** `PersistentOverrideReport` in support bundles (`persistent-overrides.txt`), read-only.
+- **Required evidence:** a support bundle and the provider in use from a shaky session. **Acceptance:** report matches the registry and `getprop`. **Next step:** compare with a session after Reset live ADB overrides and Link defaults. **Commit:** `356b4ad`.
+
+OXR-005 (automatic OpenXR switch only for the runtime rendering a live session) is in [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md).
+
+## Watcher inventory (Phase 4 review)
+
+| Watcher | Purpose | Active when | Cadence | Mutations | Stops on |
+| --- | --- | --- | --- | --- | --- |
+| LinkSessionWatchService | Session tracking, connect / end actions | Always | 30 s idle, 12 s in a session | None itself; triggers ADB session, overlay close, announcements, audio restore (confirmed sessions only) | Exit (first step) |
+| DashToSteamVrService session timer | PreventDash auto-launch, post-recovery latch, arming | PreventDash preferred or set | 5 s | SteamVR launch (auto), OpenXR → SteamVR | Exit (drain), PreventDash off |
+| DashToSteamVrService exit watch | SteamVR exit over Meta Link | Only while Watching | 5 s | Leftover stop (bounded), OVRService recovery (bounded) | Exit, disarm |
+| AudioSwitchWatcher | VR / desktop audio | Auto-switch on | 30 s idle, 5 s latched | Windows defaults (owned roles only) | Exit (owned restore), setting off |
+| SteamLinkAssistService | OpenXR nudge for Steam Link | Always | 30 s / 12 s | OpenXR (its own switch, restored after) | Exit (first step) |
+| HeadsetWatchService | Automatic headset ADB | Confirmed PCVR session only | Session-gated | Headset settings (thermal-gated) | Session end, exit |
+| PowerWatchService | Power plan, resume restart | Settings on | Timer + resume event | Power plan, OVRService restart only if running | Exit (first step) |
+| ProcessWatcherService | Game profiles | Auto-apply profiles on | Poll | Profile apply | Exit (first step) |
+| Overlay companion | SteamVR dashboard overlay, frame timing | Performance page toggle only | 1 s UI refresh while visible | None (read-only telemetry) | Page unload, toggle, exit, SteamVR quit (acknowledged) |
+
+No watcher subscribes twice (timers are created once per service); observe-only gates every automatic mutation; none starts SteamVR except the PreventDash auto-launch.
+
+## Overlay companion review (Phase 4)
+
+Started only from the Performance page toggle; attaches only when vrserver is already running (it never starts SteamVR; a sub-second race between the check and `OpenVR.Init` remains); acknowledges SteamVR's quit request and exits, so it does not hold SteamVR open; stopped on page unload, toggle and tray exit (quit line, then a bounded kill); never restarted automatically; loads SteamVR's own openvr_api.dll. It shows a dashboard overlay tab in SteamVR's dashboard and forwards frame timing; it is not involved in any recovery. No interference found. If vrserver crashes the companion keeps running until the tray stops it (harmless).
+

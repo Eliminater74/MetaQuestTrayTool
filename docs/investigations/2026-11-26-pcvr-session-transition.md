@@ -114,3 +114,16 @@ Phase 2 changes (process identity filter on SteamVR stops, thermal guard) did no
 HW-019 (SteamVR over Meta Link / Air Link exit and relaunch), HW-020 (exit during a recovery), HW-021 (Steam Link ↔
 Air Link handoffs), HW-022 (provider-aware audio and desktop restore), HW-023 (shutdown timing and process tags),
 HW-024 (observe-only). Scripts: [docs/research/HARDWARE-ACCEPTANCE.md](../research/HARDWARE-ACCEPTANCE.md).
+
+## Phase 4 follow-up (2026-11-28)
+
+An independent review of the Phase 3 corrections found that the same outcome could still be reached:
+
+- **Steam Link → Air Link with Steam Link's SteamVR still closing** armed the exit watch over the new Air Link stream; the old SteamVR's exit then dropped the new session. Fixed: only a SteamVR started during the current Meta stream arms (LIFE-006); `SameSequenceWithoutTheAgeCheck_WouldHaveDroppedTheNewSession` reproduces the drop without the fix.
+- **SteamVR appearing after a recovery** was still stopped up to twice (a deliberate relaunch or Steam Link). Fixed: never stopped (LIFE-004).
+- **A starting SteamVR** could be killed by any start request as a "zombie". Fixed: `SteamVrLaunchPolicy` (LIFE-005).
+- **SteamVR alone** counted as a PCVR session (ADB, overlays, announcements, toasts). Fixed: unconfirmed until a provider is evident (SES-003).
+- Also: automatic OpenXR switch during live sessions (OXR-005), resume restart of a stopped OVRService (SVC-003), the session-helper connect timeout and duplicate-start risk (HELPER-001), start notification severity (NOTE-001), and a persistent-override report for "shaky visuals with the tray closed" (PERSIST-001, evidence needed; not attributed to the tray).
+
+Commits: `316525f`, `778f49b`, `10e8809`, `356b4ad`, `d06e144`, `2ca0c18`. Remaining hardware acceptance adds HW-025…HW-028.
+

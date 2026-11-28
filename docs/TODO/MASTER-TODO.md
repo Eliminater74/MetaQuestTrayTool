@@ -1,17 +1,17 @@
 # Master TODO and roadmap
 
-Generated from the category files on 2026-11-25 and resynchronized after the Phase 2 engineering pass and the Phase 3 reliability pass on 2026-11-28; edit the category file, then update this table. Statuses and priorities are defined in [README.md](README.md).
+Generated from the category files on 2026-11-25 and resynchronized after the Phase 2, Phase 3 and Phase 4 passes on 2026-11-28; edit the category file, then update this table. Statuses and priorities are defined in [README.md](README.md).
 
 ## Summary
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 178 (147 at the first audit; Phase 2 added 6; Phase 3 added 25: LIFE-001…003, SVC-001…002, SES-001…002, PRV-008, AUDIO-001…005, EXIT-001…003, LOG-001…002, DIAG-001, HW-019…HW-024) |
+| Items tracked (category items + hardware validation requests) | 191 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13: LIFE-004…006, SVC-003, SES-003, OXR-005, HELPER-001, NOTE-001, PERSIST-001, HW-025…HW-028) |
 | Completed | 4 (GPU-005, TST-003, TST-004, TST-005) |
-| Open (anything not COMPLETED) | 174 |
-| Open by priority | P1: 32 · P2: 59 · P3: 57 · P4: 26 |
-| Implemented with host tests, awaiting hardware or in-app confirmation | 31 (statuses ending "· HW pending"; Phase 3 added 15) plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (Phase 3 added EXIT-002, LOG-001, LOG-002) |
-| Needs physical hardware validation | 26 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-024, GPU-011, OVL-001) |
+| Open (anything not COMPLETED) | 187 |
+| Open by priority | P1: 41 · P2: 63 · P3: 57 · P4: 26 |
+| Implemented with host tests, awaiting hardware or in-app confirmation | 39 (statuses ending "· HW pending"; Phase 4 added 8) plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
+| Needs physical hardware validation | 30 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-028, GPU-011, OVL-001) |
 | P0 items | None open. No critical security, corruption, or safety defect remains open. Phase 2 found and fixed two P1 data/execution defects (AUD-031, AUD-032) and one P1 safety defect (AUD-027). Phase 3 fixed the November 26 PCVR reliability defects (P1, [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md)); their hardware acceptance (HW-019…HW-024) is open. |
 | Next public release | **v1.2.1** (numeric, no suffix); see REL-002 for the checklist. Not published. |
 
@@ -138,6 +138,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | OXR-002 | API layer inventory and conflict detection | P2 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OXR-003 | Extension discovery | P4 | RESEARCH REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OXR-004 | Optional OpenXR API layer (separate project) | P4 | RESEARCH REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
+| OXR-005 | Automatic OpenXR switch only for the runtime rendering a live session | P1 | AUTOMATED TESTS PASSED · HW pending | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OVL-001 | Overlay companion physical acceptance | P1 | HARDWARE VALIDATION REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OVL-002 | Recovery after SteamVR restart | P3 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OVL-003 | Overlay content roadmap | P4 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
@@ -201,6 +202,14 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | LOG-001 | Redact identifiers wherever they appear | P1 | AUTOMATED TESTS PASSED | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | LOG-002 | Register the trusted serial early; redact older trace files | P2 | AUTOMATED TESTS PASSED (trusted serial) · PLANNED (old files) | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | DIAG-001 | Troubleshooting Mode — Observe Only | P2 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| LIFE-004 | The post-recovery latch never stops SteamVR | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| LIFE-005 | Never stop a SteamVR that is still starting | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| LIFE-006 | Only SteamVR started during the current Meta stream is "SteamVR over Meta Link" | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| SVC-003 | Automatic restarts never start a stopped OVRService | P2 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| SES-003 | SteamVR alone is not a PCVR session | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| HELPER-001 | Session-helper launch reliability, no duplicate start | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| NOTE-001 | Start notifications: severity and wording | P2 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| PERSIST-001 | Report overrides that stay in effect with the tray closed | P2 | AUTOMATED TESTS PASSED (report) · EVIDENCE NEEDED | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | HW-001 | Model strings and capability report for each headset variant | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-002 | Standard CPU/GPU levels 0–4 apply, read back, and clear after reboot | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-003 | Restore of an originally unset `debug.oculus.gpuLevel`: after apply 7 → restore, `getprop` is empty and VrApi shows dynamic levels | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
@@ -225,6 +234,10 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-022 | Provider-aware audio and desktop restore, non-English Windows (AUDIO-001…004) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-023 | Shutdown timing and process-tagged log lines (EXIT-001, EXIT-003) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-024 | Observe Only during sessions; thermal watch continues (DIAG-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-025 | Steam Link cold start and reconnect (LIFE-005, SES-003) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-026 | SteamVR over Meta Air Link and wired Link keeps the Meta provider (LIFE-006, PRV-008) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-027 | SteamVR on Windows without a headset stream does nothing automatic (SES-003) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-028 | Dash → SteamVR / Start SteamVR notifications and single start (HELPER-001, NOTE-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 
 ## PureFusion VR planning (PFVR-)
 
@@ -236,7 +249,7 @@ come first.
 
 ## Recommended next stage
 
-0. Community hardware runs for HW-019…HW-024 (PCVR session reliability after the November 26 incident) — the tray must be confirmed not to disturb Link, Air Link and Steam Link sessions before v1.2.1.
+0. Community hardware runs for HW-019…HW-028 with the Phase 4 development build (PCVR session reliability after the November 26 incident; matrix in docs/research/HARDWARE-ACCEPTANCE.md) — the tray must be confirmed not to disturb Link, Air Link and Steam Link sessions before v1.2.1.
 1. Community hardware runs for HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
 2. Prepare v1.2.1 per REL-002 (version bump, notes per REL-005, REL-003 end-to-end update) as a separate authorized task.
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).

@@ -26,6 +26,12 @@
 - **Priority / Status:** P4 · RESEARCH REQUIRED
 - **Description:** Deeper instrumentation (frame timing, refresh requests) would need an API layer injected into games. Evaluate anti-cheat compatibility, application compatibility, signing, maintenance burden, and security before any code. Keep it a separate optional component.
 
+### OXR-005 · Automatic OpenXR switch only for the runtime rendering a live session
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending (HW-021)
+- **Root cause (Phase 4):** `AllowsOpenXrSwitch` was never false, so the global baseline's "apply preferred OpenXR runtime" (tray start, automatic ADB apply — a charging cable during Steam Link) could move OpenXR to Meta in the middle of a Steam Link session.
+- **Correction:** `OpenXrRuntimeService.AutomaticSwitchAllowed`: no live session → allowed; live → only the rendering runtime; VD-only and unknown → left alone. Explicit user actions unchanged.
+- **Tests:** `OpenXrInterferenceTests` (10). **Commit:** `778f49b`.
+
 ### OVL-001 · Overlay companion physical acceptance
 - **Priority / Status:** P1 (before promoting the feature) · HARDWARE VALIDATION REQUIRED
 - **Description:** CreateDashboardOverlay, mouse input, laser click, SteamVR quit handling, restart after SteamVR restarts, and installer upgrade with the companion running.

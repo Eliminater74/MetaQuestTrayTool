@@ -98,3 +98,18 @@ Info page or tray: restarts OVRService, re-applies Link + globals + audio. Voice
 Setup.exe is not Authenticode-signed yet. Windows may warn; that is a known limit until signing budget exists.
 
 The release page also publishes `MetaQuestTrayTool-Setup-<version>.exe.sha256.txt`. The in-app updater uses the GitHub asset metadata and checksum before launching the installer.
+
+## Shaky or unstable picture, even with the tray closed
+
+Some settings the tray writes stay in effect after it closes. They do not prove a cause — Wi-Fi interference, encoder or GPU load, SteamVR Motion Smoothing and Steam Link's own settings are common causes too — but check them first:
+
+- **Meta Link / Air Link encoder overrides** (registry, every Meta Link session, not Steam Link): a fixed high bitrate with dynamic bitrate off, a high encode width or forced Mobile ASW can show as stutter, judder or wobble. Set them back to Default on the Quest Link page.
+- **Headset debug properties** the tray applied (refresh rate, CPU/GPU levels, foveation, texture size) last until the headset reboots and affect every streaming app. **Headset → Reset live ADB overrides**, or reboot the headset.
+- Oculus Debug Tool settings (supersampling, ASW, FOV) end when OVRService restarts.
+
+**Advanced → Create support bundle** now includes `persistent-overrides.txt`, which lists exactly what is stored on this PC and what the tray still owns on the headset.
+
+## Is the tray causing a connection problem?
+
+Turn on **Troubleshooting Mode — Observe Only** from the tray menu, then connect as usual. The tray keeps logging but stops restarting OVRService, starting or stopping SteamVR, switching audio or OpenXR, applying profiles or headset settings, and closing overlays; the log says what it would have done. Thermal protection for CPU/GPU levels already set keeps running. The mode ends when the tray restarts.
+

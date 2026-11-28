@@ -42,6 +42,19 @@ Host-side tests use simulated stores, parsers, and offscreen WPF rendering. **No
 | Identifier redaction in logs, trace, exports | `DiagnosticPrivacyTests` | 13 |
 | Troubleshooting Mode — Observe Only | `ObserveOnlyModeTests` | 4 |
 
+### Added in Phase 4 (2026-11-28)
+
+| Area | Test class | Cases |
+| --- | --- | --- |
+| SteamVR exit coordination after the Phase 4 review | `SteamVrExitCoordinatorTests` | 37 (+4) |
+| November 26 replay and Steam Link → Air Link closing-SteamVR scenario | `November26IncidentReplayTests` | 6 (+2) |
+| SteamVR launch policy (starting SteamVR never stopped) | `SteamVrStartupReliabilityTests` | 9 |
+| Automatic OpenXR switch during live sessions | `OpenXrInterferenceTests` | 10 |
+| Helper fallback rule and start notification wording | `SteamVrStartNotificationTests` | 14 |
+| Persistent override report | `PersistentOverrideReportTests` | 7 |
+| Session effects for SteamVR-only sessions | `PcvrSessionModelTests` | 32 (+5) |
+| Audio for SteamVR-only sessions | `ProviderAudioPlannerTests` | 33 (+1) |
+
 Totals after the final review: 714 tests (481 at the Phase 2 baseline, +233). Release build line coverage 24.14 %, branch coverage 24.56 % (coverlet, `scripts/Test-Coverage.ps1`, floor 8 %). Baseline coverage was not re-measured at the start of Phase 2; the first audit reported 19.22 %.
 
 ## Physical validation requests for community testers
@@ -74,6 +87,10 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 | HW-022 | P1 | Audio: note the desktop defaults; Steam Link uses Steam Streaming Speakers/Microphone, Air Link uses Oculus audio, VD its endpoints; after each session the desktop devices return; change the default by hand during a session and confirm it is left alone; repeat once on a non-English Windows (AUDIO-001…004) | Quest + Steam Link + Air Link (+ VD) |
 | HW-023 | P2 | Exit timing: "Shutdown finished in N s" is logged; no Link/SteamVR watcher lines after "Meta Quest Tray Tool exiting" except tagged "[session helper pid …]" lines (EXIT-001, EXIT-003) | Any PC with the tray |
 | HW-024 | P2 | Observe Only on during a Steam Link and an Air Link session: no OVRService, SteamVR, audio, OpenXR, profile, ADB or overlay changes, "Observe-only: would …" lines instead; with a CPU/GPU pin applied first, the thermal watch keeps sampling (DIAG-001) | Quest + any provider |
+| HW-025 | P1 | Steam Link cold start and reconnect with the tray running (PreventDash on and off): the connection establishes, SteamVR is not stopped or started twice, no OVRService action, Steam Streaming audio (LIFE-005, SES-003) | Quest + Steam Link |
+| HW-026 | P1 | SteamVR over Meta Air Link and over wired Link: provider stays Meta Air Link / Meta wired Link with runtime SteamVR; no provider change when SteamVR starts; Oculus audio kept (LIFE-006, PRV-008) | Quest + Link cable + Air Link + SteamVR |
+| HW-027 | P1 | SteamVR started on Windows without a headset stream, Quest on a charging cable: log says "no headset stream is confirmed"; no automatic ADB apply, overlay close, announcement, audio switch or OVRService action (SES-003) | PC with SteamVR + Quest on USB |
+| HW-028 | P2 | Dash → SteamVR and Start SteamVR from the tray: notification says "Started SteamVR as the normal user" (or "Warning:" when the fallback was used), no repeated phrases, OVRService sentence only during Meta Link; one SteamVR start only (HELPER-001, NOTE-001) | PC with Steam + SteamVR |
 
 ---
 
