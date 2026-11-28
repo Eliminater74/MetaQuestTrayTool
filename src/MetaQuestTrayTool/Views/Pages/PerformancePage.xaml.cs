@@ -207,6 +207,48 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         }
     }
 
+    /// <summary>NET-001: explicit, read-only; the headset part runs one ADB command only if a trusted headset is ready.</summary>
+    private async void NetworkCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (Interlocked.CompareExchange(ref _connectionCheck, 1, 0) != 0)
+        {
+            return;
+        }
+
+        ConnectionBox.Text = "Reading network interfaces…";
+        App.Instance.HeadsetWatch?.BeginManualAdb();
+        try
+        {
+            var settings = App.Instance.Settings.Current.Headset;
+            var report = await Task.Run(() =>
+            {
+                var (interfaces, error) = Services.Diagnostics.HostNetworkReader.ReadInterfaces();
+                Services.Diagnostics.HeadsetWifiInfo? headset;
+                try
+                {
+                    headset = App.Instance.Headset.ReadHeadsetWifi(settings);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
+                {
+                    headset = null;
+                }
+
+                var route = Services.Diagnostics.HostNetworkReader.BestInterfaceFor(headset?.Address);
+                var routed = route is int index ? interfaces.FirstOrDefault(item => item.Index == index) : null;
+                var usesWifi = (routed ?? interfaces.FirstOrDefault(item => item.HasGateway && !item.IsVirtual))?.Type == Services.Diagnostics.HostLinkType.WiFi;
+                var wifi = usesWifi ? Services.Diagnostics.HostNetworkReader.ReadWifi() : null;
+                return Services.Diagnostics.NetworkDiagnostics.Diagnose(interfaces, wifi, headset, route, error, DateTimeOffset.UtcNow);
+            }).ConfigureAwait(true);
+            ConnectionBox.Text = report.ToDisplayText();
+            App.Instance.Log.Info("Network check: " + string.Join(" | ", report.Findings.Select(finding => finding.Text)));
+        }
+        finally
+        {
+            App.Instance.HeadsetWatch?.EndManualAdb();
+            Interlocked.Exchange(ref _connectionCheck, 0);
+        }
+    }
+
     private void ShowSteamVrTiming()
     {
         var now = DateTimeOffset.UtcNow;

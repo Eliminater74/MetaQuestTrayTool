@@ -97,7 +97,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | ENC-003 | Codec and bitrate A/B within one provider | P3 | PLANNED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
 | ENC-004 | Image-quality capture for comparisons | P4 | RESEARCH REQUIRED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
 | ENC-005 | Upscaling (FSR / NIS) and foveated rendering | P4 | RESEARCH REQUIRED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
-| NET-001 | Read-only wireless snapshot | P2 | PLANNED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
+| NET-001 | Read-only wireless snapshot | P2 | AUTOMATED TESTS PASSED · HW pending | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
 | NET-002 | Latency and jitter probe | P3 | PLANNED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
 | NET-003 | Throughput and bufferbloat test | P4 | RESEARCH REQUIRED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
 | NET-004 | Adapter power management diagnostics | P3 | PLANNED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
@@ -196,3 +196,4 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-015 | Updater from an installed build to the next published tag (REL-003) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-016 | Standard CPU/GPU pin thermal watch on a headset (GPU-006) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-017 | SteamVR frame timing via the overlay companion (TEL-008, BEN-002) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-018 | Read-only network check on Air Link / Virtual Desktop (NET-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |

@@ -22,6 +22,8 @@
       <WrapPanel x:Name="ConnectionButtons" Margin="0,0,0,6">
         <Button Content="Check USB connection" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="UsbCheck_Click"
                 ToolTip="Read-only. Lists Meta USB devices and asks Windows (SetupAPI and the USB hub driver) which speed each port negotiated: USB 2.0 or USB 3.x. Also shows the host controller, external hubs, and whether the device is your trusted headset. Nothing is reset, re-plugged, or changed, no power setting is touched, and no ADB command runs. A negotiated speed is not a throughput measurement."/>
+        <Button Content="Check network connection" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="NetworkCheck_Click"
+                ToolTip="Read-only. Shows which PC network interface reaches the headset (Ethernet or Wi-Fi) and its negotiated link speed, the PC's Wi-Fi link if it uses one, and, when a trusted headset is connected over ADB, the headset's Wi-Fi band, channel, signal, and link speed. No packets are sent and no scan is started. Latency, jitter, packet loss, and throughput are not measured here."/>
       </WrapPanel>
       <TextBox x:Name="ConnectionBox" IsReadOnly="True" TextWrapping="Wrap" MinHeight="72" AcceptsReturn="True" Margin="0,0,0,8"
                AutomationProperties.Name="Connection diagnostics results"

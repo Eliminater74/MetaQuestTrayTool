@@ -18,10 +18,15 @@ Measured (probe), observed (OS-reported), and inferred (e.g. "probably 2.4 GHz b
 ---
 
 ### NET-001 · Read-only wireless snapshot
-- **Priority / Status:** P2 · PLANNED
-- **Description:** On demand, show PC adapter type, link speed, band/channel/RSSI (Wi-Fi), and headset band/channel/RSSI/link speed (ADB, when available). Flag 2.4 GHz, a 20 MHz channel width, and a PC on Wi-Fi as findings.
-- **Acceptance:** No network traffic is generated; unavailable fields say why.
-- **Files:** new `Services/Network/WirelessSnapshotService.cs`
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · HARDWARE VALIDATION REQUIRED (HW-018)
+- **Implementation (Phase 2):** Performance page → **Check network connection** (explicit). No packet is sent and no scan is started.
+  - Host: `HostNetworkReader.ReadInterfaces` (System.Net.NetworkInformation: up interfaces, type, negotiated speed, IPv4 and prefix, gateway; Hyper-V/VPN/VirtualBox/VMware/TAP/WireGuard/Tailscale/ZeroTier adapters marked virtual). Route: `GetBestInterface` (iphlpapi) for the headset's IPv4 address when known; otherwise the first physical interface with a gateway, labeled "default route". Host Wi-Fi: Native Wifi API `WlanQueryInterface` current connection (PHY, signal quality, rx/tx rate) and channel number, only when the chosen interface is Wi-Fi.
+  - Headset: one bounded ADB command (`cmd wifi status | head -n 40`, then the dumpsys `WifiInfo` line as fallback), only when a trusted headset is ready. Parsed fields: supplicant state, Wi-Fi standard, RSSI, link / tx / rx / max-supported link speed, frequency (band and channel computed from it), IPv4 address. SSID, BSSID, and MAC are not shown or logged.
+  - Findings: PC on Ethernet with negotiated speed; ≤ 100 Mbps wired link flagged as a potential limit; PC on Wi-Fi (two wireless hops); PC Wi-Fi details; headset band/channel/standard/RSSI/link speed; 2.4 GHz flagged; PC and headset on different subnets flagged; multiple interfaces; route not determined; headset telemetry unavailable with the reason.
+- **Rules kept:** host readings are never shown as the headset's; nothing is declared good or bad from a link speed alone; channel width is reported unavailable (WifiInfo does not carry it); a host 802.11ax/be channel number does not determine the band because 6 GHz channel numbers overlap.
+- **Host verification (2026-11-28, developer PC):** one 10 GbE interface found, `GetBestInterface` returned its index, and the absent WLAN service (desktop without Wi-Fi) was reported as unavailable instead of failing.
+- **Tests:** `NetworkDiagnosticsTests` (34 cases incl. theories).
+- **Files:** `Services/Diagnostics/NetworkDiagnostics.cs`, `Services/Diagnostics/HostNetworkReader.cs`, `Services/HeadsetSettingsService.cs` (`ReadHeadsetWifi`), `Views/Pages/PerformancePage.xaml(.cs)`
 
 ### NET-002 · Latency and jitter probe
 - **Priority / Status:** P3 · PLANNED
@@ -40,3 +45,18 @@ Measured (probe), observed (OS-reported), and inferred (e.g. "probably 2.4 GHz b
 - **Priority / Status:** P4 · PLANNED
 - **Description:** Map findings to provider-specific bitrate suggestions (e.g. lower Air Link DBRMax when headset link speed is low). Each suggestion lists the measurement it is based on.
 - **Dependencies:** NET-001, NET-002, BEN-005.
+
+## Next stage: active measurements (research record, Phase 2, 2026-11-28)
+
+Nothing below is implemented. Each test must be started by the user, be time- and rate-bounded, show what traffic it sends, and stop (or refuse to start) when a PCVR stream is active unless the user explicitly chose "during session".
+
+| Measurement | Approach | Prerequisites | Limits to state in the UI |
+| --- | --- | --- | --- |
+| Reachability | ICMP echo to the headset IPv4 from NET-001 (`System.Net.NetworkInformation.Ping`), 5 packets | Headset IP known; Horizon OS must answer ICMP (unverified, HW-018) | No reply does not prove the network is down (ICMP may be filtered) |
+| Round-trip latency and jitter (NET-002) | 30 s at 20–50 Hz, small payload; report median, p95, p99, max, stddev of successive differences | Same | ICMP RTT includes the headset's network stack scheduling; it is not motion-to-photon or encode latency |
+| Packet loss | Same series; count timeouts | Same | Loss under light ICMP load is not loss under a 200 Mbps stream |
+| Sustained throughput (NET-003) | TCP/UDP to a responder on the headset. There is no responder today. Candidates: an ADB-forwarded socket (measures ADB/USB, not Wi-Fi) or a sideloaded app (not installed automatically; out of scope) | A responder the user installs knowingly | Must never run during a stream by default |
+| Bufferbloat | Latency series while a throughput test runs | NET-003 | Same |
+| Congestion / stability | Repeated NET-001 snapshots and NET-002 series over a session, stored with timestamps | DOC-009 history | Correlation only; no router telemetry is available |
+| Adaptive bitrate recommendations (NET-005) | Map measured loss/jitter and headset link speed to provider bitrate suggestions, each citing the measurement used | NET-002, BEN-005 | Suggestions are hypotheses until an A/B (ENC-003) confirms them |
+

@@ -294,6 +294,13 @@ public sealed class HeadsetSettingsService
         }
     }
 
+    /// <summary>NET-001 headset side: one bounded, read-only command; no scan is started.</summary>
+    public Diagnostics.HeadsetWifiInfo ReadHeadsetWifi(HeadsetSettings settings)
+    {
+        var quest = RequireReadyHeadset(settings);
+        return Diagnostics.NetworkDiagnostics.ParseHeadsetWifi(_adb.Shell(quest.Serial, Diagnostics.NetworkDiagnostics.HeadsetWifiCommand));
+    }
+
     public string CapturePerformanceSample(HeadsetSettings settings, TimeSpan duration) =>
         CapturePerformanceSampleModel(settings, duration).ToDisplayText();
 

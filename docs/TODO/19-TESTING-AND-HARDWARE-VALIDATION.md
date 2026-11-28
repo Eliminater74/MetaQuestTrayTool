@@ -36,6 +36,7 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 | HW-015 | P2 | Updater from an installed build to the next published tag (REL-003) | Windows PC |
 | HW-016 | P1 | Standard CPU/GPU pin thermal watch: pin GPU 4 / CPU 4, confirm the Headset page shows "Thermal watch active" with live battery and thermal status; force a trip (status ≥ 3 or 45 °C battery) or unplug USB ADB, and confirm both pins are restored, apply-on-connect does not re-pin, and an explicit apply does (GPU-006) | Any Quest |
 | HW-017 | P2 | SteamVR frame timing through the overlay companion: with SteamVR and a game running, Toggle overlay pipe; the Performance page shows application FPS near the game's rate (not the display rate when reprojecting), GPU percentiles, and reprojected %; a 60 s benchmark appends a SteamVR section with a 1% low; quitting SteamVR stops the companion; with SteamVR closed the companion exits without starting it (TEL-008, BEN-002) | SteamVR + any PCVR headset |
+| HW-018 | P2 | Network check (NET-001): on Air Link or Virtual Desktop, Check network connection with the PC on Ethernet and on Wi-Fi; confirm the PC interface toward the headset, the headset's band/channel/RSSI/link speed from `cmd wifi status`, the 2.4 GHz and different-subnet findings, and that no packets are sent (Wireshark or router counters); record whether Horizon OS answers ICMP for NET-002 | Any Quest + Wi-Fi router |
 
 ---
 
