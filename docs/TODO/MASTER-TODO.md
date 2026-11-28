@@ -1,18 +1,18 @@
 # Master TODO and roadmap
 
-Generated from the category files on 2026-11-25 and resynchronized after the Phase 2 engineering pass on 2026-11-28; edit the category file, then update this table. Statuses and priorities are defined in [README.md](README.md).
+Generated from the category files on 2026-11-25 and resynchronized after the Phase 2 engineering pass and the Phase 3 reliability pass on 2026-11-28; edit the category file, then update this table. Statuses and priorities are defined in [README.md](README.md).
 
 ## Summary
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 153 (147 at the first audit; Phase 2 added SEC-008, SEC-009, REL-007, HW-016, HW-017, HW-018) |
+| Items tracked (category items + hardware validation requests) | 178 (147 at the first audit; Phase 2 added 6; Phase 3 added 25: LIFE-001…003, SVC-001…002, SES-001…002, PRV-008, AUDIO-001…005, EXIT-001…003, LOG-001…002, DIAG-001, HW-019…HW-024) |
 | Completed | 4 (GPU-005, TST-003, TST-004, TST-005) |
-| Open (anything not COMPLETED) | 149 |
-| Open by priority | P1: 18 · P2: 50 · P3: 55 · P4: 26 |
-| Implemented with host tests, awaiting hardware or in-app confirmation | 16 (statuses ending "· HW pending") plus 12 `AUTOMATED TESTS PASSED` without a hardware dependency |
-| Needs physical hardware validation | 20 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-018, GPU-011, OVL-001) |
-| P0 items | None open. No critical security, corruption, or safety defect remains open. Phase 2 found and fixed two P1 data/execution defects (AUD-031, AUD-032) and one P1 safety defect (AUD-027). |
+| Open (anything not COMPLETED) | 174 |
+| Open by priority | P1: 32 · P2: 59 · P3: 57 · P4: 26 |
+| Implemented with host tests, awaiting hardware or in-app confirmation | 31 (statuses ending "· HW pending"; Phase 3 added 15) plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (Phase 3 added EXIT-002, LOG-001, LOG-002) |
+| Needs physical hardware validation | 26 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-024, GPU-011, OVL-001) |
+| P0 items | None open. No critical security, corruption, or safety defect remains open. Phase 2 found and fixed two P1 data/execution defects (AUD-031, AUD-032) and one P1 safety defect (AUD-027). Phase 3 fixed the November 26 PCVR reliability defects (P1, [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md)); their hardware acceptance (HW-019…HW-024) is open. |
 | Next public release | **v1.2.1** (numeric, no suffix); see REL-002 for the checklist. Not published. |
 
 Audit findings and fixes: [01-AUDIT-FINDINGS.md](01-AUDIT-FINDINGS.md).
@@ -23,7 +23,8 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 
 | # | Stage | Key items | Depends on | Why this position |
 | --- | --- | --- | --- | --- |
-| 1 | Existing defect corrections | AUD-001…034 (done), REL-002 decided (v1.2.1), REL-003, GPU-008, GPU-009, SEC-003, SEC-006, TEL-002 | — | Correctness and safety before features. REL-002 decides how beta.1 users get the next build. |
+| 0 | PCVR session reliability (Phase 3) | LIFE-, SVC-, SES-, AUDIO-, EXIT-, LOG-, DIAG- items implemented; HW-019…HW-024 | Testers | The November 26 incident: the tray must not destabilize a PCVR session before anything else ships. |
+| 1 | Existing defect corrections | AUD-001…038 (done), REL-002 decided (v1.2.1), REL-003, GPU-008, GPU-009, SEC-003, SEC-006, TEL-002 | — | Correctness and safety before features. REL-002 decides how beta.1 users get the next build. |
 | 2 | UI and theme | UI-004…UI-010, TST-001 | — | Small, low-risk, visible to every user. |
 | 3 | Hardware validation of shipped experiments | HW-002…HW-005, HW-008, HW-009, OVL-001/HW-014 | Testers | GPU level 7, 144/207 Hz, and the overlay must not stay "experimental, unverified" indefinitely. |
 | 4 | Capability discovery | CAP-001, CAP-004, CAP-005, UI-009, LEG-001 | Stage 3 data for verified states | The UI and every later optimization need an honest per-device capability model. |
@@ -93,6 +94,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | PRV-005 | Meta Link encode telemetry | P3 | RESEARCH REQUIRED | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
 | PRV-006 | Meta Link setting reference | P2 | PLANNED | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
 | PRV-007 | Virtual Desktop and Steam Link read-only status | P4 | RESEARCH REQUIRED | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
+| PRV-008 | Streaming provider, rendering runtime and transport as separate dimensions | P2 | AUTOMATED TESTS PASSED · HW pending | [06-STREAMING-PROVIDERS.md](06-STREAMING-PROVIDERS.md) |
 | ENC-001 | Hardware encoder capability report | P3 | PLANNED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
 | ENC-002 | Stacked supersampling warning | P2 | PLANNED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
 | ENC-003 | Codec and bitrate A/B within one provider | P3 | PLANNED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
@@ -181,6 +183,24 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | REL-005 | Release notes discipline | P2 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-006 | Prerelease channel setting | P4 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-007 | Installer integrity versus authenticity | P2 | DOCUMENTED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| LIFE-001 | Arm SteamVR exit handling only for SteamVR over a live Meta stream | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| LIFE-002 | Bounded post-recovery latch, no battle with Steam | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| LIFE-003 | Own stops are not exits; no arming during a recovery; recovery circuit | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| SVC-001 | One OVRService mutation at a time | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| SVC-002 | Recovery ownership: never start what it did not stop; restore on cancel | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| SES-001 | Metadata changes are not new connections | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| SES-002 | Provider handoffs and announcement dedupe by generation | P2 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| AUDIO-001 | Provider-aware VR endpoints | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| AUDIO-002 | Never store a streaming endpoint as the desktop fallback | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| AUDIO-003 | Restore only owned roles | P2 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| AUDIO-004 | Re-target on provider handoff, keep the fallback | P2 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| AUDIO-005 | Show provider and audio state in the Audio settings | P3 | PLANNED | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| EXIT-001 | Drain a running recovery and stop watchers before restoring | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| EXIT-002 | Logging never blocks a worker on the UI thread (AUD-038) | P2 | AUTOMATED TESTS PASSED | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| EXIT-003 | Tag the session helper's and a second instance's log lines | P3 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| LOG-001 | Redact identifiers wherever they appear | P1 | AUTOMATED TESTS PASSED | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| LOG-002 | Register the trusted serial early; redact older trace files | P2 | AUTOMATED TESTS PASSED (trusted serial) · PLANNED (old files) | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| DIAG-001 | Troubleshooting Mode — Observe Only | P2 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | HW-001 | Model strings and capability report for each headset variant | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-002 | Standard CPU/GPU levels 0–4 apply, read back, and clear after reboot | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-003 | Restore of an originally unset `debug.oculus.gpuLevel`: after apply 7 → restore, `getprop` is empty and VrApi shows dynamic levels | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
@@ -199,6 +219,12 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-016 | Standard CPU/GPU pin thermal watch on a headset (GPU-006) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-017 | SteamVR frame timing via the overlay companion (TEL-008, BEN-002) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-018 | Read-only network check on Air Link / Virtual Desktop (NET-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-019 | SteamVR over Meta Link / Air Link exit and deliberate relaunch (LIFE-001…003) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-020 | Tray exit during a SteamVR exit recovery; busy refusal (SVC-001, SVC-002, EXIT-001) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-021 | Steam Link ↔ Air Link handoffs, charging cable during Steam Link (SES-001, SES-002) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-022 | Provider-aware audio and desktop restore, non-English Windows (AUDIO-001…004) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-023 | Shutdown timing and process-tagged log lines (EXIT-001, EXIT-003) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-024 | Observe Only during sessions; thermal watch continues (DIAG-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 
 ## PureFusion VR planning (PFVR-)
 
@@ -210,6 +236,7 @@ come first.
 
 ## Recommended next stage
 
+0. Community hardware runs for HW-019…HW-024 (PCVR session reliability after the November 26 incident) — the tray must be confirmed not to disturb Link, Air Link and Steam Link sessions before v1.2.1.
 1. Community hardware runs for HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
 2. Prepare v1.2.1 per REL-002 (version bump, notes per REL-005, REL-003 end-to-end update) as a separate authorized task.
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).

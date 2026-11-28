@@ -46,7 +46,7 @@ The current split works: per-provider services, a session classifier, and write 
 - **Hardware:** Pyrowave install + Quest 3 (HW-011).
 
 ### PRV-004 · Use `ProviderClassifier` or remove the duplicate
-- **Priority / Status:** P3 · PLANNED
+- **Priority / Status:** P3 · PLANNED (Phase 3 review: still used only by tests; the production path is now PRV-008's `PcvrSessionModel`, so removing `ProviderClassifier` or folding its ALVR/Pyrowave signals into PRV-008 is the remaining decision)
 - **Description:** `ProviderClassifier` in `PcvrProviders.cs` duplicates part of `LinkConnectionProbeService` classification and is used only by tests. Either route the Status page through it (with PRV-001) or delete it with its tests. Do not keep two classifiers that can disagree.
 
 ### PRV-005 · Meta Link encode telemetry
@@ -61,3 +61,10 @@ The current split works: per-provider services, a session classifier, and write 
 ### PRV-007 · Virtual Desktop and Steam Link read-only status
 - **Priority / Status:** P4 · RESEARCH REQUIRED
 - **Description:** Determine whether VD or Steam Link expose any documented local status (files, logs) for codec, bitrate, or frame rate. Read-only only; never write their configuration.
+
+### PRV-008 · Streaming provider, rendering runtime and transport as separate dimensions
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · HW pending (HW-021, HW-022)
+- **Root cause (November 26):** session logic used one probe kind for provider, runtime and transport; Meta DeviceCache fields leaked into Steam Link sessions (a charging cable or a DeviceCache refresh changed "transport"), and SteamVR presence was treated as proof of who owned the session.
+- **Correction:** `Services/PcvrSessionModel.cs` — `PcvrSessionState` (live, provider, runtime, transport, kind) built from `VrConnectionStatus`; Steam Link confirmed only by active Steam Streaming endpoints, otherwise `SteamVrUnconfirmed` (ambiguous, no provider-specific mutations); `PcvrSessionTracker` generations and transitions. Used by `LinkSessionWatchService`, audio routing and the SteamVR exit coordinator's inputs.
+- **Limitations:** Steam Link evidence is a heuristic (endpoint names); Virtual Desktop runtime mode (SteamVR vs VDXR) is not distinguished beyond SteamVR presence; the probe's own classification order is unchanged.
+- **Tests:** `PcvrSessionModelTests` (27). **Commit:** `9baaf1a` (its message says PRV-005 by mistake).

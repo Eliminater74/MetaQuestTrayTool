@@ -2,7 +2,7 @@
 
 This folder is the authoritative entry point for planning work on Meta Quest Tray Tool. Point any contributor or coding agent here first, then at the category file for the area being changed.
 
-Created during the independent engineering audit on **2026-11-25** (starting commit `6cdc3ee`) and updated by the Phase 2 engineering pass (2026-11-25 → 2026-11-28, starting commit `50642db`). Root [`../../TODO.md`](../../TODO.md) remains the per-release checklist and shipped history; [`../../ROADMAP.md`](../../ROADMAP.md) remains the user-facing product summary. Research evidence lives in [`../research/`](../research/).
+Created during the independent engineering audit on **2026-11-25** (starting commit `6cdc3ee`) and updated by the Phase 2 engineering pass (2026-11-25 → 2026-11-28, starting commit `50642db`) and the Phase 3 reliability pass (2026-11-28, starting commit `d3d6f22`). Root [`../../TODO.md`](../../TODO.md) remains the per-release checklist and shipped history; [`../../ROADMAP.md`](../../ROADMAP.md) remains the user-facing product summary. Research evidence lives in [`../research/`](../research/).
 
 ## Start here
 
@@ -36,6 +36,8 @@ Created during the independent engineering audit on **2026-11-25** (starting com
 | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) | SEC, RES | Security boundaries, recovery, idle resource use |
 | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) | TST, HW | Automated test plans and tester hardware requests |
 | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) | REL | Updater, versioning, release process |
+| [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) | LIFE, SVC, SES, AUDIO, EXIT, LOG, DIAG | SteamVR lifecycle, OVRService recovery, session transitions, provider-aware audio, shutdown, diagnostic privacy, observe-only mode |
+| [PUREFUSION-VR/README.md](PUREFUSION-VR/README.md) | PFVR | PureFusion VR architecture and research (planning only) |
 
 ## Statuses
 

@@ -10,6 +10,8 @@ Inspired by [Oculus Tray Tool](https://techtipsvr.com/oculus-tray-tool/) (Apolly
 
 **Next public release (planned, not published):** v1.2.1, a numeric version without a beta suffix. The in-app updaters in v1.1.37 and v1.2.0-beta.1 both accept it (see docs/TODO/20-RELEASE-READINESS.md, REL-002).
 
+**Before v1.2.1:** the PCVR session reliability fixes from the November 26 incident (SteamVR exit handling, OVRService recovery, Steam Link / Air Link transitions, provider-aware audio, shutdown, log privacy, Observe Only mode) are implemented and covered by tests, but need community hardware confirmation (HW-019…HW-024; see docs/TODO/21-PCVR-SESSION-RELIABILITY.md and docs/investigations/2026-11-26-pcvr-session-transition.md). Long-term PureFusion VR planning lives in docs/TODO/PUREFUSION-VR/ (planning only).
+
 **Previous stable installer:** [v1.1.37](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.1.37).
 
 ---

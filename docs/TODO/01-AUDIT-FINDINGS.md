@@ -173,3 +173,17 @@ Starting point `50642db` (11 audit commits ahead of `origin/main`, clean tree). 
 - **AUD-035:** two applies at once (apply-on-connect and the Headset page) both called `PrepareExplicitApply`; the one that lost the property lock then ran `ExplicitApplyFailed`, which could start a recovery that restored the winner's freshly written pins. Fail-safe, but the watch and the headset disagreed. `PerformanceOverrideCoordinator.Apply` and `Release` are now serialized per recovery file (30 s wait). Test: `OverlappingAppliesAreSerializedAndTheLastOneOwnsTheWatch`.
 - **AUD-036:** only overlay names outside the built-in list mark an imported overlay list for review. Test: `OnlyOverlayNamesBeyondTheBuiltInListAreHeldBack`.
 - **AUD-037:** the 1 s SteamVR status refresh now stops when the page is hidden, as documented.
+
+### AUD-038 — Worker logging could block the exit path (P2, fixed in Phase 3)
+- `LogService.Add` used `Dispatcher.Invoke` from worker threads. During `App.OnExit` the UI thread waits for workers (the Phase 2 thermal guard's `RestoreOwnedAndStop(8 s)`, and now the OVRService recovery drain); a worker that logged during that wait blocked until the wait timed out, so the thermal restore always waited its full 8 s before running on the UI thread, and a recovery drain could not have finished. The file line is now written on the calling thread and the UI list is updated with `BeginInvoke` (EXIT-002, commit `ae72772`, whose message calls this AUD-035; that ID was already used).
+
+## Phase 3 summary (2026-11-28)
+
+| Item | Value |
+| --- | --- |
+| Starting point | `d3d6f22`, `main`, clean, equal to `origin/main`; CI run 46177144830 green (714 passed) |
+| Trigger | November 26 PCVR incident ([../investigations/2026-11-26-pcvr-session-transition.md](../investigations/2026-11-26-pcvr-session-transition.md)) |
+| Findings fixed | LIFE-001…003, SVC-001…002, SES-001…002, PRV-008, AUDIO-001…004, EXIT-001…003, LOG-001, LOG-002 (trusted serial), AUD-038; new DIAG-001 |
+| Open from Phase 3 | AUDIO-005 (Audio page state), LOG-002 (old trace files), HW-019…HW-024 |
+| Tests | 842 passed, 0 failed, 0 skipped (+128 in 9 new classes) |
+| Not performed | Any headset, SteamVR, Steam Link, Air Link or audio-device run; any in-app run of the development build |

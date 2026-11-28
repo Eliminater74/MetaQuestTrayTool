@@ -52,6 +52,22 @@ None of these has been run by the implementation agent. Each report needs: heads
 | HW-013 Rift / Rift S | Rift CV1, Rift S | — | Tests R1–R8 in [../wiki/Rift-and-Rift-S.md](../wiki/Rift-and-Rift-S.md) | As listed there | As listed there |
 | HW-009 DPI | Windows PC, 150–200 % capable monitor | Installed tray closed; optionally `METAQUESTTRAYTOOL_DATA_DIR` set | Every page at 100/125/150/175/200 % and at the minimum window size in Pure Black, Dark, Light; Headset → Advanced & Experimental Options | No clipped text, readable expander header and chevron, wrapping check boxes, themed scroll bars | Clipping, unreadable header, light scroll bars |
 
+## Phase 3 acceptance scripts (2026-11-28)
+
+PCVR session reliability after the November 26 incident. None has been run by the implementation agent. Attach the
+support ZIP and `session-trace.log` (both redact serials now) and the tray version.
+
+| ID | Hardware | Preconditions | Procedure | Expected | Failure indicators |
+| --- | --- | --- | --- | --- | --- |
+| HW-019 SteamVR over Meta Link exit | Quest, Link or Air Link, SteamVR | PreventDashLaunch on, "Restart OVRService when SteamVR exits" on | Connect Link (SteamVR auto-starts), play, quit SteamVR from its menu while Link streams | One "SteamVR exit watch armed (run #1 …)", one "SteamVR exit recovery #1", OVRService stopped about 10 s and started, headset back in Quest Home | More than one recovery; "Stopped … SteamVR process(es)" while Link streams |
+| HW-019b Deliberate relaunch | Same | Right after HW-019, Air Link reconnects | Start SteamVR again from Steam or the tray during the live stream | "treating it as a new SteamVR run"; SteamVR keeps running | SteamVR stopped; another recovery |
+| HW-020 Exit during recovery | Same | HW-019 recovery in its hold | Exit the tray from the tray menu within 10 s of the recovery line | Log: "recovery was running at exit … (CancelledDuringHoldRestored)"; `sc query OVRService` RUNNING | Service STOPPED after exit |
+| HW-020b Busy refusal | Same | A recovery running | Oculus Service → Restart from the tray | "restart skipped: another OVRService operation … is still running" | Overlapping stop/start |
+| HW-021 Provider handoffs | Quest, Steam Link, Air Link | PreventDashLaunch preference as the tester uses it | Steam Link session → end → Air Link session; then Air Link → Steam Link; plug a USB charging cable during Steam Link | No OVRService stop, no SteamVR stop by the tray; one "Connected" announcement per session; charging cable produces no new connection | "SteamVR exit recovery" after Steam Link; duplicate announcements |
+| HW-022 Provider audio | Quest, Steam Link, Air Link (VD optional) | Auto-switch on, no VR device saved; note the Windows defaults | Run each provider; after each, check Windows Sound settings; once, change the default by hand during a session | Steam Link → Steam Streaming endpoints; Air Link → Oculus audio; desktop devices back afterwards; a hand-changed role is left as set | Steam Streaming stored or restored as the desktop device; Oculus audio during Steam Link |
+| HW-023 Shutdown | Any PC | Tray running | Exit the tray; read the end of `app.log` | "Shutdown finished in N s"; later lines only with "[session helper pid …]" | Untagged watcher lines after the exit line |
+| HW-024 Observe Only | Quest, any provider | Optionally a CPU/GPU pin applied first | Tray → Troubleshooting Mode — Observe Only, then run a session | "Observe-only: would …" lines and no changes; thermal samples continue for the pin | Any automatic change; thermal watch stops |
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

@@ -28,6 +28,20 @@ Host-side tests use simulated stores, parsers, and offscreen WPF rendering. **No
 | Test data isolation | `TestIsolationTests` | 6 |
 | Numeric release policy (v1.2.1 path) | `NumericReleasePolicyTests` | 16 |
 
+### Added in Phase 3 (2026-11-28)
+
+| Area | Test class | Cases |
+| --- | --- | --- |
+| SteamVR exit coordination, latch, circuit, observe-only, shutdown | `SteamVrExitCoordinatorTests` | 33 |
+| November 26 replay (released rules vs new rules) | `November26IncidentReplayTests` | 4 |
+| OVRService link-drop ownership and cancellation | `OvrLinkDropSequenceTests` | 9 |
+| OVRService single-flight gate | `ServiceMutationGateTests` | 3 |
+| Provider / runtime / transport model, session transitions, announcement ledger | `PcvrSessionModelTests` | 27 |
+| Provider-aware audio, owned-role restore, endpoint classification | `ProviderAudioPlannerTests` | 31 |
+| Shutdown logging and recovery drain | `ShutdownCoordinationTests` | 4 |
+| Identifier redaction in logs, trace, exports | `DiagnosticPrivacyTests` | 13 |
+| Troubleshooting Mode — Observe Only | `ObserveOnlyModeTests` | 4 |
+
 Totals after the final review: 714 tests (481 at the Phase 2 baseline, +233). Release build line coverage 24.14 %, branch coverage 24.56 % (coverlet, `scripts/Test-Coverage.ps1`, floor 8 %). Baseline coverage was not re-measured at the start of Phase 2; the first audit reported 19.22 %.
 
 ## Physical validation requests for community testers
@@ -54,6 +68,12 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 | HW-016 | P1 | Standard CPU/GPU pin thermal watch: pin GPU 4 / CPU 4, confirm the Headset page shows "Thermal watch active" with live battery and thermal status; force a trip (status ≥ 3 or 45 °C battery) or unplug USB ADB, and confirm both pins are restored, apply-on-connect does not re-pin, and an explicit apply does (GPU-006) | Any Quest |
 | HW-017 | P2 | SteamVR frame timing through the overlay companion: with SteamVR and a game running, Toggle overlay pipe; the Performance page shows application FPS near the game's rate (not the display rate when reprojecting), GPU percentiles, and reprojected %; a 60 s benchmark appends a SteamVR section with a 1% low; quitting SteamVR stops the companion; with SteamVR closed the companion exits without starting it (TEL-008, BEN-002) | SteamVR + any PCVR headset |
 | HW-018 | P2 | Network check (NET-001): on Air Link or Virtual Desktop, Check network connection with the PC on Ethernet and on Wi-Fi; confirm the PC interface toward the headset, the headset's band/channel/RSSI/link speed from `cmd wifi status`, the 2.4 GHz and different-subnet findings, and that no packets are sent (Wireshark or router counters); record whether Horizon OS answers ICMP for NET-002 | Any Quest + Wi-Fi router |
+| HW-019 | P1 | SteamVR over Meta Link / Air Link with PreventDashLaunch: start a SteamVR game, quit SteamVR while Link streams; expect exactly one "SteamVR exit recovery #1" (OVRService stop, ~10 s hold, start) and Quest Home; then start SteamVR again during a live stream and confirm it is not stopped (LIFE-001…003) | Quest + Link or Air Link + SteamVR |
+| HW-020 | P1 | Exit the tray during the 10 s hold of a SteamVR exit recovery; OVRService is running afterwards and the log shows "recovery was running at exit … CancelledDuringHoldRestored"; a manual Oculus Service → Restart during a recovery answers "skipped … still running" (SVC-001, SVC-002, EXIT-001) | Quest + Link + SteamVR |
+| HW-021 | P1 | Steam Link → Air Link and Air Link → Steam Link without closing the tray: no OVRService stop, no SteamVR stop, one connect announcement per session, a "PCVR provider changed" line when there is no idle gap; plug a charging cable during Steam Link: no new connection (SES-001, SES-002, LIFE-001) | Quest + Steam Link + Air Link |
+| HW-022 | P1 | Audio: note the desktop defaults; Steam Link uses Steam Streaming Speakers/Microphone, Air Link uses Oculus audio, VD its endpoints; after each session the desktop devices return; change the default by hand during a session and confirm it is left alone; repeat once on a non-English Windows (AUDIO-001…004) | Quest + Steam Link + Air Link (+ VD) |
+| HW-023 | P2 | Exit timing: "Shutdown finished in N s" is logged; no Link/SteamVR watcher lines after "Meta Quest Tray Tool exiting" except tagged "[session helper pid …]" lines (EXIT-001, EXIT-003) | Any PC with the tray |
+| HW-024 | P2 | Observe Only on during a Steam Link and an Air Link session: no OVRService, SteamVR, audio, OpenXR, profile, ADB or overlay changes, "Observe-only: would …" lines instead; with a CPU/GPU pin applied first, the thermal watch keeps sampling (DIAG-001) | Quest + any provider |
 
 ---
 
