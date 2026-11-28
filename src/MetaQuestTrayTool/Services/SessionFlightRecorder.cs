@@ -148,6 +148,8 @@ public sealed class SessionFlightRecorder
 
     internal void Record(SessionTraceKind kind, string category, string action, string detail, string? caller)
     {
+        // The trace file and snapshot are diagnostic exports: never keep a raw serial in them (fingerprints embed it).
+        detail = LogService.RedactSensitiveData(detail);
         var now = DateTimeOffset.Now;
         var entry = new SessionTraceEvent(now.ToUniversalTime(), now, kind, category, action, detail, caller);
         lock (_sync)

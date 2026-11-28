@@ -18,7 +18,7 @@ public sealed class LogService
     /// </summary>
     public static string? ProcessTag { get; set; }
     private static readonly Regex SensitiveValue = new(
-        @"(?<label>\b(?:serial|fingerprint|ssid|wi(?:fi|[-\u2010-\u2015]?fi)(?:\s+ssid)?)(?:\s*[:=]\s*|\s+))(?<value>""[^""]*""|\u201c[^\u201d]*\u201d|[^\s,;)\]]+)",
+        @"(?<label>\b(?:serial|fingerprint|ssid|wi(?:fi|[-\u2010-\u2015]?fi)(?:\s+ssid)?)(?:\s*[:=]\s*|\s+))(?<value>""[^""]*""|\u201c[^\u201d]*\u201d|(?!<)[^\s,;)\]]+)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public ObservableCollection<LogEntry> Entries { get; } = [];
@@ -127,8 +127,13 @@ public sealed class LogService
         }
     }
 
+    /// <summary>
+    /// Registered headset / device identifiers become stable per-run tokens wherever they appear (fingerprints,
+    /// banners, exception text); then labeled values (serial, fingerprint, SSID) that are still raw become
+    /// &lt;redacted&gt;. A token after a label is kept so lines stay correlatable.
+    /// </summary>
     internal static string RedactSensitiveData(string message) =>
-        SensitiveValue.Replace(message, match => match.Groups["label"].Value + "<redacted>");
+        SensitiveValue.Replace(SensitiveIdentifiers.Redact(message), match => match.Groups["label"].Value + "<redacted>");
 
     private static void RotateLogIfNeeded()
     {

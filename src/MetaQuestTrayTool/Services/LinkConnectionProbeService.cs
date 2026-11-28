@@ -745,7 +745,9 @@ public sealed class LinkConnectionProbeService
                 FileAccess.Read,
                 FileShare.ReadWrite | FileShare.Delete);
             using var doc = JsonDocument.Parse(stream);
-            return ParseHeadsetCache(doc.RootElement);
+            var entry = ParseHeadsetCache(doc.RootElement);
+            SensitiveIdentifiers.RegisterHeadsetSerial(entry?.SerialNumber);
+            return entry;
         }
         catch
         {

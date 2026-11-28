@@ -200,6 +200,7 @@ public sealed class AdbService
             }
 
             var model = Field(parts, "model:");
+            SensitiveIdentifiers.RegisterDeviceSerial(parts[0]);
             devices.Add(new AdbDevice
             {
                 Serial = parts[0],

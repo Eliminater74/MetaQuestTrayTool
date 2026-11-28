@@ -112,6 +112,11 @@ public sealed class OculusDebugToolService
                 && !line.Contains("no headset serial", StringComparison.OrdinalIgnoreCase)
                 && !line.Contains("Error:", StringComparison.OrdinalIgnoreCase))
             .ToList();
+        foreach (var serial in LastHeadsetSerials)
+        {
+            SensitiveIdentifiers.RegisterHeadsetSerial(serial);
+        }
+
         return LastHeadsetSerials;
     }
 
