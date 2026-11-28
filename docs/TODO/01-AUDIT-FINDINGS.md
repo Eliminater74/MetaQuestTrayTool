@@ -166,7 +166,7 @@ Starting point `50642db` (11 audit commits ahead of `origin/main`, clean tree). 
 | Baseline | Debug build 0 warnings; 481 passed, 0 failed, 0 skipped |
 | Findings fixed | AUD-027 (P1), AUD-028 (P2), AUD-029 (P3), AUD-030 (P3), AUD-031 (P1), AUD-032 (P1), AUD-033 (P3), AUD-034 (P3) |
 | New subsystems | Standard-pin thermal watch (GPU-006), imported-command quarantine (SEC-008), process identity (SEC-009), headset CPU/GPU telemetry (TEL-004), SteamVR frame timing (TEL-008), USB diagnostics (USB-001), network diagnostics (NET-001), Rift notices (LEG-001/002) |
-| Tests | 712 passed, 0 failed, 0 skipped (+231 in 10 new classes) |
+| Tests | 714 passed, 0 failed, 0 skipped (+233 in 10 new classes), Debug and Release; clean builds 0 warnings; line coverage 24.14 % |
 | Not performed | Any physical headset, SteamVR, Rift, Wi-Fi, or DPI test; any in-app UI run of the development build |
 
 ### AUD-035 … AUD-037 — Phase 2 self-review corrections (P3, fixed)

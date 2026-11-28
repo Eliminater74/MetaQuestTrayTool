@@ -18,8 +18,8 @@ Host-side tests use simulated stores, parsers, and offscreen WPF rendering. **No
 | Area | Test class | Cases |
 | --- | --- | --- |
 | Second-review regressions (AUD-027…029) | `ReviewRegressionTests` | 11 |
-| Standard CPU/GPU pin watch, stepped background watch | `PerformanceOverrideCoordinatorTests` | 42 |
-| Import trust boundary, SetProp validation, process identity | `ImportTrustBoundaryTests` | 39 |
+| Standard CPU/GPU pin watch, stepped background watch, serialized applies | `PerformanceOverrideCoordinatorTests` | 43 |
+| Import trust boundary, SetProp validation, process identity | `ImportTrustBoundaryTests` | 40 |
 | Headset CPU/GPU telemetry, Quest/codename classification | `HeadsetHardwareTelemetryTests` | 33 |
 | SteamVR frame timing and pipe protocol | `SteamVrFrameTimingTests` | 25 |
 | USB Link diagnostics (incl. host reader smoke) | `UsbLinkDiagnosticsTests` | 21 |
@@ -27,6 +27,8 @@ Host-side tests use simulated stores, parsers, and offscreen WPF rendering. **No
 | Rift / Rift S recognition | `LegacyHeadsetTests` | 10 |
 | Test data isolation | `TestIsolationTests` | 6 |
 | Numeric release policy (v1.2.1 path) | `NumericReleasePolicyTests` | 16 |
+
+Totals after the final review: 714 tests (481 at the Phase 2 baseline, +233). Release build line coverage 24.14 %, branch coverage 24.56 % (coverlet, `scripts/Test-Coverage.ps1`, floor 8 %). Baseline coverage was not re-measured at the start of Phase 2; the first audit reported 19.22 %.
 
 ## Physical validation requests for community testers
 
