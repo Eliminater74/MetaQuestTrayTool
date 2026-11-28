@@ -36,34 +36,22 @@ public sealed class DashToSteamVrService : IDisposable
     private readonly App _app;
     private readonly DispatcherTimer _sessionTimer;
     private readonly DispatcherTimer _steamVrExitWatch;
+    private readonly SteamVrExitCoordinator _exit = new();
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
     private DispatcherTimer? _pendingAutoLaunchTimer;
     private bool _ranThisMetaSession;
     private bool _wasMetaSession;
-    private bool _sawSteamVrRunning;
-    private bool _sawHealthySteamVr;
-    private int _steamVrGonePolls;
-    private int _waitingForFirstSteamVrPolls;
-    private volatile bool _restartingOvrAfterSteamVrExit;
-    private bool _awaitingLinkIdleAfterSteamVrExit;
-    private int _linkIdleConfirmPolls;
     private CancellationTokenSource? _ovrDropCts;
+    private Task? _ovrDropTask;
+    private string? _lastNotArmedMessage;
 
     private int _streamingConfirmPolls;
 
     /// <summary>Require consecutive streaming probes before auto-launch (avoids one-off ghosts).</summary>
     private const int StreamingConfirmPollsRequired = 2;
 
-    /// <summary>Confirm SteamVR is really gone before restarting OVRService (avoids restart blips).</summary>
-    private const int SteamVrExitConfirmPolls = 2;
-
-    /// <summary>Need several idle polls after OVR drop before the next connect can auto-start SteamVR.</summary>
-    private const int LinkIdleConfirmPollsRequired = 3;
-
     /// <summary>Stop OVRService this long so Air Link fully drops to Quest Home (restart is too fast).</summary>
     private static readonly TimeSpan OvrHoldForLinkDrop = TimeSpan.FromSeconds(10);
-
-    /// <summary>Give vrstartup a few minutes to spawn vrserver before disarming.</summary>
-    private const int MaxWaitForSteamVrPolls = 36;
 
     public DashToSteamVrService(App app)
     {
@@ -107,7 +95,7 @@ public sealed class DashToSteamVrService : IDisposable
             _ranThisMetaSession = true;
             if (Settings.RestartOvrServiceWhenSteamVrExits)
             {
-                ArmSteamVrExitWatch(sawRunning: true);
+                ApplyArm(SteamVrArmSource.Baseline, ObserveRuntime(status));
             }
 
             _app.Log.Info(
@@ -141,43 +129,47 @@ public sealed class DashToSteamVrService : IDisposable
             _sessionTimer.Stop();
             _wasMetaSession = false;
             _ranThisMetaSession = false;
-            ClearSteamVrExitIdleLatch();
+            _exit.Reset();
+            SyncExitWatchTimer();
         }
     }
 
+    /// <summary>Exit-watch state, for the Status page, diagnostics and tests.</summary>
+    public SteamVrExitPhase ExitPhase => _exit.Phase;
+
     /// <summary>
-    /// SteamVR-exit → OVRService drop. Armed from Dash→SteamVR (RunNow) and whenever PreventDash
-    /// is on and SteamVR is running (manual start / leftover processes).
+    /// SteamVR-exit → OVRService drop. Armed only for SteamVR running over a live Meta Link stream
+    /// (or an explicit tray start). Steam Link, Virtual Desktop and SteamVR without a Meta stream never arm it:
+    /// they have no Meta stream to drop, and dropping OVRService there only breaks other sessions.
     /// </summary>
     public void SyncSteamVrExitWatch()
     {
         if (!Settings.RestartOvrServiceWhenSteamVrExits)
         {
-            StopSteamVrExitWatch(resetSaw: true);
+            _exit.Reset();
+            SyncExitWatchTimer();
             return;
         }
 
-        // PreventDash + leftover/manual SteamVR must still drop Link on exit (black void otherwise).
-        if (ShouldAutoStartSteamVrOnMetaLink()
-            && (IsSteamVrSessionHealthy() || IsProcessRunning("vrserver") || IsProcessRunning("vrstartup")))
+        if (ShouldAutoStartSteamVrOnMetaLink())
         {
-            ArmSteamVrExitWatch(sawRunning: IsProcessRunning("vrserver") || IsSteamVrSessionHealthy());
-            return;
-        }
-
-        if (_sawSteamVrRunning || _steamVrExitWatch.IsEnabled || _waitingForFirstSteamVrPolls > 0)
-        {
-            if (!_steamVrExitWatch.IsEnabled)
+            try
             {
-                _steamVrExitWatch.Start();
+                var status = _app.LinkConnection.Probe(includeEnumHmd: false, includeAudioLink: true);
+                ApplyArm(SteamVrArmSource.Observed, ObserveRuntime(status));
             }
-
-            IdleCadence.Set(_steamVrExitWatch, IdleCadence.Active);
+            catch (Exception ex)
+            {
+                _app.Log.Warn($"SteamVR exit watch sync failed: {ex.Message}");
+            }
         }
+
+        SyncExitWatchTimer();
     }
 
     public void Dispose()
     {
+        _exit.BeginShutdown();
         CancelPendingAutoLaunch();
         CancelOvrDrop();
         _sessionTimer.Stop();
@@ -208,7 +200,7 @@ public sealed class DashToSteamVrService : IDisposable
             return msg;
         }
 
-        ClearSteamVrExitIdleLatch();
+        OnUi(_exit.ClearLatchForExplicitStart);
         var parts = new List<string> { "PreventDashLaunch is on — Dash blocked via registry." };
 
         if (!reason.StartsWith("auto", StringComparison.OrdinalIgnoreCase))
@@ -238,8 +230,12 @@ public sealed class DashToSteamVrService : IDisposable
 
         if (Settings.RestartOvrServiceWhenSteamVrExits && steamVrLaunchedOrRunning)
         {
-            ArmSteamVrExitWatch(sawRunning: IsProcessRunning("vrserver"));
-            parts.Add("Will restart OVRService when SteamVR exits.");
+            var source = reason.StartsWith("auto", StringComparison.OrdinalIgnoreCase)
+                ? SteamVrArmSource.AutoLaunch
+                : SteamVrArmSource.Manual;
+            var observation = ObserveRuntime(TryProbe());
+            OnUi(() => ApplyArm(source, observation));
+            parts.Add("Will restart OVRService if SteamVR exits while Meta Link is still streaming.");
         }
 
         var summary = string.Join(" ", parts.Where(part => !string.IsNullOrWhiteSpace(part))).Trim();
@@ -258,7 +254,7 @@ public sealed class DashToSteamVrService : IDisposable
     /// </summary>
     public string StartSteamVrNow(string reason = "manual")
     {
-        ClearSteamVrExitIdleLatch();
+        OnUi(_exit.ClearLatchForExplicitStart);
         _app.HeadsetAnnouncer.AnnounceSteamVrStarting();
 
         var parts = new List<string>();
@@ -282,8 +278,9 @@ public sealed class DashToSteamVrService : IDisposable
             && Settings.RestartOvrServiceWhenSteamVrExits
             && steamVrLaunchedOrRunning)
         {
-            ArmSteamVrExitWatch(sawRunning: IsProcessRunning("vrserver"));
-            parts.Add("Will restart OVRService when SteamVR exits.");
+            var observation = ObserveRuntime(TryProbe());
+            OnUi(() => ApplyArm(SteamVrArmSource.Manual, observation));
+            parts.Add("Will restart OVRService if SteamVR exits while Meta Link is still streaming.");
         }
 
         var summary = string.Join(" ", parts.Where(part => !string.IsNullOrWhiteSpace(part))).Trim();
@@ -572,69 +569,44 @@ public sealed class DashToSteamVrService : IDisposable
             {
                 _wasMetaSession = false;
                 _ranThisMetaSession = false;
-                ClearSteamVrExitIdleLatch();
+                _exit.Reset();
                 SyncSessionWatch();
                 SyncSteamVrExitWatch();
                 return;
             }
 
-            SyncSteamVrExitWatch();
-
             var status = _app.LinkConnection.Probe(includeEnumHmd: false, includeAudioLink: true);
             var meta = IsPreventDashConnect(status);
+            var observation = ObserveRuntime(status);
 
-            // Manual SteamVR start (or zombie relaunch) during PreventDash Link must still arm
-            // the exit watch — otherwise SteamVR exit leaves a black void with no Dash / Quest Home.
-            if (meta
-                && Settings.RestartOvrServiceWhenSteamVrExits
-                && (IsSteamVrSessionHealthy() || IsProcessRunning("vrserver")))
-            {
-                ArmSteamVrExitWatch(sawRunning: true);
-            }
-
-            if (_awaitingLinkIdleAfterSteamVrExit)
+            // After an OVRService link drop a bounded latch holds auto-launch until Link goes idle. It expires,
+            // treats SteamVR started during a live Meta stream as a deliberate new run, and stops a respawn at
+            // most twice before opening the circuit (November 26: an unbounded latch killed SteamVR every poll).
+            // Then SteamVR seen over a live Meta stream (our launch, a manual start, or a game) arms the exit
+            // watch; SteamVR without a Meta stream (Steam Link, no headset) never does.
+            if (_exit.HoldsAutoLaunch)
             {
                 IdleCadence.Set(_sessionTimer, IdleCadence.Active);
-                // Service still down — ignore DeviceCache blips; do not arm the next SteamVR launch.
-                if (_restartingOvrAfterSteamVrExit)
-                {
+            }
+
+            var poll = _exit.OnLinkPoll(observation, _clock.Elapsed, Settings.RestartOvrServiceWhenSteamVrExits);
+            Execute(poll.Latch);
+            Execute(poll.Arm);
+            SyncExitWatchTimer();
+            switch (poll.Effect)
+            {
+                case SteamVrLinkSessionEffect.HoldThisStream:
                     _ranThisMetaSession = true;
                     _wasMetaSession = true;
-                    _linkIdleConfirmPolls = 0;
                     return;
-                }
-
-                if (IsSteamVrRuntimePresent())
-                {
-                    StopSteamVrRuntime(
-                        "Steam respawned SteamVR after you exited — holding off until Quest Home");
+                case SteamVrLinkSessionEffect.MarkStreamHandled:
                     _ranThisMetaSession = true;
                     _wasMetaSession = true;
-                    _linkIdleConfirmPolls = 0;
-                    return;
-                }
-
-                if (meta)
-                {
-                    _ranThisMetaSession = true;
-                    _wasMetaSession = true;
-                    _linkIdleConfirmPolls = 0;
-                    return;
-                }
-
-                _linkIdleConfirmPolls++;
-                if (_linkIdleConfirmPolls < LinkIdleConfirmPollsRequired)
-                {
-                    _app.Log.Info(
-                        $"Meta Link idle suspected after SteamVR exit ({_linkIdleConfirmPolls}/{LinkIdleConfirmPollsRequired}).");
-                    return;
-                }
-
-                ClearSteamVrExitIdleLatch();
-                _ranThisMetaSession = false;
-                _wasMetaSession = false;
-                _app.Log.Info(
-                    "Quest Home confirmed after SteamVR exit — next Air Link / Quest Link connect will auto-start SteamVR.");
+                    break;
+                case SteamVrLinkSessionEffect.ResetStream:
+                    _ranThisMetaSession = false;
+                    _wasMetaSession = false;
+                    break;
             }
 
             if (!meta)
@@ -765,54 +737,86 @@ public sealed class DashToSteamVrService : IDisposable
         }
     }
 
-    private void ArmSteamVrExitWatch(bool sawRunning)
+    /// <summary>Runs <paramref name="action"/> on the dispatcher thread (the coordinator is single-threaded).</summary>
+    private void OnUi(Action action)
+    {
+        if (_app.Dispatcher.CheckAccess())
+        {
+            action();
+        }
+        else
+        {
+            _app.Dispatcher.Invoke(action);
+        }
+    }
+
+    private VrConnectionStatus? TryProbe()
+    {
+        try
+        {
+            return _app.LinkConnection.Probe(includeEnumHmd: false, includeAudioLink: true);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private SteamVrRuntimeObservation ObserveRuntime(VrConnectionStatus? status)
+    {
+        var server = IsProcessRunning("vrserver");
+        var healthy = server && (IsProcessRunning("vrcompositor") || IsProcessRunning("vrdashboard"));
+        var startup = IsProcessRunning("vrstartup");
+        return new SteamVrRuntimeObservation(
+            MetaLinkStreaming: status is not null && IsPreventDashConnect(status),
+            SteamVrHealthy: healthy,
+            VrServerRunning: server,
+            VrStartupRunning: startup,
+            AnyRuntimeProcess: server || startup || IsSteamVrRuntimePresent(),
+            SteamLinkEvidence: HasSteamLinkEvidence());
+    }
+
+    /// <summary>Steam Link adds Steam Streaming audio endpoints while it connects and streams.</summary>
+    private bool HasSteamLinkEvidence()
+    {
+        try
+        {
+            return _app.Audio.ListDevices(AudioDeviceKind.Playback)
+                .Concat(_app.Audio.ListDevices(AudioDeviceKind.Recording))
+                .Any(device => AudioEndpointClassifier.Classify(device.Name) == AudioEndpointFamily.SteamStreaming);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void ApplyArm(SteamVrArmSource source, SteamVrRuntimeObservation observation)
     {
         if (!Settings.RestartOvrServiceWhenSteamVrExits)
         {
             return;
         }
 
-        if (sawRunning)
+        Execute(_exit.Arm(source, observation));
+        SyncExitWatchTimer();
+    }
+
+    /// <summary>The exit-watch timer runs only while the coordinator watches a SteamVR run.</summary>
+    private void SyncExitWatchTimer()
+    {
+        if (_exit.Phase == SteamVrExitPhase.Watching)
         {
-            _sawSteamVrRunning = true;
-            _steamVrGonePolls = 0;
-            _waitingForFirstSteamVrPolls = 0;
-            if (IsSteamVrSessionHealthy())
+            if (!_steamVrExitWatch.IsEnabled)
             {
-                _sawHealthySteamVr = true;
+                _steamVrExitWatch.Start();
             }
-        }
-        else
-        {
-            _waitingForFirstSteamVrPolls = 0;
-        }
 
-        if (!_steamVrExitWatch.IsEnabled)
-        {
-            _steamVrExitWatch.Start();
-            _app.Log.Info(
-                "SteamVR exit watch armed — will stop OVRService for 10s when SteamVR ends so Quest Home can return.");
+            IdleCadence.Set(_steamVrExitWatch, IdleCadence.Active);
+            return;
         }
 
-        IdleCadence.Set(_steamVrExitWatch, IdleCadence.Active);
-    }
-
-    private void ClearSteamVrExitIdleLatch()
-    {
-        _awaitingLinkIdleAfterSteamVrExit = false;
-        _linkIdleConfirmPolls = 0;
-    }
-
-    private void StopSteamVrExitWatch(bool resetSaw)
-    {
         _steamVrExitWatch.Stop();
-        _steamVrGonePolls = 0;
-        _waitingForFirstSteamVrPolls = 0;
-        if (resetSaw)
-        {
-            _sawSteamVrRunning = false;
-            _sawHealthySteamVr = false;
-        }
     }
 
     private void PollSteamVrExit()
@@ -821,135 +825,133 @@ public sealed class DashToSteamVrService : IDisposable
         {
             if (!Settings.RestartOvrServiceWhenSteamVrExits)
             {
-                StopSteamVrExitWatch(resetSaw: true);
+                _exit.Reset();
                 return;
             }
 
-            if (_restartingOvrAfterSteamVrExit)
-            {
-                return;
-            }
-
-            // Healthy compositor/dashboard = still in SteamVR.
-            if (IsSteamVrSessionHealthy() || IsProcessRunning("vrstartup"))
-            {
-                _sawSteamVrRunning = true;
-                _sawHealthySteamVr = IsSteamVrSessionHealthy() || _sawHealthySteamVr;
-                _steamVrGonePolls = 0;
-                _waitingForFirstSteamVrPolls = 0;
-                IdleCadence.Set(_steamVrExitWatch, IdleCadence.Active);
-                return;
-            }
-
-            // vrserver without compositor: either still starting, or zombie after an "invisible" exit.
-            if (IsProcessRunning("vrserver"))
-            {
-                if (!_sawHealthySteamVr)
-                {
-                    _waitingForFirstSteamVrPolls++;
-                    if (_waitingForFirstSteamVrPolls < MaxWaitForSteamVrPolls)
-                    {
-                        IdleCadence.Set(_steamVrExitWatch, IdleCadence.Active);
-                        return;
-                    }
-
-                    _app.Log.Info(
-                        "SteamVR exit watch: vrserver never became healthy — clearing zombie and dropping Link.");
-                    StopSteamVrRuntime("SteamVR never became healthy");
-                }
-                else
-                {
-                    // Was healthy; compositor gone — user left SteamVR / stuck in dark void.
-                    StopSteamVrRuntime("SteamVR compositor gone after healthy session");
-                }
-
-                _sawSteamVrRunning = true;
-            }
-
-            if (!_sawSteamVrRunning)
-            {
-                _waitingForFirstSteamVrPolls++;
-                if (_waitingForFirstSteamVrPolls >= MaxWaitForSteamVrPolls)
-                {
-                    _app.Log.Info("SteamVR exit watch: vrserver never appeared — disarming.");
-                    StopSteamVrExitWatch(resetSaw: true);
-                    return;
-                }
-
-                IdleCadence.Set(_steamVrExitWatch, IdleCadence.Active);
-                return;
-            }
-
-            _steamVrGonePolls++;
-            if (_steamVrGonePolls < SteamVrExitConfirmPolls)
+            if (_exit.Phase != SteamVrExitPhase.Watching)
             {
                 return;
             }
 
-            CancelPendingAutoLaunch();
-
-            _restartingOvrAfterSteamVrExit = true;
-            StopSteamVrExitWatch(resetSaw: true);
-            _awaitingLinkIdleAfterSteamVrExit = true;
-            _linkIdleConfirmPolls = 0;
-            _ranThisMetaSession = true;
-            _wasMetaSession = true;
-            _app.HeadsetAnnouncer.AnnounceSteamVrExitBeforeOvrStop();
-            _app.AudioWatch?.NotifyPcvrSessionEnded("SteamVR exited — restoring desktop / fallback audio.");
-            _ovrDropCts?.Dispose();
-            _ovrDropCts = new CancellationTokenSource();
-            var token = _ovrDropCts.Token;
-            _app.LinkConnection.InvalidateCache();
-            Task.Run(() =>
-            {
-                try
-                {
-                    if (token.IsCancellationRequested)
-                    {
-                        return;
-                    }
-
-                    // Stop OVRService completely, wait for Air Link to fall off, then start again.
-                    var result = _app.Oculus.RestartForLinkDrop(OvrHoldForLinkDrop, token);
-                    _app.LinkConnection.InvalidateCache();
-                    var summary =
-                        "SteamVR exited — stopped OVRService for 10s so Link can drop to Quest Home, then started it again. "
-                        + result;
-                    if (token.IsCancellationRequested)
-                    {
-                        return;
-                    }
-
-                    _app.Dispatcher.BeginInvoke(() =>
-                    {
-                        _app.Log.Info(summary);
-                        if (_app.Settings.Current.ShowNotifications)
-                        {
-                            _app.TrayNotify("SteamVR exit", summary);
-                        }
-                    });
-                }
-                catch (OperationCanceledException)
-                {
-                    // tray exiting
-                }
-                catch (Exception ex)
-                {
-                    _app.Dispatcher.BeginInvoke(() =>
-                        _app.Log.Warn("SteamVR exit watch failed: " + ex.Message));
-                }
-                finally
-                {
-                    _restartingOvrAfterSteamVrExit = false;
-                }
-            }, token);
+            var status = _app.LinkConnection.Probe(includeEnumHmd: false, includeAudioLink: true);
+            Execute(_exit.ObserveWatch(ObserveRuntime(status), _clock.Elapsed));
         }
         catch (Exception ex)
         {
-            _restartingOvrAfterSteamVrExit = false;
             _app.Log.Warn("SteamVR exit watch failed: " + ex.Message);
-            StopSteamVrExitWatch(resetSaw: true);
         }
+        finally
+        {
+            SyncExitWatchTimer();
+        }
+    }
+
+    /// <summary>Carries out one coordinator decision. Only stops and the recovery mutate anything.</summary>
+    private void Execute(SteamVrExitDecision decision)
+    {
+        switch (decision.Kind)
+        {
+            case SteamVrExitActionKind.None:
+                return;
+            case SteamVrExitActionKind.HoldAutoLaunch:
+                if (!string.IsNullOrWhiteSpace(decision.Message))
+                {
+                    _app.Log.Info(decision.Message);
+                }
+
+                return;
+            case SteamVrExitActionKind.NotArmed:
+                if (!string.Equals(decision.Message, _lastNotArmedMessage, StringComparison.Ordinal))
+                {
+                    _lastNotArmedMessage = decision.Message;
+                    SessionFlightRecorder.State("steamvr-exit", "NotArmed", decision.Message, nameof(DashToSteamVrService));
+                }
+
+                return;
+            case SteamVrExitActionKind.StopNeverHealthyRuntime:
+            case SteamVrExitActionKind.StopCompositorlessRuntime:
+            case SteamVrExitActionKind.StopRespawnedRuntime:
+                SessionFlightRecorder.Mutation("steamvr-exit", decision.Kind.ToString(), decision.Message, nameof(DashToSteamVrService));
+                StopSteamVrRuntime(decision.Message.TrimEnd('.'));
+                return;
+            case SteamVrExitActionKind.CircuitOpened:
+                SessionFlightRecorder.State("steamvr-exit", "CircuitOpened", decision.Message, nameof(DashToSteamVrService));
+                _app.Log.Warn(decision.Message);
+                if (_app.Settings.Current.ShowNotifications)
+                {
+                    _app.TrayNotify("SteamVR exit handling paused", "The tray stopped intervening after repeated SteamVR restarts. See Log.");
+                }
+
+                return;
+            case SteamVrExitActionKind.BeginOvrRecovery:
+                BeginOvrRecovery(decision);
+                return;
+            default:
+                _lastNotArmedMessage = null;
+                SessionFlightRecorder.State("steamvr-exit", decision.Kind.ToString(), decision.Message, nameof(DashToSteamVrService));
+                _app.Log.Info(decision.Message);
+                return;
+        }
+    }
+
+    private void BeginOvrRecovery(SteamVrExitDecision decision)
+    {
+        var operationId = decision.OperationId;
+        CancelPendingAutoLaunch();
+        _ranThisMetaSession = true;
+        _wasMetaSession = true;
+        _app.Log.Info(decision.Message);
+        SessionFlightRecorder.Mutation(
+            "steamvr-exit",
+            "BeginOvrRecovery",
+            $"operation={operationId} holdSeconds={(int)OvrHoldForLinkDrop.TotalSeconds}",
+            nameof(DashToSteamVrService));
+        _app.HeadsetAnnouncer.AnnounceSteamVrExitBeforeOvrStop();
+        _app.AudioWatch?.NotifyPcvrSessionEnded("SteamVR exited over Meta Link — restoring desktop / fallback audio.");
+        _ovrDropCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _ovrDropCts = cts;
+        var token = cts.Token;
+        _app.LinkConnection.InvalidateCache();
+        // Not started with the token: on cancellation RestartForLinkDrop must still run its restoration.
+        _ovrDropTask = Task.Run(() =>
+        {
+            var started = Stopwatch.GetTimestamp();
+            string result;
+            try
+            {
+                result = _app.Oculus.RestartForLinkDrop(OvrHoldForLinkDrop, token);
+            }
+            catch (OperationCanceledException)
+            {
+                result = "Cancelled before OVRService was stopped; nothing changed.";
+            }
+            catch (Exception ex)
+            {
+                result = "OVRService recovery failed: " + ex.Message;
+            }
+
+            _app.LinkConnection.InvalidateCache();
+            var elapsed = Stopwatch.GetElapsedTime(started);
+            var summary = $"SteamVR exit recovery #{operationId} finished after {elapsed.TotalSeconds:0.0}s. {result}";
+            try
+            {
+                _app.Dispatcher.BeginInvoke(() =>
+                {
+                    _exit.RecoveryCompleted(operationId, _clock.Elapsed);
+                    _app.Log.Info(summary);
+                    if (!token.IsCancellationRequested && _app.Settings.Current.ShowNotifications)
+                    {
+                        _app.TrayNotify("SteamVR exit", summary);
+                    }
+                });
+            }
+            catch
+            {
+                // Dispatcher already shut down (tray exiting).
+            }
+        });
     }
 
     private string LaunchSteamVr(bool restartIfRunning = false)
