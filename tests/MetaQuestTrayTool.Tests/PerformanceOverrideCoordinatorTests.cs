@@ -461,6 +461,25 @@ public sealed class PerformanceOverrideCoordinatorTests : IDisposable
     }
 
     [Fact]
+    public void OverlappingAppliesAreSerializedAndTheLastOneOwnsTheWatch()
+    {
+        var h = Harness();
+        h.Store.WriteDelay = TimeSpan.FromMilliseconds(40);
+        var first = Task.Run(() => h.Coordinator.Apply(Request(Pins((Cpu, "4"), (Gpu, "4")))));
+        var second = Task.Run(() => h.Coordinator.Apply(Request(Pins((Cpu, "3"), (Gpu, "3")), HeadsetApplyOrigin.Automatic)));
+        Task.WaitAll(first, second);
+
+        Assert.Equal(PerformancePinOutcome.Applied, first.Result.Outcome);
+        Assert.Equal(PerformancePinOutcome.Applied, second.Result.Outcome);
+        var cpu = h.Store.Read("quest", Cpu);
+        var gpu = h.Store.Read("quest", Gpu);
+        Assert.Equal(cpu, gpu);
+        Assert.Contains(cpu, new[] { "3", "4" });
+        Assert.Equal("CPU level " + cpu + ", GPU level " + gpu, h.Guard.Status.OwnedDescription);
+        Assert.Equal(PerformanceOverrideState.Monitoring, h.Guard.Status.State);
+    }
+
+    [Fact]
     public void AnotherHeadsetsSnapshotCanBeSetAsideButNeverThisHeadsetsOwn()
     {
         var h = Harness();

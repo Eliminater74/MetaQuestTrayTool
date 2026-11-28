@@ -55,6 +55,9 @@ P0 critical security/corruption/safety · P1 major correctness/regression · P2 
 | AUD-032 | P1 | Imported command lines and overlay kill names still ran automatically after import | Fixed (second review) | Phase 2 Stage 3 · SEC-008 |
 | AUD-033 | P3 | Frame-level benchmark average was the mean of instantaneous FPS (overstated for uneven frames) | Fixed (Phase 2) | Stage F · BEN-002 |
 | AUD-034 | P3 | Overlay companion initialized OpenVR as an overlay app even when SteamVR was not running, which can launch SteamVR | Fixed (Phase 2) | Stage F · TEL-008 |
+| AUD-035 | P3 | Phase 2 self-review: overlapping CPU/GPU applies could suspend each other's watch and undo the first apply's pins | Fixed (final review) | Phase 2 final · GPU-006 |
+| AUD-036 | P3 | Phase 2 self-review: an imported default overlay list was quarantined though it adds nothing | Fixed (final review) | Phase 2 final · SEC-008 |
+| AUD-037 | P3 | Phase 2 self-review: SteamVR status timer ticked while the Performance page was hidden | Fixed (final review) | Phase 2 final · TEL-008 |
 | AUD-021 | Info | Overlay pipe: 128-bit per-process token, fixed-time compare, current-user ACL, 1024-byte line limit | No defect | — |
 | AUD-022 | Info | Process termination limited to user-configured overlay names (with a never-kill list), owned children, and SteamVR runtime processes on restart | No defect | — |
 | AUD-023 | Info | No `adb kill-server`; `adb disconnect` only for the saved host:port | No defect | — |
@@ -166,3 +169,7 @@ Starting point `50642db` (11 audit commits ahead of `origin/main`, clean tree). 
 | Tests | 712 passed, 0 failed, 0 skipped (+231 in 10 new classes) |
 | Not performed | Any physical headset, SteamVR, Rift, Wi-Fi, or DPI test; any in-app UI run of the development build |
 
+### AUD-035 … AUD-037 — Phase 2 self-review corrections (P3, fixed)
+- **AUD-035:** two applies at once (apply-on-connect and the Headset page) both called `PrepareExplicitApply`; the one that lost the property lock then ran `ExplicitApplyFailed`, which could start a recovery that restored the winner's freshly written pins. Fail-safe, but the watch and the headset disagreed. `PerformanceOverrideCoordinator.Apply` and `Release` are now serialized per recovery file (30 s wait). Test: `OverlappingAppliesAreSerializedAndTheLastOneOwnsTheWatch`.
+- **AUD-036:** only overlay names outside the built-in list mark an imported overlay list for review. Test: `OnlyOverlayNamesBeyondTheBuiltInListAreHeldBack`.
+- **AUD-037:** the 1 s SteamVR status refresh now stops when the page is hidden, as documented.

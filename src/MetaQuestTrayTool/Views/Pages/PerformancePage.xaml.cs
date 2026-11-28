@@ -47,7 +47,20 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         _timer.Tick += (_, _) => _ = SamplePcAsync();
         _framesTimer.Tick += (_, _) => ShowSteamVrTiming();
         _loading = false;
-        IsVisibleChanged += (_, _) => SyncTimer();
+        IsVisibleChanged += (_, _) =>
+        {
+            SyncTimer();
+            // The SteamVR status line reads only the in-memory store, and only while it can be seen.
+            if (IsVisible && _overlay?.IsRunning == true)
+            {
+                _framesTimer.Start();
+                ShowSteamVrTiming();
+            }
+            else
+            {
+                _framesTimer.Stop();
+            }
+        };
         Unloaded += (_, _) =>
         {
             _monitoring = false;

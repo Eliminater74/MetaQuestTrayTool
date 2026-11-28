@@ -154,7 +154,39 @@ public sealed class PerformanceOverrideCoordinator
 
     private AdbPropertyTransactionService Transactions() => new(_store, _recoveryPath);
 
+    /// <summary>
+    /// One pin operation at a time per recovery file. Without it, a second apply (for example apply-on-connect
+    /// while the Headset page applies) suspended the first one's watch and then, failing on the property lock,
+    /// started a recovery that undid the first apply's pins.
+    /// </summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
+    public static readonly TimeSpan OperationWait = TimeSpan.FromSeconds(30);
+
+    private SemaphoreSlim Gate() => Gates.GetOrAdd(_recoveryPath ?? "memory:" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_store), _ => new SemaphoreSlim(1, 1));
+
     public PerformancePinResult Apply(PerformancePinRequest request)
+    {
+        var gate = Gate();
+        if (!gate.Wait(OperationWait))
+        {
+            return new PerformancePinResult
+            {
+                Outcome = PerformancePinOutcome.Refused,
+                Warning = "CPU/GPU levels were not written: another CPU/GPU operation did not finish within 30 s."
+            };
+        }
+
+        try
+        {
+            return ApplyCore(request);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private PerformancePinResult ApplyCore(PerformancePinRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.Serial);
@@ -293,9 +325,26 @@ public sealed class PerformanceOverrideCoordinator
     public PropertyTransactionResult Release(string serial, string? fingerprint, string? bootId, IReadOnlyCollection<string> names, string? model = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(serial);
-        var transactions = Transactions();
-        var request = new PerformancePinRequest { Serial = serial, Fingerprint = fingerprint, BootId = bootId, Model = model };
-        return Restore(transactions, request, names.Where(PerformancePins.IsPin).ToList(), "A game profile released its CPU/GPU level.");
+        var gate = Gate();
+        if (!gate.Wait(OperationWait))
+        {
+            return new PropertyTransactionResult
+            {
+                Status = PropertyTransactionStatus.Failed,
+                Summary = "Another headset property operation is in progress. Nothing was written."
+            };
+        }
+
+        try
+        {
+            var transactions = Transactions();
+            var request = new PerformancePinRequest { Serial = serial, Fingerprint = fingerprint, BootId = bootId, Model = model };
+            return Restore(transactions, request, names.Where(PerformancePins.IsPin).ToList(), "A game profile released its CPU/GPU level.");
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     /// <summary>The restore the thermal watch runs: every CPU/GPU pin the snapshot tracks for this headset.</summary>

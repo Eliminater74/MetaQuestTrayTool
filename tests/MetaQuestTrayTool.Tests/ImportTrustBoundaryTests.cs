@@ -51,6 +51,20 @@ public class ImportTrustBoundaryTests
     }
 
     [Fact]
+    public void OnlyOverlayNamesBeyondTheBuiltInListAreHeldBack()
+    {
+        var defaults = new AppSettings { CloseOverlaysOnLinkConnect = true };
+        SettingsService.SanitizeImported(defaults);
+        Assert.False(defaults.OverlayCloseRequiresReview);
+
+        var added = new AppSettings { CloseOverlaysOnLinkConnect = true };
+        added.OverlayCloseProcesses = [.. added.OverlayCloseProcesses, "chrome.exe"];
+        SettingsService.SanitizeImported(added);
+        Assert.True(added.OverlayCloseRequiresReview);
+        Assert.Contains(SettingsService.DescribeImportedCommands(added).Lines, line => line.Trim() == "chrome");
+    }
+
+    [Fact]
     public void AnUnchangedEditorRoundTripKeepsTheHoldButARealEditReleasesIt()
     {
         var set = new CustomCommandSet { AdbCommands = ["# comment", "  input keyevent 3  ", "", "echo a\necho b"] };

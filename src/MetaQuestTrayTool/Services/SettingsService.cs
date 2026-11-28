@@ -525,7 +525,9 @@ public sealed class SettingsService
 
         settings.ProfileIgnoreProcesses = NormalizeProcessNames(settings.ProfileIgnoreProcesses);
         settings.OverlayCloseProcesses = NormalizeProcessNames(settings.OverlayCloseProcesses);
-        settings.OverlayCloseRequiresReview = settings.OverlayCloseProcesses.Count > 0;
+        // Names from the built-in list are not new to this PC; only an added name needs review.
+        var builtIn = NormalizeProcessNames(new AppSettings().OverlayCloseProcesses);
+        settings.OverlayCloseRequiresReview = settings.OverlayCloseProcesses.Except(builtIn, StringComparer.OrdinalIgnoreCase).Any();
 
         if (current is not null)
         {
