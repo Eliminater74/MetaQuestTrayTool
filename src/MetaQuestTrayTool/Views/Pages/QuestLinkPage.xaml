@@ -9,6 +9,8 @@
       <TextBlock Text="Quest Link" Style="{StaticResource PageTitleStyle}"/>
       <TextBlock Style="{StaticResource PageHintStyle}"
                  Text="Quest Link / Air Link only — not the Steam Link app. Written to HKCU\Software\Oculus\RemoteHeadset. Bitrate/encode usually need a Link reconnect or Restart OVRService. SteamVR over Link: enable PreventDashLaunch on Service &amp; Startup (registry, no process killing)."/>
+      <TextBlock x:Name="LegacyHeadsetText" Margin="0,0,0,12" TextWrapping="Wrap" Visibility="Collapsed"
+                 Foreground="{DynamicResource AppAccentBrush}" FontWeight="SemiBold" AutomationProperties.Name="Rift headset notice"/>
       <TextBlock x:Name="SessionBanner" Margin="0,0,0,12" TextWrapping="Wrap" Visibility="Collapsed"
                  Foreground="{DynamicResource AppAccentBrush}" FontWeight="SemiBold"/>
 

@@ -15,6 +15,13 @@ public partial class QuestLinkPage : System.Windows.Controls.UserControl, IShell
     public QuestLinkPage()
     {
         InitializeComponent();
+        IsVisibleChanged += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                _ = LegacyHeadsetNotice.ShowAsync(LegacyHeadsetText);
+            }
+        };
 
         foreach (var preset in LinkPresetCatalog.All)
         {

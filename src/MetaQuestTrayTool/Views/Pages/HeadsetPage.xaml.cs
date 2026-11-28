@@ -25,6 +25,7 @@ public partial class HeadsetPage : System.Windows.Controls.UserControl, IShellPa
             {
                 ShowPerformanceWatchStatus();
                 _watchStatusTimer.Start();
+                _ = LegacyHeadsetNotice.ShowAsync(LegacyHeadsetText);
             }
             else
             {

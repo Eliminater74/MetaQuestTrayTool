@@ -24,20 +24,20 @@ Safety: no Quest-specific command can reach a Rift because every headset write r
 ---
 
 ### LEG-001 · Detect a connected Rift / Rift S
-- **Priority / Status:** P2 · RESEARCH REQUIRED
-- **Description:** Identify a PC-connected Rift by USB VID/PID (Meta/Oculus VID `2833` with Rift CV1 and Rift S product IDs) and by `OculusDebugToolCLI` headset enumeration. Expose `HeadsetFamily.Rift` and `RiftS`.
-- **Hardware:** Rift S and Rift CV1 owners (HW-013). Collect PIDs and CLI output from support bundles.
-- **Acceptance:** Status page shows "Rift S (PC-connected)"; no ADB is attempted for it.
+- **Priority / Status:** P2 · IMPLEMENTED · HARDWARE VALIDATION REQUIRED (HW-013)
+- **Implementation (Phase 2):** `LegacyHeadsetDetector` classifies Meta USB devices from `UsbTopologyReader` (local SetupAPI list, no ADB, no network): DK1 `2833:0001`, DK2 `0021`/`2021`, CV1 `0031` (+ `1031`/`2031`/`3031` variants) from the public usb.ids list; Rift S `0051` from community sources (linux-hardware.org device page, OpenHMD/Monado drivers; researched 2026-11-28). Sensors, audio, and hubs are ignored. The ODT CLI headset enumeration path was not used.
+- **Tests:** `LegacyHeadsetTests`.
+- **Remaining:** a Rift S owner's USB IDs and support ZIP (HW-013), then mark the Rift S PID verified.
 
 ### LEG-002 · Hide or label Quest-only pages for Rift users
-- **Priority / Status:** P2 · PLANNED
-- **Description:** When the only detected headset is a Rift, or the user picks "I use a Rift / Rift S" in settings, collapse the Quest Link and Headset pages behind a "Quest only" notice and disable Quest announcements.
-- **Dependencies:** LEG-001 or a manual setting.
+- **Priority / Status:** P2 · IMPLEMENTED (label, nothing hidden) · HARDWARE VALIDATION REQUIRED (HW-013)
+- **Description:** When a Rift is plugged in, the Headset and Quest Link pages show a notice listing what does not apply (ADB settings, CPU/GPU levels, refresh, capture, Link encode) and what still does (runtime, Debug Tool, profiles, OpenXR, audio, power, hotkeys, SteamVR). Detection runs off the UI thread when the page becomes visible. With no headset connected nothing changes, so configuration stays possible. The USB check names a Rift as a PC-connected headset and does not report a missing Link session for it. Quest-only actions already require a classified Android ADB device, so nothing Quest-specific can reach a Rift (unchanged invariant).
+- **Not done:** a manual "I use a Rift" setting and disabling Quest announcements for Rift users.
 
 ### LEG-003 · Rift session state
 - **Priority / Status:** P3 · PLANNED
 - **Description:** A session concept for Rift (runtime active + HMD present) so profiles, power plan, and benchmarks trigger for Rift users the way Link sessions do today.
 
 ### LEG-004 · Rift-specific documentation
-- **Priority / Status:** P3 · PLANNED
-- **Description:** Wiki page listing what works on Rift / Rift S, what is Quest-only, and the hardware verification state per feature.
+- **Priority / Status:** P3 · IMPLEMENTED (documentation) · HARDWARE VALIDATION REQUIRED (HW-013)
+- **Description:** [../wiki/Rift-and-Rift-S.md](../wiki/Rift-and-Rift-S.md) lists detection evidence, what applies, what does not, and eight community acceptance tests (preconditions, procedure, expected result, failure indicators, recovery).

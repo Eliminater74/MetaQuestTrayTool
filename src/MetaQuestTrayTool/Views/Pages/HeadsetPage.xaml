@@ -67,6 +67,8 @@
       <TextBlock Style="{StaticResource PageHintStyle}" Margin="0,0,0,8"
                  Text="Other phones, TVs, emulators, and ADB apps stay connected. Quest commands run only on the classified headset. Automatic ADB starts after a confirmed PCVR session. Pause ADB in the tray to suppress that automatic path without quitting."/>
 
+      <TextBlock x:Name="LegacyHeadsetText" Margin="0,0,0,8" TextWrapping="Wrap" Visibility="Collapsed"
+                 Foreground="{DynamicResource AppAccentBrush}" FontWeight="SemiBold" AutomationProperties.Name="Rift headset notice"/>
       <TextBlock Text="Quality &amp; performance" Style="{StaticResource SettingLabelStyle}" Margin="0,8,0,8"/>
       <Grid>
         <Grid.ColumnDefinitions>

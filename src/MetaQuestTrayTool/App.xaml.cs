@@ -222,6 +222,11 @@ public partial class App : System.Windows.Application
         }
 
         Settings.Save();
+        if (AppPaths.IsDataDirectoryOverridden)
+        {
+            Log.Warn("Isolated data directory in use (" + AppPaths.DataDirectoryVariable + "): settings, logs, and recovery files are not the installed ones.");
+        }
+
         Log.Info(StartupRegistration.DescribeStatus());
         Adb.Refresh();
         Log.Info(AdbSessionGate.IdleLogMessage);

@@ -212,9 +212,17 @@ public static class UsbLinkDiagnostics
 
         foreach (var device in meta)
         {
-            var name = device.Description ?? "Meta USB device";
+            var legacy = LegacyHeadsetDetector.Classify(device.VendorId, device.ProductId);
+            var name = legacy == LegacyHeadsetKind.None
+                ? device.Description ?? "Meta USB device"
+                : LegacyHeadsetDetector.Detect([device]).Name + " (PC-connected headset)";
+            if (legacy != LegacyHeadsetKind.None)
+            {
+                findings.Add(new(UsbFindingLevel.Info, name + " is connected. It renders on the PC over DisplayPort/HDMI; Link and ADB do not apply to it."));
+            }
+
             var serial = SerialFromInstanceId(device.InstanceId);
-            if (!string.IsNullOrWhiteSpace(trustedSerial))
+            if (legacy == LegacyHeadsetKind.None && !string.IsNullOrWhiteSpace(trustedSerial))
             {
                 findings.Add(string.Equals(serial, trustedSerial, StringComparison.OrdinalIgnoreCase)
                     ? new(UsbFindingLevel.Info, name + " is your trusted headset (USB serial matches).")
@@ -260,7 +268,12 @@ public static class UsbLinkDiagnostics
             }
         }
 
-        if (linkSessionActive == false)
+        var quests = meta.Count(device => !LegacyHeadsetDetector.IsLegacy(device));
+        if (quests == 0)
+        {
+            // Only Rift-family devices: a Link session is not expected.
+        }
+        else if (linkSessionActive == false)
         {
             findings.Add(new(UsbFindingLevel.Info, "A headset is connected over USB, but no active Link session was detected. A USB connection alone (charging, ADB, file transfer) is not a Link stream."));
         }

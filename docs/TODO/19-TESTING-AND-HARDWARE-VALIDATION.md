@@ -31,7 +31,7 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 | HW-010 | P3 | ALVR stopped-server edits and backup restore (PRV-002) | ALVR + Quest |
 | HW-011 | P4 | Pyrowave SetValues against a live dashboard (PRV-003) | Pyrowave + Quest 3 |
 | HW-012 | P2 | Negotiated USB speed detection (USB-001): Check USB connection with the headset on a USB 3 port with a USB 3 cable (expect SuperSpeed), the same port with a USB 2 cable (expect USB 2.0 and the "socket has a USB 3 side" hint), a USB 2-only port, and through a hub; confirm the trusted-headset association and that nothing is reset | Any Quest + PC |
-| HW-013 | P2 | Rift / Rift S identification data: USB PIDs, ODT CLI headset enumeration, which pages work (LEG-001) | Rift CV1, Rift S |
+| HW-013 | P2 | Rift / Rift S: run the eight tests R1–R8 in docs/wiki/Rift-and-Rift-S.md (notice on Headset and Quest Link pages, USB check, OVRService restart, ODT supersampling/ASW, game profile, OpenXR switch, audio switch, ADB message) and report USB IDs (LEG-001…LEG-004) | Rift CV1, Rift S |
 | HW-014 | P1 | Overlay companion in SteamVR (OVL-001) | SteamVR + any headset |
 | HW-015 | P2 | Updater from an installed build to the next published tag (REL-003) | Windows PC |
 | HW-016 | P1 | Standard CPU/GPU pin thermal watch: pin GPU 4 / CPU 4, confirm the Headset page shows "Thermal watch active" with live battery and thermal status; force a trip (status ≥ 3 or 45 °C battery) or unplug USB ADB, and confirm both pins are restored, apply-on-connect does not re-pin, and an explicit apply does (GPU-006) | Any Quest |
@@ -53,8 +53,9 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 - **Commit:** Phase 2 Stage 2 (thermal protection commit).
 
 ### TST-004 · Settings import end-to-end without touching %AppData%
-- **Priority / Status:** P3 · PLANNED
-- **Description:** `AppPaths` is static and points at the real profile. Allow an override for tests (environment variable read once at startup, or an injected path provider) so `SettingsService.Import` can be tested end-to-end.
+- **Priority / Status:** P3 · COMPLETED (isolation); end-to-end import test still optional
+- **Description:** `AppPaths` honors `METAQUESTTRAYTOOL_DATA_DIR` when it names an absolute folder (unset = installed default, unchanged). The test assembly sets it to a per-process temp folder in a module initializer before any test runs, and `TestsNeverUseTheRealAppDataFolder` fails if a test run would resolve to the real folder. The app logs a warning at startup when the variable is in use. The single-instance mutex is not changed, so an isolated development build still refuses to start beside the installed tray (no shared ADB, runtime, or headset ownership); an in-app UI smoke run therefore needs the installed tray closed first.
+- **Tests:** `TestIsolationTests`.
 
 ### TST-005 · WPF STA tests run in one non-parallel collection
 - **Priority / Status:** P2 · COMPLETED

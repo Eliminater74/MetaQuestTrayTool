@@ -151,10 +151,10 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | PRF-004 | Game identification | P3 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
 | PRF-005 | Community profile repository (optional) | P4 | RESEARCH REQUIRED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
 | PRF-006 | Profile rollback | P3 | PLANNED | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) |
-| LEG-001 | Detect a connected Rift / Rift S | P2 | RESEARCH REQUIRED | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
-| LEG-002 | Hide or label Quest-only pages for Rift users | P2 | PLANNED | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
+| LEG-001 | Detect a connected Rift / Rift S | P2 | IMPLEMENTED · HW pending | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
+| LEG-002 | Hide or label Quest-only pages for Rift users | P2 | IMPLEMENTED (label) · HW pending | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
 | LEG-003 | Rift session state | P3 | PLANNED | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
-| LEG-004 | Rift-specific documentation | P3 | PLANNED | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
+| LEG-004 | Rift-specific documentation | P3 | IMPLEMENTED · HW pending | [16-LEGACY-HEADSET-SUPPORT.md](16-LEGACY-HEADSET-SUPPORT.md) |
 | PFL-001 | Architecture options paper | P4 | RESEARCH REQUIRED | [17-PUREFUSION-LINK-RESEARCH.md](17-PUREFUSION-LINK-RESEARCH.md) |
 | SEC-001 | Validate restore values before they reach the headset shell | P2 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-002 | Untrusted settings import | P2 | AUTOMATED TESTS PASSED (extended by SEC-008) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
@@ -171,7 +171,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | TST-001 | Promote the page layout scan to a committed test | P2 | READY FOR IMPLEMENTATION | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-002 | Coverage floor | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-003 | Thermal guard timing tests without sleeps | P3 | COMPLETED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
-| TST-004 | Settings import end-to-end without touching %AppData% | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| TST-004 | Settings import end-to-end without touching %AppData% | P3 | COMPLETED (isolation) | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-005 | WPF STA tests run in one non-parallel collection | P2 | COMPLETED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | REL-001 | Updater accepts the beta installer name | P1 | AUTOMATED TESTS PASSED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-002 | Released beta.1 updater cannot reach the next 1.2.0 build | P1 | BLOCKED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |

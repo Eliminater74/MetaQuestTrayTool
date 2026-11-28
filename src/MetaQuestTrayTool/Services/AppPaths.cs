@@ -4,9 +4,41 @@ namespace MetaQuestTrayTool.Services;
 
 public static class AppPaths
 {
-    public static string AppDataDirectory { get; } = IOPath.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "MetaQuestTrayTool");
+    /// <summary>
+    /// Development and test isolation (TST-004): when this variable names an absolute folder, every settings,
+    /// log, snapshot, latch, and history file lives there instead of %AppData%\MetaQuestTrayTool. Unset (the
+    /// installed default) changes nothing. The single-instance mutex is not affected, so an isolated build still
+    /// refuses to run beside the installed tray and cannot take over its ADB, runtime, or headset ownership.
+    /// </summary>
+    public const string DataDirectoryVariable = "METAQUESTTRAYTOOL_DATA_DIR";
+
+    public static string AppDataDirectory { get; } = ResolveDataDirectory(
+        Environment.GetEnvironmentVariable(DataDirectoryVariable),
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+
+    public static bool IsDataDirectoryOverridden { get; } = !string.Equals(
+        AppDataDirectory,
+        IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MetaQuestTrayTool"),
+        StringComparison.OrdinalIgnoreCase);
+
+    internal static string ResolveDataDirectory(string? overrideValue, string applicationData)
+    {
+        var standard = IOPath.Combine(applicationData, "MetaQuestTrayTool");
+        if (string.IsNullOrWhiteSpace(overrideValue))
+        {
+            return standard;
+        }
+
+        var trimmed = overrideValue.Trim();
+        try
+        {
+            return IOPath.IsPathFullyQualified(trimmed) ? IOPath.GetFullPath(trimmed) : standard;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or System.IO.PathTooLongException)
+        {
+            return standard;
+        }
+    }
 
     public static string SettingsFile { get; } = IOPath.Combine(AppDataDirectory, "settings.json");
     public static string LogFile { get; } = IOPath.Combine(AppDataDirectory, "app.log");
