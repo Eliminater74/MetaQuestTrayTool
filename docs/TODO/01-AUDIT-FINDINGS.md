@@ -149,3 +149,20 @@ Starting point `50642db` (11 audit commits ahead of `origin/main`, clean tree). 
 - **Root cause:** `18a2ec0` counted imported command lines and showed a message, but stored them as ordinary settings. The next headset connect, global baseline, game start, or Link connect ran them.
 - **Correction:** SEC-008 review flags; every automatic path checks them.
 
+### AUD-033 — Frame-level average FPS (P3, fixed)
+- `BenchmarkMath.FromFrameTimesMilliseconds` averaged instantaneous FPS (mean of 1000/t). For 10 ms and 30 ms it reported 66.7 FPS instead of 50. Average is now frames over time; median, minimum, and maximum are the inverses of the median, longest, and shortest frame time. Found while adding real per-frame SteamVR data (BEN-002).
+
+### AUD-034 — Overlay companion could start SteamVR (P3, fixed)
+- The companion called `OpenVR.Init(VRApplication_Overlay)` without checking whether SteamVR was running; an overlay-type client can launch the runtime. It now exits unless `vrserver` is already running.
+
+## Phase 2 summary (2026-11-25 → 2026-11-28)
+
+| Item | Value |
+| --- | --- |
+| Starting point | `50642db`, `main`, clean, 11 commits ahead of `origin/main` |
+| Baseline | Debug build 0 warnings; 481 passed, 0 failed, 0 skipped |
+| Findings fixed | AUD-027 (P1), AUD-028 (P2), AUD-029 (P3), AUD-030 (P3), AUD-031 (P1), AUD-032 (P1), AUD-033 (P3), AUD-034 (P3) |
+| New subsystems | Standard-pin thermal watch (GPU-006), imported-command quarantine (SEC-008), process identity (SEC-009), headset CPU/GPU telemetry (TEL-004), SteamVR frame timing (TEL-008), USB diagnostics (USB-001), network diagnostics (NET-001), Rift notices (LEG-001/002) |
+| Tests | 712 passed, 0 failed, 0 skipped (+231 in 10 new classes) |
+| Not performed | Any physical headset, SteamVR, Rift, Wi-Fi, or DPI test; any in-app UI run of the development build |
+

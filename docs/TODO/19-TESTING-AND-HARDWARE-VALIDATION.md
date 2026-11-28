@@ -13,6 +13,21 @@ Host-side tests use simulated stores, parsers, and offscreen WPF rendering. **No
 | Settings import review | `SettingsImportReviewTests` | 4 |
 | Restore ownership for unset originals | `AbsentOriginalOwnershipTests` | 1 |
 
+### Added in Phase 2 (2026-11-28)
+
+| Area | Test class | Cases |
+| --- | --- | --- |
+| Second-review regressions (AUD-027…029) | `ReviewRegressionTests` | 11 |
+| Standard CPU/GPU pin watch, stepped background watch | `PerformanceOverrideCoordinatorTests` | 42 |
+| Import trust boundary, SetProp validation, process identity | `ImportTrustBoundaryTests` | 39 |
+| Headset CPU/GPU telemetry, Quest/codename classification | `HeadsetHardwareTelemetryTests` | 33 |
+| SteamVR frame timing and pipe protocol | `SteamVrFrameTimingTests` | 25 |
+| USB Link diagnostics (incl. host reader smoke) | `UsbLinkDiagnosticsTests` | 21 |
+| Network diagnostics (incl. host reader smoke) | `NetworkDiagnosticsTests` | 28 |
+| Rift / Rift S recognition | `LegacyHeadsetTests` | 10 |
+| Test data isolation | `TestIsolationTests` | 6 |
+| Numeric release policy (v1.2.1 path) | `NumericReleasePolicyTests` | 16 |
+
 ## Physical validation requests for community testers
 
 Each request needs: headset model, Horizon OS build (`getprop ro.build.version.incremental`), Meta Horizon Link version, PC GPU and driver, connection (USB 2/3, Air Link), the app's support ZIP, and the exact steps run. Report failures as well as passes.

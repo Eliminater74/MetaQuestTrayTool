@@ -2,7 +2,7 @@
 
 This folder is the authoritative entry point for planning work on Meta Quest Tray Tool. Point any contributor or coding agent here first, then at the category file for the area being changed.
 
-Created during the independent engineering audit on **2026-11-25** (starting commit `6cdc3ee`). Root [`../../TODO.md`](../../TODO.md) remains the per-release checklist and shipped history; [`../../ROADMAP.md`](../../ROADMAP.md) remains the user-facing product summary. Research evidence lives in [`../research/`](../research/).
+Created during the independent engineering audit on **2026-11-25** (starting commit `6cdc3ee`) and updated by the Phase 2 engineering pass (2026-11-25 → 2026-11-28, starting commit `50642db`). Root [`../../TODO.md`](../../TODO.md) remains the per-release checklist and shipped history; [`../../ROADMAP.md`](../../ROADMAP.md) remains the user-facing product summary. Research evidence lives in [`../research/`](../research/).
 
 ## Start here
 

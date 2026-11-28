@@ -25,7 +25,7 @@ Measured (probe), observed (OS-reported), and inferred (e.g. "probably 2.4 GHz b
   - Findings: PC on Ethernet with negotiated speed; ≤ 100 Mbps wired link flagged as a potential limit; PC on Wi-Fi (two wireless hops); PC Wi-Fi details; headset band/channel/standard/RSSI/link speed; 2.4 GHz flagged; PC and headset on different subnets flagged; multiple interfaces; route not determined; headset telemetry unavailable with the reason.
 - **Rules kept:** host readings are never shown as the headset's; nothing is declared good or bad from a link speed alone; channel width is reported unavailable (WifiInfo does not carry it); a host 802.11ax/be channel number does not determine the band because 6 GHz channel numbers overlap.
 - **Host verification (2026-11-28, developer PC):** one 10 GbE interface found, `GetBestInterface` returned its index, and the absent WLAN service (desktop without Wi-Fi) was reported as unavailable instead of failing.
-- **Tests:** `NetworkDiagnosticsTests` (34 cases incl. theories).
+- **Tests:** `NetworkDiagnosticsTests` (28 cases incl. theories).
 - **Files:** `Services/Diagnostics/NetworkDiagnostics.cs`, `Services/Diagnostics/HostNetworkReader.cs`, `Services/HeadsetSettingsService.cs` (`ReadHeadsetWifi`), `Views/Pages/PerformancePage.xaml(.cs)`
 
 ### NET-002 · Latency and jitter probe

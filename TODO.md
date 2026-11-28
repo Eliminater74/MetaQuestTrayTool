@@ -6,6 +6,8 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 
 **Latest public release:** [v1.2.0-beta.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest). The version stays a beta.
 
+**Next public release (planned, not published):** v1.2.1, a numeric version without a beta suffix. The in-app updaters in v1.1.37 and v1.2.0-beta.1 both accept it (see docs/TODO/20-RELEASE-READINESS.md, REL-002).
+
 **Previous stable installer:** [v1.1.37](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.1.37). Its updater cannot install the beta tag.
 
 ---

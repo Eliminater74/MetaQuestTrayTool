@@ -1,18 +1,19 @@
 # Master TODO and roadmap
 
-Generated from the category files on 2026-11-25; edit the category file, then update this table. Statuses and priorities are defined in [README.md](README.md).
+Generated from the category files on 2026-11-25 and resynchronized after the Phase 2 engineering pass on 2026-11-28; edit the category file, then update this table. Statuses and priorities are defined in [README.md](README.md).
 
 ## Summary
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 147 |
-| Completed | 2 |
-| Open (anything not COMPLETED) | 145 |
-| Open by priority | P1: 15 · P2: 47 · P3: 57 · P4: 26 |
-| Fixed this audit with automated tests, awaiting hardware or in-app confirmation | 10 (`AUTOMATED TESTS PASSED`) |
-| Needs physical hardware validation | 17 tracked as `HARDWARE VALIDATION REQUIRED`, plus 3 fixes marked "HW pending" |
-| P0 items | None open. No critical security, corruption, or safety defect was found. |
+| Items tracked (category items + hardware validation requests) | 153 (147 at the first audit; Phase 2 added SEC-008, SEC-009, REL-007, HW-016, HW-017, HW-018) |
+| Completed | 4 (GPU-005, TST-003, TST-004, TST-005) |
+| Open (anything not COMPLETED) | 149 |
+| Open by priority | P1: 18 · P2: 50 · P3: 55 · P4: 26 |
+| Implemented with host tests, awaiting hardware or in-app confirmation | 16 (statuses ending "· HW pending") plus 12 `AUTOMATED TESTS PASSED` without a hardware dependency |
+| Needs physical hardware validation | 20 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-018, GPU-011, OVL-001) |
+| P0 items | None open. No critical security, corruption, or safety defect remains open. Phase 2 found and fixed two P1 data/execution defects (AUD-031, AUD-032) and one P1 safety defect (AUD-027). |
+| Next public release | **v1.2.1** (numeric, no suffix); see REL-002 for the checklist. Not published. |
 
 Audit findings and fixes: [01-AUDIT-FINDINGS.md](01-AUDIT-FINDINGS.md).
 
@@ -26,11 +27,11 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | 2 | UI and theme | UI-004…UI-010, TST-001 | — | Small, low-risk, visible to every user. |
 | 3 | Hardware validation of shipped experiments | HW-002…HW-005, HW-008, HW-009, OVL-001/HW-014 | Testers | GPU level 7, 144/207 Hz, and the overlay must not stay "experimental, unverified" indefinitely. |
 | 4 | Capability discovery | CAP-001, CAP-004, CAP-005, UI-009, LEG-001 | Stage 3 data for verified states | The UI and every later optimization need an honest per-device capability model. |
-| 5 | CPU/GPU controls and thermal | GPU-006, GPU-010, then GPU-007 | GPU-001/HW-003, TEL-004, HW-006, HW-007 | Pins override the OS thermal step; watch them all before adding higher levels. |
-| 6 | Advanced telemetry | TEL-003, TEL-004, TEL-005, TEL-006, TEL-008, TEL-010 | OVL-001 for TEL-008 | Measurements are prerequisites for benchmarking, Doctor, and AutoTune. |
+| 5 | CPU/GPU controls and thermal | GPU-006 and GPU-010 implemented (Phase 2, HW-016 pending), then GPU-007 | GPU-001/HW-003, TEL-004, HW-006, HW-007 | Pins override the OS thermal step; all are watched now. Levels above 4 wait for HW-007 evidence. |
+| 6 | Advanced telemetry | TEL-004, TEL-008 implemented (Phase 2); TEL-003, TEL-005, TEL-006 (PC), TEL-010 next | OVL-001 / HW-017 for TEL-008 | Measurements are prerequisites for benchmarking, Doctor, and AutoTune. |
 | 7 | Provider improvements | PRV-006, PRV-001, PRV-004, PRV-002, PRV-005 | Stage 6 for telemetry items | Make the provider matrix accurate and extensible before automation uses it. |
-| 8 | Wireless diagnostics | NET-001, NET-002, NET-004, then NET-003/NET-005 | — | High user value for Air Link and VD; read-only first. |
-| 9 | USB diagnostics | USB-001, USB-003, USB-004, USB-005 | — | USB 2 vs 3 is the most common wired Link problem. |
+| 8 | Wireless diagnostics | NET-001 implemented (Phase 2); NET-002, NET-004, then NET-003/NET-005 | HW-018 | High user value for Air Link and VD; read-only first, active tests only on request. |
+| 9 | USB diagnostics | USB-001 implemented, USB-002 partial (Phase 2); USB-003, USB-004, USB-005 next | HW-012 | USB 2 vs 3 is the most common wired Link problem. |
 | 10 | Windows diagnostics | WIN-001, WIN-002, WIN-005, WIN-004 | — | WIN-001's change ledger is reused by AutoTune. |
 | 11 | Benchmarking expansion | BEN-001, BEN-002, BEN-003, BEN-004, BEN-006 | TEL-008, TEL-004 | Per-frame data and complete metadata make comparisons meaningful. |
 | 12 | AutoTune | AT-002, AT-005, AT-001, AT-003, AT-004, AT-006 | Stages 5–11, WIN-001 | Needs safe restore, real measurements, and a defined search space. |
@@ -38,7 +39,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | 14 | SteamVR overlay expansion | OVL-002, OVL-003 | OVL-001 | Only after physical acceptance. |
 | 15 | OpenXR expansion | OXR-002, OXR-001, OXR-003, OXR-004 (research) | — | Layer conflicts are a common failure; extensions need a helper process. |
 | 16 | Community profiles | PRF-001, PRF-006, PRF-003, PRF-002, PRF-004, PRF-005 | SEC-002 (done), BEN-001 | Untrusted input rules must be in place first. |
-| 17 | Legacy headsets | LEG-001…LEG-004 | HW-013 | Rift / Rift S users get an honest page set. |
+| 17 | Legacy headsets | LEG-001, LEG-002, LEG-004 implemented (Phase 2); LEG-003 next | HW-013 | Rift / Rift S users get an honest page set. |
 | 18 | Custom streaming engine research | PFL-001 | — | Research only; no implementation planned. |
 
 ## All items
@@ -198,3 +199,10 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-016 | Standard CPU/GPU pin thermal watch on a headset (GPU-006) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-017 | SteamVR frame timing via the overlay companion (TEL-008, BEN-002) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-018 | Read-only network check on Air Link / Virtual Desktop (NET-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+
+## Recommended next stage
+
+1. Community hardware runs for HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
+2. Prepare v1.2.1 per REL-002 (version bump, notes per REL-005, REL-003 end-to-end update) as a separate authorized task.
+3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).
+

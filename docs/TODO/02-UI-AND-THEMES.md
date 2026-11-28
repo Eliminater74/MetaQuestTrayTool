@@ -42,7 +42,7 @@ Design constraints: keep the OTT-style shell and the Pure Black / Dark / Light p
 - **Files:** `App.xaml`, `Views/VoiceCommandsWindow.xaml`
 
 ### UI-005 · In-app verification at DPI scaling and resize
-- **Priority / Status:** P2 · PLANNED (manual)
+- **Priority / Status:** P2 · PLANNED (manual) — not performed in Phase 2: the developer's installed tray was running and the single-instance guard (kept on purpose) blocks a second instance; scaling cannot be changed per process here. Use `METAQUESTTRAYTOOL_DATA_DIR` with the installed tray closed for a safe manual run (HW-009).
 - **Description:** The app is `PerMonitorV2`. Verify every page at 100/125/150/200 % scaling, at the minimum window size, and after live theme switching, including the tray menu and the custom notification windows.
 - **Hardware:** Windows PC only; a monitor that can run 150–200 %.
 - **Acceptance:** Screenshots per theme and scale attached to the PR; no clipped text, unreadable states, or blank brushes.
@@ -65,7 +65,7 @@ Design constraints: keep the OTT-style shell and the Pure Black / Dark / Light p
 - **Acceptance:** Disabled text ≥ 3:1 against its background in all themes (WCAG does not require it; this is a readability goal).
 
 ### UI-009 · Capability-driven Headset page
-- **Priority / Status:** P2 · PLANNED
+- **Priority / Status:** P2 · IN PROGRESS (Phase 2: Rift notice, live CPU/GPU watch status, Quest-only pins enforced in code)
 - **Description:** Show, disable, or label controls from the detected headset capability report instead of a fixed list: local dimming only for Quest Pro, level 7 only for Quest 3, a "requires PC-connected Rift" notice for Rift, and so on. Refresh options are already model-filtered.
 - **Dependencies:** CAP-001, LEG-001.
 - **Acceptance:** Unsupported controls are never enabled for a detected model; unknown models show device-default-only choices.

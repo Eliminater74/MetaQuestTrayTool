@@ -54,7 +54,7 @@ Rules:
 - **Description:** `HeadsetHardwareTelemetry.Command` is one constant, bounded, read-only adb shell script (no user input; `/proc/stat` capped to 24 lines; thermal service reduced to its status line). It prints a marker before every item so a "Permission denied" or missing file is attributed to that value. `Parse` returns `HardwareMetric`s with state Measured / PropertyReadback / Derived / Unavailable and a source; implausible values (GPU outside 50–2000 MHz, CPU outside 50–5000 MHz, battery outside −20…90 °C) are unavailable, never 0.
 - **Collection:** **Read headset CPU/GPU now** (explicit), and with each live headset sample (15 s, session gate, monitor running, page visible). One adb process per sample. Overlapping samples are refused by the page's in-flight flag.
 - **Device identity:** utilization deltas are only computed against the previous sample of the same serial and firmware fingerprint, within 2 minutes; counter decreases (reboot) are unavailable.
-- **Tests:** `HeadsetHardwareTelemetryTests` (parsing, permission denied, missing, implausible, gpubusy fallback, utilization deltas, reset, stale, display separation, command shape, telemetry unavailable-not-zero).
+- **Tests:** `HeadsetHardwareTelemetryTests` (33 cases: parsing, permission denied, missing, implausible, gpubusy fallback, utilization deltas, reset, stale, display separation, command shape, telemetry unavailable-not-zero).
 - **Remaining:** HW-006 on Quest 2, Pro, 3, 3S: which files the shell user can read on current builds.
 
 ### TEL-005 · Vendor-neutral Windows GPU counters
