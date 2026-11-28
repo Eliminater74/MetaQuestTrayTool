@@ -31,8 +31,8 @@ during Steam Link sessions).
   `IVRInput`; tray pipe protocol (extend the overlay companion's authenticated pipe, `Services/Advanced/OverlayCommands.cs`). **Compatibility:** SteamVR over Meta Link, Steam Link,
   Virtual Desktop (SteamVR mode); not the Meta runtime (see PFVR-011).
 - **Security:** pipe authentication as today; the companion gets no settings-write or process-kill authority.
-- **Licensing:** OpenVR SDK BSD-3-Clause (redistribution of `openvr_api.dll` with notice is permitted; verify the
-  notice requirement in the installer). **Performance:** PFVR-009 budget; measured hidden cost.
+- **Licensing:** OpenVR SDK BSD-3-Clause. Today's companion loads SteamVR's own `openvr_api.dll` from the SteamVR
+  install and redistributes nothing; keep that, or ship the BSD notice if a bundled copy is ever needed. **Performance:** PFVR-009 budget; measured hidden cost.
 - **Acceptance:** opens from the SteamVR dashboard, launches a library title through PFVR-005, measured idle cost
   within budget, no input reaches the game while the dashboard is hidden.
 - **Hardware:** Quest over Link + SteamVR, Steam Link, VD (SteamVR mode); Index or another native SteamVR headset if a
