@@ -10,10 +10,9 @@ public sealed class LinkSessionWatchService : IDisposable
 {
     private readonly App _app;
     private readonly DispatcherTimer _timer;
+    private readonly PcvrSessionTracker _tracker = new();
     private string? _lastFingerprint;
-    private VrConnectionKind? _lastActiveKind;
     private int _pollGate;
-    private int _endConfirmPolls;
     private DateTime _resumeQuietUntilUtc = DateTime.MinValue;
     private bool _syncAdbAfterResumeQuiet;
     private int _deferAutomaticAdb;
@@ -28,8 +27,6 @@ public sealed class LinkSessionWatchService : IDisposable
 
     /// <summary>Ignore connect/disconnect edges while Windows audio / DeviceCache settle after sleep.</summary>
     private static readonly TimeSpan ResumeQuiet = TimeSpan.FromSeconds(20);
-
-    private const int EndConfirmPollsRequired = 2;
 
     public LinkSessionWatchService(App app)
     {
@@ -60,13 +57,12 @@ public sealed class LinkSessionWatchService : IDisposable
         _resumeQuietUntilUtc = DateTime.UtcNow + ResumeQuiet;
         _syncAdbAfterResumeQuiet = true;
         Volatile.Write(ref _deferAutomaticAdb, 1);
-        _endConfirmPolls = 0;
         _app.LinkConnection.InvalidateCache();
         try
         {
             var status = _app.LinkConnection.Probe(includeEnumHmd: false);
             _lastFingerprint = BuildFingerprint(status);
-            _lastActiveKind = IsLivePcvrSession(status) ? status.Kind : null;
+            _tracker.Rebaseline(PcvrSessionState.From(status, steamLinkEvidence: HasSteamStreamingAudio(status)));
             ApplyCadence(status.SessionActive);
             _app.Log.Info(
                 "System resumed — ignoring Link connect/disconnect edges for "
@@ -75,7 +71,6 @@ public sealed class LinkSessionWatchService : IDisposable
         catch (Exception ex)
         {
             _lastFingerprint = null;
-            _lastActiveKind = null;
             _app.Log.Warn($"Resume Link baseline failed: {ex.Message}");
         }
     }
@@ -122,12 +117,12 @@ public sealed class LinkSessionWatchService : IDisposable
         SessionFlightRecorder.ObserveLink(status, caller: nameof(LinkSessionWatchService));
         _app.Dispatcher.BeginInvoke(() => ApplyCadence(live || status.SessionActive));
         var fingerprint = BuildFingerprint(status);
+        var state = PcvrSessionState.From(status, steamLinkEvidence: live && HasSteamStreamingAudio(status));
 
         if (DateTime.UtcNow < _resumeQuietUntilUtc)
         {
             _lastFingerprint = fingerprint;
-            _lastActiveKind = live ? status.Kind : null;
-            _endConfirmPolls = 0;
+            _tracker.Rebaseline(state);
             return;
         }
 
@@ -149,68 +144,90 @@ public sealed class LinkSessionWatchService : IDisposable
             });
         }
 
-        if (string.Equals(fingerprint, _lastFingerprint, StringComparison.Ordinal))
+        var previousFingerprint = _lastFingerprint;
+        _lastFingerprint = fingerprint;
+        var update = _tracker.Observe(state);
+        switch (update.Transition)
         {
-            if (!live)
-            {
-                _endConfirmPolls = 0;
-            }
+            case PcvrSessionTransition.Started:
+                SessionFlightRecorder.State(
+                    "link-session",
+                    "started",
+                    $"generation={update.Generation} provider={state.Provider} runtime={state.Runtime} transport={state.Transport} kind={status.Kind}",
+                    nameof(LinkSessionWatchService));
+                _app.Dispatcher.BeginInvoke(() =>
+                {
+                    _app.SessionRecover.NotifySessionStarted();
+                    LogConnected(status, update);
+                    _app.HeadsetWatch?.NotifyPcvrSession(status);
+                    _app.HeadsetAnnouncer.AnnounceSessionConnected(status, update.Generation);
+                });
+                return;
 
-            return;
-        }
+            case PcvrSessionTransition.ProviderChanged:
+                SessionFlightRecorder.State(
+                    "link-session",
+                    "provider-changed",
+                    $"generation={update.Generation} from={update.Previous?.Provider} to={state.Provider} runtime={state.Runtime} kind={status.Kind}",
+                    nameof(LinkSessionWatchService));
+                _app.Dispatcher.BeginInvoke(() =>
+                {
+                    _app.Log.Info(
+                        $"PCVR provider changed: {update.Previous?.Describe() ?? "none"} → {state.Describe()} "
+                        + $"(session #{update.Generation}, no idle gap).");
+                    _app.SessionRecover.NotifySessionStarted();
+                    LogConnected(status, update);
+                    _app.HeadsetWatch?.NotifyPcvrSession(status);
+                    _app.HeadsetAnnouncer.AnnounceSessionConnected(status, update.Generation);
+                });
+                return;
 
-        var previous = _lastFingerprint;
-        var previousActive = _lastActiveKind;
+            case PcvrSessionTransition.RuntimeChanged:
+                SessionFlightRecorder.State(
+                    "link-session",
+                    "runtime-changed",
+                    $"generation={update.Generation} from={update.Previous?.Runtime} to={state.Runtime} provider={state.Provider}",
+                    nameof(LinkSessionWatchService));
+                _app.Dispatcher.BeginInvoke(() =>
+                {
+                    _app.Log.Info(
+                        $"PCVR runtime changed on {state.Describe()}: {update.Previous?.Runtime} → {state.Runtime} "
+                        + $"(same session #{update.Generation}; nothing re-applied, not announced).");
+                    _app.HeadsetWatch?.NotifyPcvrSession(status);
+                });
+                return;
 
-        if (live)
-        {
-            _endConfirmPolls = 0;
-            _lastFingerprint = fingerprint;
-            _lastActiveKind = status.Kind;
-            SessionFlightRecorder.State(
-                "link-session",
-                previousActive is null ? "started" : "fingerprint-while-live",
-                $"kind={status.Kind} previous={previous ?? "(none)"} current={fingerprint}",
-                nameof(LinkSessionWatchService));
-            _app.Dispatcher.BeginInvoke(() =>
-            {
-                _app.SessionRecover.NotifySessionStarted();
-                LogConnected(status);
-                _app.HeadsetWatch?.NotifyPcvrSession(status);
-                _app.HeadsetAnnouncer.AnnounceSessionConnected(status);
-            });
-            return;
-        }
+            case PcvrSessionTransition.MetadataChanged:
+            case PcvrSessionTransition.ProviderChangePending:
+                SessionFlightRecorder.State(
+                    "link-session",
+                    update.Transition == PcvrSessionTransition.MetadataChanged ? "metadata-changed" : "provider-change-pending",
+                    $"generation={update.Generation} provider={update.Previous?.Provider}->{state.Provider} "
+                    + $"transport={update.Previous?.Transport}->{state.Transport} kind={update.Previous?.Kind}->{status.Kind} "
+                    + "(same session; not a new connection)",
+                    nameof(LinkSessionWatchService));
+                return;
 
-        if (!string.IsNullOrEmpty(previous) && previous.StartsWith("active:", StringComparison.Ordinal))
-        {
-            _endConfirmPolls++;
-            if (_endConfirmPolls < EndConfirmPollsRequired)
-            {
+            case PcvrSessionTransition.EndPending:
                 _app.Log.Info(
-                    $"Link drop suspected ({_endConfirmPolls}/{EndConfirmPollsRequired}) — "
+                    $"Link drop suspected ({update.PendingPolls}/{PcvrSessionTracker.EndConfirmPollsRequired}) — "
                     + $"{status.InfoBanner}; waiting before treating as session end.");
                 return;
-            }
 
-            _endConfirmPolls = 0;
-            _lastFingerprint = fingerprint;
-            _lastActiveKind = null;
-            SessionFlightRecorder.State(
-                "link-session",
-                "ended",
-                $"previousKind={previousActive} current={fingerprint} banner={status.InfoBanner}",
-                nameof(LinkSessionWatchService));
-            _app.Dispatcher.BeginInvoke(() => LogSessionEnded(previousActive, status));
-            return;
+            case PcvrSessionTransition.Ended:
+                SessionFlightRecorder.State(
+                    "link-session",
+                    "ended",
+                    $"generation={update.Generation} previousProvider={update.Previous?.Provider} previousKind={update.Previous?.Kind} banner={status.InfoBanner}",
+                    nameof(LinkSessionWatchService));
+                _app.Dispatcher.BeginInvoke(() => LogSessionEnded(update.Previous?.Kind, status, update.Generation));
+                return;
         }
 
-        _endConfirmPolls = 0;
-        _lastFingerprint = fingerprint;
-        _lastActiveKind = null;
-
-        // Meta Wi‑Fi auto-connect without Link UI — informational, not an error.
-        if (status.Kind is VrConnectionKind.MetaAirLink or VrConnectionKind.MetaWiredLink
+        // Not live and no session to end. Meta Wi-Fi auto-connect without Link UI: informational, not an error.
+        if (!live
+            && !string.Equals(fingerprint, previousFingerprint, StringComparison.Ordinal)
+            && status.Kind is VrConnectionKind.MetaAirLink or VrConnectionKind.MetaWiredLink
             && status.Summary.Contains("auto-connect", StringComparison.OrdinalIgnoreCase))
         {
             _app.Dispatcher.BeginInvoke(() => _app.Log.Info(
@@ -219,7 +236,27 @@ public sealed class LinkSessionWatchService : IDisposable
         }
     }
 
-    private void LogSessionEnded(VrConnectionKind? previousActive, VrConnectionStatus status)
+    /// <summary>Steam Link adds Steam Streaming endpoints; only checked while a SteamVR session is live.</summary>
+    private bool HasSteamStreamingAudio(VrConnectionStatus status)
+    {
+        if (status.Kind != VrConnectionKind.SteamLinkOrSteamVr)
+        {
+            return false;
+        }
+
+        try
+        {
+            return _app.Audio.ListDevices(AudioDeviceKind.Playback)
+                .Concat(_app.Audio.ListDevices(AudioDeviceKind.Recording))
+                .Any(device => AudioEndpointClassifier.Classify(device.Name) == AudioEndpointFamily.SteamStreaming);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void LogSessionEnded(VrConnectionKind? previousActive, VrConnectionStatus status, long generation)
     {
         var ended = previousActive switch
         {
@@ -233,17 +270,17 @@ public sealed class LinkSessionWatchService : IDisposable
         _app.HeadsetWatch?.NotifyPcvrSessionEnded();
         if (status.Summary.Contains("auto-connect", StringComparison.OrdinalIgnoreCase))
         {
-            _app.Log.Info($"{ended} — Meta DeviceCache still shows auto-connect (headset on Wi‑Fi).");
+            _app.Log.Info($"{ended} (session #{generation}) — Meta DeviceCache still shows auto-connect (headset on Wi-Fi).");
             _app.SessionRecover.NotifySessionEnded(previousActive, ended);
             // Speak while headset audio may still be default — restore speakers after.
-            _app.HeadsetAnnouncer.AnnounceSessionDisconnected(previousActive);
+            _app.HeadsetAnnouncer.AnnounceSessionDisconnected(previousActive, generation);
             _app.AudioWatch?.NotifyPcvrSessionEnded($"{ended} — restoring desktop / fallback audio.");
             return;
         }
 
-        _app.Log.Info($"{ended} — {status.InfoBanner}");
+        _app.Log.Info($"{ended} (session #{generation}) — {status.InfoBanner}");
         _app.SessionRecover.NotifySessionEnded(previousActive, ended);
-        _app.HeadsetAnnouncer.AnnounceSessionDisconnected(previousActive);
+        _app.HeadsetAnnouncer.AnnounceSessionDisconnected(previousActive, generation);
         _app.AudioWatch?.NotifyPcvrSessionEnded($"{ended} — restoring desktop / fallback audio.");
     }
 
@@ -262,11 +299,16 @@ public sealed class LinkSessionWatchService : IDisposable
         _app.HeadsetWatch?.NotifyPcvrSessionEnded();
     }
 
-    private void LogConnected(VrConnectionStatus status)
+    /// <summary>Current session generation and state (diagnostics).</summary>
+    public (long Generation, PcvrSessionState? Active) CurrentSession => (_tracker.Generation, _tracker.Active);
+
+    private void LogConnected(VrConnectionStatus status, PcvrSessionUpdate update)
     {
         var caps = VrSessionCapabilities.From(status);
         var serial = string.IsNullOrWhiteSpace(status.HeadsetSerial) ? "unknown serial" : status.HeadsetSerial;
-        _app.Log.Info($"Link connected — {status.InfoBanner}");
+        _app.Log.Info(
+            $"Link connected (session #{update.Generation}: provider {update.Current.Describe()}, runtime "
+            + $"{update.Current.Runtime}, transport {update.Current.Transport}) — {status.InfoBanner}");
         if (!string.IsNullOrWhiteSpace(status.Detail))
         {
             _app.Log.Info($"Link detail — {status.Detail}");

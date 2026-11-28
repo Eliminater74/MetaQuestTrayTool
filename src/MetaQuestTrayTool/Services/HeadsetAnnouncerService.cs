@@ -20,6 +20,7 @@ public sealed class HeadsetAnnouncerService : IDisposable
     private const int ConnectDelayFloorMs = 2200;
 
     private readonly App _app;
+    private readonly SessionAnnouncementLedger _sessionLedger = new();
     private readonly object _queueLock = new();
     private readonly object _synthLock = new();
     private readonly HashSet<SpeechSynthesizer> _activeSynthesizers = [];
@@ -104,8 +105,20 @@ public sealed class HeadsetAnnouncerService : IDisposable
             force: true);
     }
 
-    public void AnnounceSessionConnected(VrConnectionStatus status)
+    public void AnnounceSessionConnected(VrConnectionStatus status) => AnnounceSessionConnected(status, sessionGeneration: 0);
+
+    /// <summary>Announces a session generation's connect once; metadata changes inside it never re-announce.</summary>
+    public void AnnounceSessionConnected(VrConnectionStatus status, long sessionGeneration)
     {
+        lock (_sessionLedger)
+        {
+            if (!_sessionLedger.TryClaimConnect(sessionGeneration))
+            {
+                SessionFlightRecorder.State("announcer", "SessionConnect.Duplicate", $"generation={sessionGeneration}", nameof(HeadsetAnnouncerService));
+                return;
+            }
+        }
+
         var phrase = BuildConnectPhrase(status);
         var settings = _app.Settings.Current.HeadsetAnnouncer;
         var connectDelay = Math.Clamp(
@@ -191,8 +204,19 @@ public sealed class HeadsetAnnouncerService : IDisposable
             ? "SteamVR OpenXR runtime will be used."
             : BuildOpenXrPhrase();
 
-    public void AnnounceSessionDisconnected(VrConnectionKind? previous)
+    public void AnnounceSessionDisconnected(VrConnectionKind? previous) => AnnounceSessionDisconnected(previous, sessionGeneration: 0);
+
+    public void AnnounceSessionDisconnected(VrConnectionKind? previous, long sessionGeneration)
     {
+        lock (_sessionLedger)
+        {
+            if (!_sessionLedger.TryClaimDisconnect(sessionGeneration))
+            {
+                SessionFlightRecorder.State("announcer", "SessionDisconnect.Duplicate", $"generation={sessionGeneration}", nameof(HeadsetAnnouncerService));
+                return;
+            }
+        }
+
         var phrase = previous switch
         {
             VrConnectionKind.MetaAirLink => "Air Link session ended.",
