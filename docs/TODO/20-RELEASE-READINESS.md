@@ -15,7 +15,8 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 | Installed updaters | v1.1.37, v1.2.0-beta.1, v1.2.1, v1.2.2 read only `/releases/latest` and therefore see only Stable releases; they get the selector with the next Stable release |
 | Version | unchanged: `1.2.2` (`1.2.2+dev` in development builds) |
 | Promoted | REL-011: release tooling and workflows on `main` (PR #33, merge `47861fb`), `beta` (`dac8aa4`) and `experimental` (`0512be8`) |
-| Pending | HW-033 (live channel / update checks, needs published prereleases); REL-013 (promote the three-channel packaging pipeline, REL-012, and the README banners to `beta` and `main`) |
+| Promoted | REL-013: three-channel packaging pipeline on `main` (PR #34, merge `ec89e68`), release documentation on `main` (`4775c84`), carried forward to `beta` (`311da84`, Beta banner) and `experimental` (`f531d2f`) |
+| Pending | HW-033 (live channel / update checks, needs published prereleases); the first Experimental release (`v1.3.0-experimental.1`, owner authorization) |
 
 ## v1.2.2 release (2026-11-29, developer-authorized)
 
@@ -124,7 +125,7 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 - **Tests:** `ReleasePipelineTests`, `InstalledChannelOfferTests`, `ReleaseWorkflowTests`.
 
 ### REL-013 · Promote the three-channel pipeline and the README banners to `beta` and `main`
-- **Priority / Status:** P1 · PLANNED · needs owner authorization (promotion)
+- **Priority / Status:** P1 · COMPLETED (2026-11-29, owner-authorized). PR [#34](https://github.com/Eliminater74/MetaQuestTrayTool/pull/34) (CI and CodeQL passed) carried `90d34fe` as `625b8a6` and the Stable banner (`1a291d4`) into `main`, merge `ec89e68`. The owner also authorized the documentation-only promotion: the shared release and contributor docs (identical on all three branches, see BRANCHING-STRATEGY "Shared and branch-specific documentation") plus a Stable-accurate README and CHANGELOG went to `main` as `4775c84`; `main` was merged into `beta` with the Beta banner (`311da84`) and `beta` into `experimental` (`f531d2f`). The update-channel selector, the one-time channel offer and monitor sleep stay on `experimental`.
 - **Description:** REL-012's infrastructure commit `90d34fe` (workflows, `scripts\`, `installer\`) contains no application code and must reach `beta` and `main` before their next release, together with each branch's README banner (the CI banner check fails a branch without its banner). Proposed: one pull request into `main` with the infrastructure commit and the Stable banner, carried forward to `beta` (Beta banner) and `experimental` as in REL-011. The one-time channel offer is application code and stays on `experimental` until the update-channel feature is promoted.
 - **Acceptance:** CI, including `Test-BranchReadme.ps1`, passes on `main` and `beta`; `scripts\build-installer.ps1 -Channel Stable -PlanOnly` works on `main`.
 

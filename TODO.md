@@ -25,7 +25,8 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 - [x] Tray Tool → Update channel (Stable default, Beta, Experimental) with no-downgrade selection, PCVR-session guard and pre-update settings backup, with automated tests (REL-006; [UPDATE-SYSTEM.md](docs/UPDATE-SYSTEM.md)). On `experimental`, not released.
 - [x] Channel-aware workflows promoted to `main` (PR #33) and carried forward to `beta` and `experimental` (REL-011).
 - [x] One build, package and publish pipeline for Stable, Beta and Experimental: `build-installer.ps1 -Channel`, per-channel output folders, clean-tree and branch checks, one release-notes generator, draft-first publishing, README channel banners, one-time channel offer after a manual prerelease install (REL-012). Development installers of all three channels built locally.
-- [ ] Promote the packaging pipeline and the README banners to `beta` and `main` (REL-013, owner authorization).
+- [x] Packaging pipeline, README banners and the shared release documentation promoted to `main` (PR #34) and carried forward to `beta` and `experimental` (REL-013).
+- [ ] First Experimental release `v1.3.0-experimental.1`, then real-world updater validation (HW-033) — owner authorization.
 - [ ] Update-channel acceptance once an authorized prerelease exists (HW-033).
 
 - [ ] Post-fix physical regression validation from issue #4 and the open issue #11 bitrate report: verify 960 fixed bitrate, DBR enabled + DBRMax 960, OVRService restart and stream effects, Mobile ASW, legacy HUD/capture support, headset recording/download, performance sampling, reset live ADB defaults, experimental rendering props, and wireless/text actions on physical hardware.
