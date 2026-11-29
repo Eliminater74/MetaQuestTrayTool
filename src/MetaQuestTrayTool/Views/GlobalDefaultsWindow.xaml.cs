@@ -20,15 +20,30 @@ public partial class GlobalDefaultsWindow : Window
             {
                 Content = preset.Name,
                 Tag = preset,
-                ToolTip = preset.Description
+                ToolTip = new TextBlock { Text = preset.HoverText, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 }
             });
         }
 
         if (PresetBox.Items.Count > 0)
         {
-            PresetBox.SelectedIndex = 0;
-            UpdatePresetHint(ProfilePresetCatalog.GlobalPresets[0]);
+            // Show the preset the saved globals came from when it is known; otherwise the first (Balanced).
+            // Selecting here only changes the display: nothing is applied until Apply preset.
+            var savedPresetName = App.Instance.Settings.Current.LinkSettings.PresetName;
+            var index = ProfilePresetCatalog.GlobalPresets
+                .Select((preset, i) => (preset, i))
+                .FirstOrDefault(pair => string.Equals(pair.preset.Name, savedPresetName, StringComparison.OrdinalIgnoreCase))
+                .i;
+            PresetBox.SelectedIndex = index;
+            UpdatePresetHint(ProfilePresetCatalog.GlobalPresets[index]);
         }
+
+        PresetBox.SelectionChanged += (_, _) =>
+        {
+            if (PresetBox.SelectedItem is ComboBoxItem { Tag: ProfilePreset selected })
+            {
+                UpdatePresetHint(selected);
+            }
+        };
 
         foreach (var value in GameSettings.SuperSamplingPresets)
         {
@@ -76,6 +91,21 @@ public partial class GlobalDefaultsWindow : Window
             return;
         }
 
+        if (preset.IsTroubleshootingWorkaround
+            && System.Windows.MessageBox.Show(
+                this,
+                $"{preset.Name}\n\n{preset.HoverText}\n\n"
+                + "This replaces your global defaults and writes these Link encoding settings now, then reads them back:\n\n"
+                + GlobalPresetApplier.DescribePersistence(preset)
+                + "\n\nPersonal profiles keep their own overrides. Apply this preset?",
+                App.AppName,
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
         ProfilePresetCatalog.ApplyGlobalPreset(App.Instance.Settings.Current, preset);
         _loading = true;
         NumericControlSelection.Select(SuperSamplingBox, App.Instance.Settings.Current.DefaultGameSettings.SuperSampling);
@@ -87,7 +117,99 @@ public partial class GlobalDefaultsWindow : Window
         FovVBox.Text = App.Instance.Settings.Current.DefaultGameSettings.FovMultiplierVertical.ToString("0.00", CultureInfo.InvariantCulture);
         _loading = false;
         UpdatePresetHint(preset);
-        PersistIfValid(applyPreset: true);
+        if (!PersistIfValid(applyPreset: true) || !preset.IsTroubleshootingWorkaround)
+        {
+            // Other global presets keep their existing behavior: Link settings are saved and written by the
+            // next global apply (tray start, game exit, Quest Link page).
+            return;
+        }
+
+        var link = App.Instance.ApplyGlobalPresetLink(preset);
+        ShowPresetStatus(link.Summary, link.Status == GlobalPresetLinkStatus.Failed);
+        switch (link.Status)
+        {
+            case GlobalPresetLinkStatus.Verified:
+                OfferOvrServiceRestart(
+                    $"{preset.Name} was saved and its Link encoding settings were verified in the registry.\n\n{link.Summary}");
+                break;
+            case GlobalPresetLinkStatus.Failed:
+                System.Windows.MessageBox.Show(this,
+                    $"{preset.Name} was saved, but its Link encoding settings could not be verified:\n\n{link.Summary}\n\n"
+                    + "Close Oculus Debug Tool if it is open, then select Apply preset again. Restarting OVRService is not "
+                    + "offered until the registry matches.",
+                    App.AppName, MessageBoxButton.OK, MessageBoxImage.Warning);
+                break;
+            default:
+                System.Windows.MessageBox.Show(this, $"{preset.Name} was saved.\n\n{link.Summary}",
+                    App.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+                break;
+        }
+    }
+
+    private void RestartOvrService_Click(object sender, RoutedEventArgs e) =>
+        OfferOvrServiceRestart("Restart OVRService so Meta reloads the saved Link encoding settings.");
+
+    /// <summary>
+    /// Asks before an explicit restart. Refused (with the reason) during any live VR session, while a personal
+    /// profile is active, or without elevation; the guard runs again right before the restart.
+    /// </summary>
+    private void OfferOvrServiceRestart(string context)
+    {
+        var assessment = App.Instance.AssessOvrServiceRestart();
+        if (!assessment.Allowed)
+        {
+            ShowPresetStatus(assessment.Message, isError: false);
+            System.Windows.MessageBox.Show(this, $"{context}\n\n{assessment.Message}",
+                App.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var answer = System.Windows.MessageBox.Show(this,
+            $"{context}\n\n{assessment.Message}\n\nRestart OVRService now? Meta reloads its settings; afterwards the tray reads "
+            + "the registry back, applies its runtime settings (SS / ASW / FOV) again, and you reconnect Air Link.",
+            App.AppName, MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer != MessageBoxResult.Yes)
+        {
+            ShowPresetStatus("OVRService was not restarted. Use Restart OVRService… when you are ready, then reconnect Air Link.", isError: false);
+            return;
+        }
+
+        RestartOvrButton.IsEnabled = false;
+        ShowPresetStatus("Restarting OVRService…", isError: false);
+        Task.Run(() =>
+        {
+            OvrServiceRestartOutcome outcome;
+            try
+            {
+                outcome = App.Instance.RestartOvrServiceAndVerifyGlobals("global-defaults");
+            }
+            catch (Exception ex)
+            {
+                outcome = new OvrServiceRestartOutcome(false, false, "OVRService restart failed: " + ex.Message);
+                App.Instance.Log.Warn(outcome.Summary);
+            }
+
+            App.Instance.Dispatcher.BeginInvoke(() =>
+            {
+                if (!IsLoaded)
+                {
+                    return;
+                }
+
+                RestartOvrButton.IsEnabled = true;
+                var ok = outcome.Restarted && outcome.RegistryVerified;
+                ShowPresetStatus(outcome.Summary, isError: !ok);
+                System.Windows.MessageBox.Show(this, outcome.Summary, App.AppName, MessageBoxButton.OK,
+                    ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            });
+        });
+    }
+
+    private void ShowPresetStatus(string text, bool isError)
+    {
+        PresetStatusText.Text = text;
+        PresetStatusText.Visibility = string.IsNullOrWhiteSpace(text) ? Visibility.Collapsed : Visibility.Visible;
+        PresetStatusText.SetResourceReference(TextBlock.ForegroundProperty, isError ? "AppLogWarnBrush" : "AppMutedBrush");
     }
 
     private void UpdatePresetHint(ProfilePreset preset) =>
@@ -131,7 +253,14 @@ public partial class GlobalDefaultsWindow : Window
         App.Instance.Settings.Save();
         App.Instance.Log.Info(applyPreset ? "Applied global preset." : "Saved global default game settings.");
 
-        if (!applyOnly && App.Instance.LinkConnection.GetCapabilities().AllowsOculusDebugTool)
+        if (!applyOnly && App.Instance.IsGameProfileActive)
+        {
+            // Same precedence as the global baseline: an active personal profile keeps its runtime values;
+            // the game-exit restore applies these saved globals.
+            App.Instance.Log.Info($"Saved global defaults; live apply deferred while personal profile "
+                                  + $"'{App.Instance.ActiveProfileName ?? "profile"}' is active.");
+        }
+        else if (!applyOnly && App.Instance.LinkConnection.GetCapabilities().AllowsOculusDebugTool)
         {
             var summary = App.Instance.ApplyGlobalGameSettings();
             App.Instance.Log.Info(summary);

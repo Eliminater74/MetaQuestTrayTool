@@ -270,6 +270,27 @@ public sealed class PcvrReadyService
             PcvrReadyLevel.Warn, "Enable + apply now", canFix: true);
     }
 
+    internal enum GpuPresetMatch
+    {
+        Matches,
+        WorkaroundSelected,
+        Suggest
+    }
+
+    internal static GpuPresetMatch EvaluateGpuPresetMatch(LinkSettings link, string recommendedName, LinkSettings recommended)
+    {
+        if (string.Equals(link.PresetName, recommendedName, StringComparison.OrdinalIgnoreCase)
+            || (link.BitrateMbps == recommended.BitrateMbps
+                && link.EncodeResolutionWidth == recommended.EncodeResolutionWidth))
+        {
+            return GpuPresetMatch.Matches;
+        }
+
+        return ProfilePresetCatalog.IsAirLinkStabilityLink(link)
+            ? GpuPresetMatch.WorkaroundSelected
+            : GpuPresetMatch.Suggest;
+    }
+
     private PcvrReadyItem CheckGpu(RuntimeSnapshot? snapshot)
     {
         var rec = snapshot?.Gpu ?? _app.Gpu.GetRecommendation();
@@ -279,14 +300,18 @@ public sealed class PcvrReadyService
         }
 
         var link = _app.Settings.Current.LinkSettings;
-        var matches = string.Equals(link.PresetName, rec.LinkPresetName, StringComparison.OrdinalIgnoreCase)
-                      || (link.BitrateMbps == rec.Link.BitrateMbps
-                          && link.EncodeResolutionWidth == rec.Link.EncodeResolutionWidth);
-        if (matches)
+        switch (EvaluateGpuPresetMatch(link, rec.LinkPresetName, rec.Link))
         {
-            return Item("gpu", "GPU presets",
-                $"{rec.Adapter.Name} — Link already matches recommended “{rec.LinkPresetName}”.",
-                PcvrReadyLevel.Ok);
+            case GpuPresetMatch.Matches:
+                return Item("gpu", "GPU presets",
+                    $"{rec.Adapter.Name} — Link already matches recommended “{rec.LinkPresetName}”.",
+                    PcvrReadyLevel.Ok);
+            case GpuPresetMatch.WorkaroundSelected:
+                // Fix all must not silently replace a deliberate troubleshooting choice with the GPU preset.
+                return Item("gpu", "GPU presets",
+                    $"{rec.Adapter.Name} — {ProfilePresetCatalog.AirLinkStabilityName} is selected, so the GPU-recommended "
+                    + $"“{rec.LinkPresetName}” is not suggested. Choose another global preset to go back.",
+                    PcvrReadyLevel.Ok);
         }
 
         return Item("gpu", "GPU presets",

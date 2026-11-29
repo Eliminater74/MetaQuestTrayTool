@@ -1145,6 +1145,110 @@ public partial class App : System.Windows.Application
         return string.Join(" ", parts.Where(part => !string.IsNullOrWhiteSpace(part))).Trim();
     }
 
+    /// <summary>
+    /// Persistent half of a troubleshooting global preset: writes the saved global Link settings with
+    /// global-defaults semantics and returns the registry read-back. Skipped under Steam Link / Virtual
+    /// Desktop, and deferred while a personal profile is active (its game-exit restore writes these globals).
+    /// </summary>
+    public GlobalPresetLinkOutcome ApplyGlobalPresetLink(ProfilePreset preset)
+    {
+        var caps = LinkConnection.GetCapabilities();
+        var outcome = GlobalPresetApplier.ApplyLink(
+            preset.GlobalLink is null ? null : Settings.Current.LinkSettings,
+            caps,
+            IsGameProfileActive,
+            ActiveProfileName,
+            link => Link.Apply(link, deleteUnsetOverrides: true));
+        SessionFlightRecorder.Mutation(
+            "global-preset",
+            "ApplyLink",
+            $"preset={preset.Id} status={outcome.Status} sessionKind={caps.Kind} sessionActive={caps.SessionActive} "
+            + $"elevated={StartupRegistration.IsProcessElevated} profileActive={IsGameProfileActive}",
+            nameof(ApplyGlobalPresetLink));
+        if (outcome.Status == GlobalPresetLinkStatus.Failed)
+        {
+            Log.Error($"Global preset '{preset.Name}' Link apply failed — {outcome.Summary}");
+        }
+        else if (outcome.Summary.Length > 0)
+        {
+            Log.Info($"Global preset '{preset.Name}' Link: {outcome.Summary}");
+        }
+
+        return outcome;
+    }
+
+    /// <summary>Current answer of the OVRService restart guard (no restart is performed).</summary>
+    public OvrServiceRestartAssessment AssessOvrServiceRestart()
+    {
+        Oculus.Refresh(force: true);
+        return GlobalPresetApplier.AssessRestart(new OvrServiceRestartInputs
+        {
+            Session = LinkConnection.GetCapabilities(),
+            ServiceExists = Oculus.ServiceExists,
+            ServiceRunning = Oculus.IsServiceRunning,
+            MutationInProgress = Oculus.IsMutationInProgress,
+            ProcessElevated = StartupRegistration.IsProcessElevated,
+            PersonalProfileActive = IsGameProfileActive,
+            PersonalProfileName = ActiveProfileName
+        });
+    }
+
+    /// <summary>
+    /// Explicit, user-confirmed OVRService restart offered after a troubleshooting preset. Re-checks the guard
+    /// immediately before acting, then reads the Link registry back to confirm nothing reverted, and applies
+    /// the runtime-only Debug Tool globals again (an OVRService restart discards them). Blocking: call off the UI thread.
+    /// </summary>
+    public OvrServiceRestartOutcome RestartOvrServiceAndVerifyGlobals(string reason)
+    {
+        var assessment = AssessOvrServiceRestart();
+        SessionFlightRecorder.Mutation(
+            "global-preset",
+            "OvrServiceRestart",
+            $"reason={reason} availability={assessment.Availability}",
+            nameof(RestartOvrServiceAndVerifyGlobals));
+        if (!assessment.Allowed)
+        {
+            Log.Info($"OVRService restart ({reason}) not performed — {assessment.Message}");
+            return new OvrServiceRestartOutcome(false, false, assessment.Message);
+        }
+
+        var restartSummary = Oculus.Restart();
+        var parts = new List<string> { restartSummary };
+        Oculus.Refresh(force: true);
+        var restarted = GlobalPresetApplier.RestartSucceeded(restartSummary, Oculus.IsServiceRunning);
+
+        // Operational settle time before the read-back and CLI re-apply; not a verified Meta requirement.
+        Thread.Sleep(TimeSpan.FromSeconds(3));
+        var verify = Link.VerifyStored(Settings.Current.LinkSettings);
+        parts.Add("After the restart: " + verify.Summary);
+        if (verify.Succeeded)
+        {
+            Log.Info($"OVRService restart ({reason}) — {verify.Summary}");
+        }
+        else
+        {
+            Log.Warn($"OVRService restart ({reason}) — Link registry changed or could not be read: {verify.Summary}");
+        }
+
+        if (Oculus.IsServiceRunning)
+        {
+            var caps = LinkConnection.GetCapabilities();
+            if (caps.AllowsOculusDebugTool && DebugTool.IsAvailable && !IsGameProfileActive)
+            {
+                parts.Add("Runtime settings applied again: " + ApplyGlobalGameSettings(includeOdt: true));
+            }
+        }
+
+        parts.Add(restarted
+            ? "Reconnect Air Link so the next stream starts with these settings."
+            : Oculus.IsServiceRunning
+                ? "OVRService was not restarted, so Meta may still use the settings it loaded earlier."
+                : "OVRService is not running; start it from Service & Startup, then reconnect Air Link.");
+        var summary = string.Join(" ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
+        Log.Info($"OVRService restart ({reason}): {summary}");
+        return new OvrServiceRestartOutcome(restarted, verify.Succeeded, summary);
+    }
+
     /// <summary>Applies Meta Link registry only when the current session uses Meta's pipeline.</summary>
     public string ApplyMetaLinkSettings(LinkSettings settings, bool deleteUnsetOverrides = true)
     {

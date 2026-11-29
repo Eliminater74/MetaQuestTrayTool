@@ -16,6 +16,9 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 
 ## Remaining / later
 
+- [x] Optional **Air Link Stability (Workaround)** global preset with verified registry write, guarded OVRService restart, and post-restart read-back (ENC-006; [investigation](docs/investigations/2026-11-29-air-link-stability-workaround.md)). Automated tests pass.
+- [ ] Hardware acceptance for the workaround preset on the reporting Quest 3 system and at least one other Air Link system, including ODT's display of `HEVC=0` / `NumSlices=5` (HW-030).
+
 - [ ] Post-fix physical regression validation from issue #4 and the open issue #11 bitrate report: verify 960 fixed bitrate, DBR enabled + DBRMax 960, OVRService restart and stream effects, Mobile ASW, legacy HUD/capture support, headset recording/download, performance sampling, reset live ADB defaults, experimental rendering props, and wireless/text actions on physical hardware.
 
 - [ ] Physical Quest 3 reproduction of issue #12 (Meta Link freeze after minutes) using v1.1.35 session-trace.log / support ZIP. Confirm whether a freeze lines up with ADB reconnect `ApplyGlobalBaseline`, profile restore, or a quiet observer.

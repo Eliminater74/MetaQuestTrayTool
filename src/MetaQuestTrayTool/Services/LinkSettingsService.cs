@@ -29,6 +29,11 @@ public sealed class LinkSettingsService
     private const string DynamicBitrateOffsetValue = "DBROffsetMbps";
     private const string MobileAswValue = "MobileASWMode";
 
+    // Observed on Meta Horizon Link 210.0.0.99.541 (2026-11-29): the values an elevated ODT left
+    // for H.264 and for sliced encoding On. See docs/investigations/2026-11-29-air-link-stability-workaround.md.
+    internal const int ObservedHevcH264Value = 0;
+    internal const int ObservedNumSlicesOnValue = 5;
+
     private readonly ILinkSettingsRegistry _registry;
 
     public LinkSettingsService() : this(new LinkSettingsRegistry()) { }
@@ -128,10 +133,8 @@ public sealed class LinkSettingsService
         {
             BitrateMbps = ReadDword(key, BitrateValue),
             EncodeResolutionWidth = encodeWidth,
-            Codec = ReadDword(key, HevcValue) == 1 ? LinkCodecMode.Hevc : LinkCodecMode.Default,
-            SlicedEncoding = ReadDword(key, NumSlicesValue) == 1
-                ? SlicedEncodingMode.Disabled
-                : SlicedEncodingMode.Default,
+            Codec = ReadCodec(key),
+            SlicedEncoding = ReadSlicedEncoding(key),
             DistortionCurvature = ReadDistortion(key),
             EncodeDynamicBitrate = ReadDynamicBitrate(key),
             DynamicBitrateMax = ReadDword(key, DynamicBitrateMaxValue),
@@ -154,17 +157,7 @@ public sealed class LinkSettingsService
             using var key = new LinkRegistryWriteBatch(_registry.Open(writable: true)
                             ?? throw new InvalidOperationException($"Could not open HKCU\\{RegistryPath}."));
 
-            WriteOrClear(key, BitrateValue, settings.BitrateMbps, deleteUnsetOverrides);
-            WriteEncodeWidth(key, settings.EncodeResolutionWidth, deleteUnsetOverrides);
-
-            WriteCodec(key, settings.Codec, deleteUnsetOverrides);
-            WriteSlicedEncoding(key, settings.SlicedEncoding, deleteUnsetOverrides);
-            WriteDistortion(key, settings.DistortionCurvature, deleteUnsetOverrides);
-            WriteDynamicBitrate(key, settings.EncodeDynamicBitrate, deleteUnsetOverrides);
-            WriteOrClear(key, DynamicBitrateMaxValue, settings.DynamicBitrateMax, deleteUnsetOverrides);
-            WriteOrClear(key, DynamicBitrateOffsetValue, settings.DynamicBitrateOffsetMbps, deleteUnsetOverrides, allowNegative: true);
-            WriteMobileAsw(key, settings.MobileAsw, deleteUnsetOverrides);
-            WriteSharpening(key, settings.Sharpening, deleteUnsetOverrides);
+            WriteAll(key, settings, deleteUnsetOverrides);
 
             using var readBack = _registry.Open(writable: false);
             var mismatches = key.Verify(readBack);
@@ -210,6 +203,42 @@ public sealed class LinkSettingsService
         }
     }
 
+    /// <summary>
+    /// Read-only check that the registry still holds what a global-defaults apply of
+    /// <paramref name="expected"/> leaves behind (deleted overrides must be absent). Used after an
+    /// OVRService restart to detect values that reverted. Writes nothing.
+    /// </summary>
+    public LinkApplyResult VerifyStored(LinkSettings expected)
+    {
+        try
+        {
+            using var plan = new LinkRegistryWriteBatch(new ExpectedStateKey());
+            WriteAll(plan, expected, deleteUnsetOverrides: true);
+            using var readBack = _registry.Open(writable: false);
+            var mismatches = plan.Verify(readBack);
+            var current = ReadCurrent(readBack);
+            var verified = mismatches.Count == 0;
+            return new LinkApplyResult
+            {
+                Succeeded = verified,
+                Written = expected.Clone(),
+                Current = current,
+                Mismatches = mismatches,
+                Summary = verified
+                    ? $"Registry read-back still matches the saved Link settings in HKCU\\{RegistryPath}: {current.Describe()}."
+                    : $"Registry read-back no longer matches the saved Link settings in HKCU\\{RegistryPath}: {string.Join("; ", mismatches)}."
+            };
+        }
+        catch (Exception ex)
+        {
+            return new LinkApplyResult
+            {
+                Succeeded = false,
+                Summary = $"Could not read Link registry overrides in HKCU\\{RegistryPath} to verify them: {ex.Message}."
+            };
+        }
+    }
+
     public string DescribeRegistryStatus()
     {
         try
@@ -224,6 +253,46 @@ public sealed class LinkSettingsService
             return $"Could not read Link registry overrides: {ex.Message}";
         }
     }
+
+    private static void WriteAll(ILinkSettingsRegistryKey key, LinkSettings settings, bool deleteUnsetOverrides)
+    {
+        WriteOrClear(key, BitrateValue, settings.BitrateMbps, deleteUnsetOverrides);
+        WriteEncodeWidth(key, settings.EncodeResolutionWidth, deleteUnsetOverrides);
+
+        WriteCodec(key, settings.Codec, deleteUnsetOverrides);
+        WriteSlicedEncoding(key, settings.SlicedEncoding, deleteUnsetOverrides);
+        WriteDistortion(key, settings.DistortionCurvature, deleteUnsetOverrides);
+        WriteDynamicBitrate(key, settings.EncodeDynamicBitrate, deleteUnsetOverrides);
+        WriteOrClear(key, DynamicBitrateMaxValue, settings.DynamicBitrateMax, deleteUnsetOverrides);
+        WriteOrClear(key, DynamicBitrateOffsetValue, settings.DynamicBitrateOffsetMbps, deleteUnsetOverrides, allowNegative: true);
+        WriteMobileAsw(key, settings.MobileAsw, deleteUnsetOverrides);
+        WriteSharpening(key, settings.Sharpening, deleteUnsetOverrides);
+    }
+
+    private static LinkCodecMode ReadCodec(ILinkSettingsRegistryKey key)
+    {
+        // An absent value cannot be told apart from the delete-only H.264 choice; report Default.
+        // Absence must be checked first because ReadDword reports a missing value as 0.
+        if (key.GetValue(HevcValue) is not (int or long))
+        {
+            return LinkCodecMode.Default;
+        }
+
+        return ReadDword(key, HevcValue) switch
+        {
+            1 => LinkCodecMode.Hevc,
+            ObservedHevcH264Value => LinkCodecMode.H264Explicit,
+            _ => LinkCodecMode.Default
+        };
+    }
+
+    private static SlicedEncodingMode ReadSlicedEncoding(ILinkSettingsRegistryKey key) => ReadDword(key, NumSlicesValue) switch
+    {
+        1 => SlicedEncodingMode.Disabled,
+        ObservedNumSlicesOnValue => SlicedEncodingMode.Enabled,
+        // Other slice counts were not observed; leave them as Meta controlled.
+        _ => SlicedEncodingMode.Default
+    };
 
     private static DistortionCurvature ReadDistortion(ILinkSettingsRegistryKey key)
     {
@@ -299,9 +368,12 @@ public sealed class LinkSettingsService
                 key.SetValue(HevcValue, 1);
                 break;
             case LinkCodecMode.H264:
-                // Deletion is the observed way ODT returns to Default / H.264.
-                // HEVC=0 was not observed and is not written.
+                // Deletion is the observed way ODT returns to Default. This mode never writes HEVC=0,
+                // so users who already chose it keep exactly the writes they had.
                 key.DeleteValue(HevcValue);
+                break;
+            case LinkCodecMode.H264Explicit:
+                key.SetValue(HevcValue, ObservedHevcH264Value);
                 break;
             default:
                 if (deleteWhenDefault)
@@ -319,6 +391,9 @@ public sealed class LinkSettingsService
         {
             case SlicedEncodingMode.Disabled:
                 key.SetValue(NumSlicesValue, 1);
+                break;
+            case SlicedEncodingMode.Enabled:
+                key.SetValue(NumSlicesValue, ObservedNumSlicesOnValue);
                 break;
             default:
                 if (deleteWhenDefault)

@@ -13,6 +13,7 @@ Meta Quest Tray Tool uses the observed per-user key for **Quest Link** overrides
 - **High bitrate values:** v1.1.33 adds presets through 960 Mbps. v1.1.34 startup preservation covers both `BitrateMbps` and `DBRMax`: if ODT already has either value above the old 500 Mbps preset ceiling and the saved tray baseline is still old-capped, the tray preserves the higher ODT value before writing the rest of the Link baseline. v1.1.35 skips the startup Link write entirely if that preflight read fails. v1.1.36 adds encode width 4128 and replaces the HEVC / sliced-encoding checkboxes with the verified codec and sliced modes described below.
 - **Runtime/reconnect/restart:** no active headset stream was measured. A service restart attempt was denied by Windows in this non-elevated session. Reconnect and restart requirements for individual fields remain unverified; neither is needed merely to reproduce the tested ODT reopen/read of persisted bitrate.
 - **Mobile ASW:** retained for compatibility, but this ODT build does not expose it. No live effect was verified.
+- **2026-11-29 (Meta Horizon Link 210.0.0.99.541):** after an elevated ODT applied a known-good Air Link configuration, the live key held `HEVC=0` and `NumSlices=5`, values the tray had never written. These are taken as ODT's H.264 and Sliced Encoding On, and the tray now offers them as **H.264 (explicit)** and **On**. ODT's display of them on reopen still needs confirmation (HW-030). See [the Air Link Stability investigation](investigations/2026-11-29-air-link-stability-workaround.md).
 
 ---
 
@@ -25,8 +26,8 @@ Also referenced by older binary analysis: **`HKLM\Software\Oculus\RemoteHeadset`
 | Registry value | ODT GUI label | Tray tool |
 | --- | --- | --- |
 | `DistortionCurve` | Distortion Curvature | Quest Link page |
-| `HEVC` | Video codec. `1` = H.265 / HEVC. Delete = ODT Default. No observed H.264 DWORD | Quest Link page |
-| `NumSlices` | Sliced encoding. `1` displayed Off. Delete = ODT Default. No observed On DWORD | Quest Link page (case-insensitive name) |
+| `HEVC` | Video codec. `1` = H.265 / HEVC. `0` = H.264 (left by ODT, 2026-11-29). Delete = ODT Default | Quest Link page |
+| `NumSlices` | Sliced encoding. `1` displayed Off. `5` = On (left by ODT, 2026-11-29). Delete = ODT Default | Quest Link page (case-insensitive name) |
 | `EncodeWidth` | Encode Resolution Width | Written with `EncodeResolutionWidth` |
 | `EncodeResolutionWidth` | Legacy compatibility name; runtime ownership unverified | Written with `EncodeWidth`; read only when `EncodeWidth` is absent |
 | `DBR` | Encode Dynamic Bitrate | Quest Link page |
@@ -35,7 +36,7 @@ Also referenced by older binary analysis: **`HKLM\Software\Oculus\RemoteHeadset`
 | `BitrateMbps` | Encode Bitrate (Mbps) | Quest Link page |
 | `LinkSharpeningEnabled` | Link Sharpening | Quest Link page |
 | `MobileASWMode` | Mobile ASW | Quest Link page |
-| `LocalDimming` | Local Dimming (Quest Pro) | Not exposed yet |
+| `LocalDimming` | Local Dimming (Quest Pro) | Not exposed or written. Absent in the 2026-11-29 known-good state (ODT default) |
 | `DropFrames` | Debug: drop frames | Not exposed (dev only) |
 | `FramesToDrop` | Debug: frames to drop | Not exposed |
 | `DropFramesPeriod` | Debug: drop period | Not exposed |
@@ -48,15 +49,17 @@ Also referenced by older binary analysis: **`HKLM\Software\Oculus\RemoteHeadset`
 
 **LinkSharpeningEnabled** (DWORD): observed ODT mapping is `1` = Disabled, `2` = Normal, `3` = Quality. Delete for no explicit override; ODT displayed Normal when absent on the tested installation. The previous 0/1/3 mapping was incorrect. The tray's saved enum values are unchanged; only registry conversion changed.
 
-**HEVC** (DWORD): `1` = H.265 / HEVC. Delete the value for ODT “Default”. The issue #4 audit saw an external `HEVC=1` display as H.265 and deletion display as Default. It did not observe a DWORD, including `0`, that forces H.264. The tray therefore writes `1` for H.265 / HEVC and **deletes** `HEVC` for an explicit H.264 choice. It does not write `HEVC=0`. Saved Default leaves an existing value in place unless the apply is a global-default delete. A missing `HEVC` value reads back as Default, because the registry cannot tell an explicit H.264 choice from Meta control. Older settings with `PreferHevc: true` load as HEVC. Older `PreferHevc: false` loads as Default, which still deletes `HEVC` on the normal global apply.
+**HEVC** (DWORD): `1` = H.265 / HEVC. Delete the value for ODT “Default”. The issue #4 audit saw an external `HEVC=1` display as H.265 and deletion display as Default. On 2026-11-29 an elevated ODT on Meta Horizon Link 210.0.0.99.541 left `HEVC=0` after H.264 was selected. The tray writes `1` for **H.265 / HEVC** and `0` for **H.264 (explicit)**. It deletes `HEVC` for **H.264 (remove HEVC override)**, the older choice, which is unchanged so existing users keep the writes they had; ODT then shows Default and Meta picks the codec. Saved Default leaves an existing value in place unless the apply is a global-default delete. Read-back: `1` → HEVC, `0` → H.264 (explicit), absent or anything else → Default (absence cannot be told apart from the delete-only choice). Older settings with `PreferHevc: true` load as HEVC. Older `PreferHevc: false` loads as Default, which still deletes `HEVC` on the normal global apply.
 
-**NumSlices** / **numSlices** (DWORD): `1` displayed Off in ODT. Windows registry value names are case-insensitive; these are one value, so the tray writes/deletes it once. Deletion displayed Default. No value was observed that forces sliced encoding On, so the tray does not offer Enabled and does not write `2`, `4`, or any other slice count. Disabled writes `1`. Default deletes `NumSlices` only when applying global defaults. Older settings with `DisableSlicedEncoding: true` load as Disabled. Any effect on artifacts or latency was not tested.
+**NumSlices** / **numSlices** (DWORD): `1` displayed Off in ODT. Windows registry value names are case-insensitive; these are one value, so the tray writes/deletes it once. Deletion displayed Default. On 2026-11-29 an elevated ODT on Meta Horizon Link 210.0.0.99.541 left `NumSlices=5` after Sliced Encoding was set On. Disabled writes `1`, **On** writes `5`, and no other slice count is written. Read-back: `1` → Disabled, `5` → On, anything else → Default. Default deletes `NumSlices` only when applying global defaults. Older settings with `DisableSlicedEncoding: true` load as Disabled. Any effect on artifacts or latency was not tested.
 
 **DBR** (DWORD): `1` = dynamic bitrate on, `0` = off. Delete for default / automatic.
 
 **DBRMax**, **DBROffsetMbps**, **BitrateMbps**, **EncodeWidth**: `0` or delete often means “automatic” in ODT; tray treats `0` as “no override” and deletes the key when applying global defaults.
 
 For stream effects, reconnect Link or restart OVRService if needed; this is operational guidance, not a verified per-setting requirement. The observations above establish persisted ODT configuration, not stream behavior.
+
+**The tray re-applies its saved baseline.** At tray start (when *Apply Link settings on start* is on), when ADB sees the headset (when *apply globals on headset connect* is on), when a profiled game exits, and on Recover PCVR, the tray writes its saved global Link settings and deletes every override they leave unset. An ODT change that is not also saved in the tray is overwritten at the next of these, however ODT was started. To keep an ODT configuration, read it into the tray (**Quest Link → Read live registry**, then edit) or use a matching global preset such as **Air Link Stability (Workaround)**.
 
 ---
 

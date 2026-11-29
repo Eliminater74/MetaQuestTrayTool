@@ -363,15 +363,21 @@ public class LinkSettingsTests
     }
 
     [Fact]
-    public void AbsentOrNonOneHevcReadsAsDefaultNotH264()
+    public void HevcReadBackDistinguishesAbsentObservedZeroAndUnknownValues()
     {
+        // Absent cannot be told apart from the delete-only H.264 choice: Default, never H264.
         var registry = new FakeRegistry();
         var service = new LinkSettingsService(registry);
         Assert.Equal(LinkCodecMode.Default, service.ReadCurrent().Codec);
 
+        // HEVC=0 is what an elevated ODT left for H.264 on the 2026-11-29 test system.
         registry.Values["HEVC"] = 0;
-        Assert.Equal(LinkCodecMode.Default, service.ReadCurrent().Codec);
+        Assert.Equal(LinkCodecMode.H264Explicit, service.ReadCurrent().Codec);
         Assert.NotEqual(LinkCodecMode.H264, service.ReadCurrent().Codec);
+
+        // Unobserved values stay Meta controlled.
+        registry.Values["HEVC"] = 2;
+        Assert.Equal(LinkCodecMode.Default, service.ReadCurrent().Codec);
     }
 
     [Fact]

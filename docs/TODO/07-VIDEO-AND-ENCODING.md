@@ -6,10 +6,10 @@ The encoder belongs to the streaming provider (Meta Link, Virtual Desktop, Steam
 
 | Area | Meta Link / Air Link | Virtual Desktop | Steam Link | ALVR | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Codec choice | Registry override for HEVC (`HEVC=1`); H.264 by removing it | In VD's own UI | SteamVR UI | ALVR settings | AV1 for Link: **not documented** (research 2026-11-25). Quest 3 decodes AV1 for 2D media apps per Meta's media guidelines. AV1 in VD is community-reported. |
+| Codec choice | Registry override for HEVC (`HEVC=1`); explicit H.264 `HEVC=0` (observed ODT write, 2026-11-29); or remove it (Meta default) | In VD's own UI | SteamVR UI | ALVR settings | AV1 for Link: **not documented** (research 2026-11-25). Quest 3 decodes AV1 for 2D media apps per Meta's media guidelines. AV1 in VD is community-reported. |
 | Bitrate / dynamic bitrate | Registry (fixed bitrate, DBR, DBRMax, offset) | VD UI | SteamVR UI | ALVR settings (library editor exists) | |
 | Encode resolution | Registry encode width | VD UI | SteamVR UI | ALVR settings | |
-| Sliced encoding | `NumSlices=1` (Disabled) only | — | — | ALVR settings | No verified "enabled" value. |
+| Sliced encoding | `NumSlices=1` (Disabled); `NumSlices=5` (On, observed ODT write, 2026-11-29) | — | — | ALVR settings | On = 5 seen on one Meta Horizon Link version (210.0.0.99.541); ODT display on reopen pending HW-030. |
 | Sharpening | Registry | VD UI | — | ALVR | |
 | 10-bit, chroma, rate control, keyframe interval, queue depth | Not exposed | Some in VD UI | No | Some in ALVR | Not controllable by this app. |
 | Foveated encoding | Not exposed | VD UI | — | ALVR | |
@@ -41,6 +41,11 @@ The encoder belongs to the streaming provider (Meta Link, Virtual Desktop, Steam
 ### ENC-004 · Image-quality capture for comparisons
 - **Priority / Status:** P4 · RESEARCH REQUIRED
 - **Description:** Use the existing headset screenshot path to capture matched frames for A/B. Compression artifacts in a casting capture are not the same as the stream the user sees; label them accordingly.
+
+### ENC-006 · Air Link Stability (Workaround) global preset
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending (HW-030)
+- **Description:** Optional global preset that reproduces the encoding configuration which stopped Air Link shaking on a Quest 3 / Meta Horizon Link 210.0.0.99.541 / NVIDIA 621.40 system: SS 1.0, ASW off, FOV 1/1, OpenXR Meta, H.264 explicit (`HEVC=0`), sliced encoding On (`NumSlices=5`), encode width 2912, DBR on with max 150, bitrate 0 (automatic), offset 0, distortion Low, sharpening Normal. Applying it asks first, saves the globals, writes and verifies the Link registry, and offers a guarded OVRService restart (never during a live session, never automatic); the user then reconnects Air Link. Never selected automatically; Balanced stays first. Not a diagnosed fix: the individual setting responsible is unknown. Evidence and limits: [investigations/2026-11-29-air-link-stability-workaround.md](../investigations/2026-11-29-air-link-stability-workaround.md).
+- **Acceptance:** HW-030 passes on the reporting system and on at least one other Quest 3 / Air Link system; ODT shows H.264 and Sliced Encoding On for `HEVC=0` / `NumSlices=5`; the configuration survives tray, OVRService and Windows restarts; Balanced values do not return.
 
 ### ENC-005 · Upscaling (FSR / NIS) and foveated rendering
 - **Priority / Status:** P4 · RESEARCH REQUIRED

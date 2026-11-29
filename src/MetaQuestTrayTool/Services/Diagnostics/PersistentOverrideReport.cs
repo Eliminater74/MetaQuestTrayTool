@@ -96,10 +96,23 @@ public static class PersistentOverrideReport
         {
             lines.Add("Sliced encoding off (NumSlices=1): higher latency.");
         }
+        else if (s.SlicedEncoding == SlicedEncodingMode.Enabled)
+        {
+            lines.Add("Sliced encoding on (NumSlices=5), the value Oculus Debug Tool wrote for On on a tested install.");
+        }
 
         if (s.Codec == LinkCodecMode.Hevc)
         {
             lines.Add("HEVC codec forced.");
+        }
+        else if (s.Codec == LinkCodecMode.H264Explicit)
+        {
+            lines.Add("H.264 codec forced (HEVC=0).");
+        }
+
+        if (ProfilePresetCatalog.IsAirLinkStabilityLink(s))
+        {
+            lines.Add($"These match the {ProfilePresetCatalog.AirLinkStabilityName} preset (optional troubleshooting configuration).");
         }
 
         if (s.DistortionCurvature != DistortionCurvature.Default || s.Sharpening != LinkSharpeningMode.Default)

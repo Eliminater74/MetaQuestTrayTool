@@ -4,6 +4,20 @@ namespace MetaQuestTrayTool.Services;
 
 public static class ProfilePresetCatalog
 {
+    public const string AirLinkStabilityId = "global-airlink-stability";
+    public const string AirLinkStabilityName = "Air Link Stability (Workaround)";
+
+    public const string AirLinkStabilityDescription =
+        "Alternative encoding configuration for users experiencing Air Link shaking, juddering, stuttering, or unstable frame pacing. "
+        + "Prioritizes streaming stability over maximum visual quality. Results may vary depending on hardware, drivers, "
+        + "network conditions, and Meta runtime versions.";
+
+    public const string AirLinkStabilityTooltip =
+        "Developed from real-world Meta Quest 3 Air Link troubleshooting (Meta Horizon Link 210.0.0.99.541, NVIDIA 621.40). "
+        + "This combined configuration, followed by an OVRService restart and an Air Link reconnect, eliminated the shaking on the tested system. "
+        + "Which individual setting mattered was not isolated, and results may vary on other hardware, drivers, networks, and Meta versions. "
+        + "Optional troubleshooting preset: it is never selected automatically.";
+
     private static readonly Lazy<IReadOnlyList<ProfilePreset>> AllPresets = new(BuildAll);
 
     public static IReadOnlyList<ProfilePreset> GlobalPresets =>
@@ -99,6 +113,9 @@ public static class ProfilePresetCatalog
                 priority: "AboveNormal"),
             Global("global-competitive", "Competitive", "Low latency — SS 1.1, ASW off, 250 Mbps.",
                 ss: 1.1, asw: AswMode.Off, linkMbps: 250, sharpen: LinkSharpeningMode.Normal, priority: "High"),
+            // Optional troubleshooting preset. It stays after the everyday presets so the selector's first
+            // entry (Balanced) is unchanged, and nothing selects it automatically.
+            AirLinkStability(),
 
             Template("tpl-performance", "Template: Performance", "Light SS, ASW off, inherit global Link.",
                 ss: 1.1, asw: AswMode.Off, priority: "AboveNormal"),
@@ -180,6 +197,78 @@ public static class ProfilePresetCatalog
             GlobalLink = BuildGlobalLink(name, linkMbps, sharpen, encode),
             CpuPriority = priority
         };
+
+    /// <summary>
+    /// The Link values of the Air Link Stability workaround, exactly as tested on 2026-11-29.
+    /// Built explicitly (not through <see cref="Global"/>, whose bitrate parameter defaults to 200 Mbps)
+    /// so the automatic bitrate stays 0.
+    /// </summary>
+    public static LinkSettings BuildAirLinkStabilityLink() => new()
+    {
+        PresetName = AirLinkStabilityName,
+        BitrateMbps = 0,                          // Encode Bitrate override 0 = automatic (value deleted)
+        EncodeResolutionWidth = 2912,
+        EncodeDynamicBitrate = EncodeDynamicBitrateMode.Enabled,
+        DynamicBitrateMax = 150,
+        DynamicBitrateOffsetMbps = 0,             // 0 = no offset (value deleted)
+        DistortionCurvature = DistortionCurvature.Low,
+        Sharpening = LinkSharpeningMode.Normal,
+        Codec = LinkCodecMode.H264Explicit,       // HEVC=0, as ODT wrote for H.264
+        SlicedEncoding = SlicedEncodingMode.Enabled, // NumSlices=5, as ODT wrote for On
+        MobileAsw = MobileAswMode.Default
+        // Local Dimming: not written. The tested known-good state had no LocalDimming value (ODT default).
+    };
+
+    /// <summary>
+    /// True when <paramref name="link"/> is the workaround's Link configuration, by preset name or by every
+    /// owned value. Used so automatic suggestions do not offer to replace a deliberate workaround choice.
+    /// </summary>
+    public static bool IsAirLinkStabilityLink(LinkSettings? link)
+    {
+        if (link is null)
+        {
+            return false;
+        }
+
+        if (string.Equals(link.PresetName, AirLinkStabilityName, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var expected = BuildAirLinkStabilityLink();
+        return link.BitrateMbps == expected.BitrateMbps
+               && link.EncodeResolutionWidth == expected.EncodeResolutionWidth
+               && link.EncodeDynamicBitrate == expected.EncodeDynamicBitrate
+               && link.DynamicBitrateMax == expected.DynamicBitrateMax
+               && link.DynamicBitrateOffsetMbps == expected.DynamicBitrateOffsetMbps
+               && link.DistortionCurvature == expected.DistortionCurvature
+               && link.Sharpening == expected.Sharpening
+               && link.Codec == expected.Codec
+               && link.SlicedEncoding == expected.SlicedEncoding
+               && link.MobileAsw == expected.MobileAsw;
+    }
+
+    private static ProfilePreset AirLinkStability() => new()
+    {
+        Id = AirLinkStabilityId,
+        Name = AirLinkStabilityName,
+        Description = AirLinkStabilityDescription,
+        Tooltip = AirLinkStabilityTooltip,
+        Kind = ProfilePresetKind.Global,
+        Settings = new GameSettings
+        {
+            SuperSampling = 1.0,
+            AswMode = AswMode.Off,
+            FovMultiplierHorizontal = 1.0,
+            FovMultiplierVertical = 1.0,
+            AdaptiveGpuScaling = true,
+            UseFovStencil = true
+        },
+        GlobalLink = BuildAirLinkStabilityLink(),
+        OpenXrRuntime = OpenXrRuntimeKind.Meta,
+        CpuPriority = "Normal",
+        IsTroubleshootingWorkaround = true
+    };
 
     private static ProfilePreset Template(string id, string name, string description,
         double ss, AswMode asw, int? linkMbps = null,

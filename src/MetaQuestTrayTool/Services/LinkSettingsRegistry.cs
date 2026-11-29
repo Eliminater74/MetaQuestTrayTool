@@ -71,3 +71,17 @@ internal sealed class LinkRegistryWriteBatch(ILinkSettingsRegistryKey key) : ILi
 
     public void Dispose() => key.Dispose();
 }
+
+/// <summary>
+/// Records nothing and touches no registry: lets a read-only verification reuse the write rules
+/// through <see cref="LinkRegistryWriteBatch"/>, which keeps the expected values itself.
+/// </summary>
+internal sealed class ExpectedStateKey : ILinkSettingsRegistryKey
+{
+    // Verification always plans a global-defaults apply, which deletes unset values instead of
+    // reading them, so no current value is needed.
+    public object? GetValue(string name) => null;
+    public void SetValue(string name, int value) { }
+    public void DeleteValue(string name) { }
+    public void Dispose() { }
+}

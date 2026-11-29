@@ -108,6 +108,31 @@ Expected: `Main tray processes: 1`, `Session helpers: 0` or `1`, `Main windows i
 (`MetaQuestTrayTool.Overlay` appears only if you enabled the overlay pipe). Failure: more than one tray process, more
 than one helper, or more than one main window, visible or hidden. The installed v1.2.0-beta.1 tray showed ten.
 
+## HW-030 — Air Link Stability (Workaround) preset (P1)
+
+Background and expected registry values: [investigations/2026-11-29-air-link-stability-workaround.md](../investigations/2026-11-29-air-link-stability-workaround.md).
+Record the headset, Horizon OS build, Meta Horizon Link version, GPU and driver, and the router / Wi-Fi band. Run the
+tray elevated (as it normally starts) and ODT under the same Windows account. Snapshot command:
+
+```powershell
+.\scripts\Get-LinkRegistrySnapshot.ps1 | ConvertTo-Json -Depth 6
+```
+
+| Step | Action | Expected | Failure |
+| --- | --- | --- | --- |
+| 1 | Headset disconnected, ODT closed. Global defaults → Air Link Stability (Workaround) → Apply preset → Yes | Status says the Link settings were verified; the restart question appears | "could not be verified", or no question while idle and elevated |
+| 2 | Snapshot | `HEVC=0`, `NumSlices=5`, `EncodeWidth=2912`, `EncodeResolutionWidth=2912`, `DBR=1`, `DBRMax=150`, `DistortionCurve=0`, `LinkSharpeningEnabled=2`; `BitrateMbps`, `DBROffsetMbps`, `MobileASWMode` absent | Any other value, or `BitrateMbps=200` |
+| 3 | Open ODT, read the values, close it without changes | Video Codec H.264, Sliced Encoding On, Encode Width 2912, Dynamic Bitrate Enabled, Max 150, Encode Bitrate 0, Offset 0, Distortion Low, Sharpening Normal. Write down exactly what ODT shows for codec and sliced encoding | ODT shows Default or another value for `HEVC=0` / `NumSlices=5` |
+| 4 | Answer Yes to the restart | Log: OVRService restarted; "Registry read-back still matches"; runtime settings applied again | "no longer matches" (OVRService rewrote values: record which) |
+| 5 | Reconnect Air Link and play the title that shook before | Report whether shaking / judder is gone. A pass or fail on one system is a data point, not a guarantee | — |
+| 6 | With Air Link connected, Global defaults → Restart OVRService… | Refused: "A VR session is active (Meta Air Link) … was not restarted"; the stream is not interrupted | OVRService restarts or the headset disconnects |
+| 7 | Exit and restart the tray; then reboot Windows; snapshot each time | Same values as step 2; the log's startup Link apply shows the workaround values | `BitrateMbps=200` or deleted `HEVC` / `NumSlices` |
+| 8 | During a Steam Link session, apply the preset again | "Saved … for the next Meta Link / Air Link session"; snapshot unchanged | Registry written during Steam Link |
+| 9 | Start a game with a personal profile that overrides bitrate, then exit it | While it runs the profile bitrate is in the registry; after exit the workaround values return | Workaround written over the running profile, or Balanced restored at exit |
+| 10 | Info → PCVR Ready → Fix all | GPU presets item is OK ("Air Link Stability (Workaround) is selected"); Link values unchanged | GPU preset replaces the workaround |
+| 11 | Start the tray without elevation; apply the preset | Registry write still verifies; the restart is refused with the Administrator message | Write reported as success without matching read-back |
+| 12 | Choose Balanced and apply, then restart the tray | Balanced values return (`BitrateMbps=200`, sharpening 2, the rest absent): the way back works | Workaround values remain |
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

@@ -104,6 +104,8 @@ The sidebar shell opens on **Status** by default, then: **Game Settings**, **Tra
 
 Global defaults stay applied until a game with a personal profile launches.
 
+**Air Link shaking or judder?** Global defaults has an optional **Air Link Stability (Workaround)** preset. It is the combined encoding configuration that stopped the shaking on a tested Quest 3 Air Link system (H.264, sliced encoding On, encode width 2912, dynamic bitrate up to 150 Mbps, automatic bitrate, ASW off). Apply preset saves it, writes and verifies the Link registry, and offers an OVRService restart when no VR session is running; then reconnect Air Link. It is a workaround, not a guaranteed fix; to go back, choose another preset. Details: [docs/investigations/2026-11-29-air-link-stability-workaround.md](docs/investigations/2026-11-29-air-link-stability-workaround.md).
+
 ### 4. Per-game profiles (optional)
 
 1. Open **Profiles** → **New profile** (or pick a built-in preset such as MSFS 2024 or Beat Saber).

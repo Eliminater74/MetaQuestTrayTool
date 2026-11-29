@@ -41,12 +41,17 @@
       <DockPanel Margin="0,0,0,8">
         <Button DockPanel.Dock="Right" Content="Apply preset" Margin="8,0,0,0"
                 Style="{StaticResource GhostButtonStyle}" Click="ApplyPreset_Click"
-                ToolTip="Fill SS / ASW / FOV fields from the selected preset. Save or Apply now to persist."/>
+                ToolTip="Fill SS / ASW / FOV fields from the selected preset. Save or Apply now to persist. Air Link Stability (Workaround) asks first, then also writes and verifies its Link encoding settings."/>
         <ComboBox x:Name="PresetBox"
                   ToolTip="Built-in starting points for global SS / ASW / FOV. Does not write until Apply preset + Save."/>
       </DockPanel>
       <TextBlock x:Name="PresetHintText" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}"
-                 FontSize="12" Margin="0,0,0,16"/>
+                 FontSize="12" Margin="0,0,0,8"/>
+      <TextBlock x:Name="PresetStatusText" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8"
+                 Visibility="Collapsed"/>
+      <Button x:Name="RestartOvrButton" Content="Restart OVRService…" HorizontalAlignment="Left" Margin="0,0,0,16"
+              Style="{StaticResource GhostButtonStyle}" Click="RestartOvrService_Click"
+              ToolTip="Restart OVRService so Meta reloads the saved Link encoding settings, then reconnect Air Link. Asks first, needs the tray to run as Administrator, and is refused while any VR session or personal profile is active."/>
 
       <TextBlock Text="Super Sampling" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,6"/>
       <ComboBox x:Name="SuperSamplingBox" Margin="0,0,0,16" HorizontalAlignment="Stretch"

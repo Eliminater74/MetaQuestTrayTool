@@ -6,12 +6,12 @@ Generated from the category files on 2026-11-25 and resynchronized after the Pha
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 194 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029) |
+| Items tracked (category items + hardware validation requests) | 196 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030) |
 | Completed | 4 (GPU-005, TST-003, TST-004, TST-005) |
-| Open (anything not COMPLETED) | 190 |
-| Open by priority | P0: 3 · P1: 41 · P2: 63 · P3: 57 · P4: 26 |
-| Implemented with host tests, awaiting hardware or in-app confirmation | 41 (statuses ending "· HW pending") plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
-| Needs physical hardware validation | 31 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-029, GPU-011, OVL-001) |
+| Open (anything not COMPLETED) | 192 |
+| Open by priority | P0: 3 · P1: 43 · P2: 63 · P3: 57 · P4: 26 |
+| Implemented with host tests, awaiting hardware or in-app confirmation | 42 (statuses ending "· HW pending") plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
+| Needs physical hardware validation | 32 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, GPU-011, OVL-001) |
 | P0 items | WIN-001 and INST-001 (duplicate main windows, abandoned single-instance mutex): fixed with automated tests, release-blocking until HW-029 confirms them in the running app. No other critical defect open. |
 | Next public release | **v1.2.1** (numeric, no suffix); see REL-002 for the checklist. Not published. |
 
@@ -100,6 +100,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | ENC-003 | Codec and bitrate A/B within one provider | P3 | PLANNED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
 | ENC-004 | Image-quality capture for comparisons | P4 | RESEARCH REQUIRED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
 | ENC-005 | Upscaling (FSR / NIS) and foveated rendering | P4 | RESEARCH REQUIRED | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
+| ENC-006 | Air Link Stability (Workaround) global preset | P1 | AUTOMATED TESTS PASSED · HW pending | [07-VIDEO-AND-ENCODING.md](07-VIDEO-AND-ENCODING.md) |
 | NET-001 | Read-only wireless snapshot | P2 | AUTOMATED TESTS PASSED · HW pending | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
 | NET-002 | Latency and jitter probe | P3 | PLANNED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
 | NET-003 | Throughput and bufferbloat test | P4 | RESEARCH REQUIRED | [08-WIRELESS-NETWORK.md](08-WIRELESS-NETWORK.md) |
@@ -241,6 +242,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-027 | SteamVR on Windows without a headset stream does nothing automatic (SES-003) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-028 | Dash → SteamVR / Start SteamVR notifications and single start (HELPER-001, NOTE-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-029 | Single tray process and single main window in the running app (WIN-001, INST-001) | P0 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-030 | Air Link Stability (Workaround) preset: registry, ODT display, restart guard, persistence, Air Link result (ENC-006) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 
 ## PureFusion VR planning (PFVR-)
 
@@ -253,7 +255,7 @@ come first.
 ## Recommended next stage
 
 0. HW-029 (one tray, one main window) first, then community hardware runs for HW-019…HW-028 with the development build (PCVR session reliability after the November 26 incident; matrix in docs/research/HARDWARE-ACCEPTANCE.md) — the tray must be confirmed not to disturb Link, Air Link and Steam Link sessions before v1.2.1.
-1. Community hardware runs for HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
+1. Community hardware runs for HW-030 (Air Link Stability workaround preset, on the reporting system first), HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
 2. Prepare v1.2.1 per REL-002 (version bump, notes per REL-005, REL-003 end-to-end update) as a separate authorized task.
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).
 

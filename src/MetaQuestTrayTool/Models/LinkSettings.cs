@@ -152,11 +152,15 @@ public sealed class LinkSettings : IJsonOnDeserialized
         {
             LinkCodecMode.Hevc => "codec HEVC",
             LinkCodecMode.H264 => "codec H.264 (HEVC override removed)",
+            LinkCodecMode.H264Explicit => "codec H.264 (explicit HEVC=0)",
             _ => "codec default"
         };
-        var slices = SlicedEncoding == SlicedEncodingMode.Disabled
-            ? "sliced off (NumSlices=1)"
-            : "sliced default";
+        var slices = SlicedEncoding switch
+        {
+            SlicedEncodingMode.Disabled => "sliced off (NumSlices=1)",
+            SlicedEncodingMode.Enabled => "sliced on (NumSlices=5)",
+            _ => "sliced default"
+        };
         return $"Preset {PresetName}, Bitrate {bitrate}, Encode {width}, {EncodeDynamicBitrate}, DBR max {(DynamicBitrateMax <= 0 ? "auto" : DynamicBitrateMax.ToString())}{dbrOffset}, {distortion}, Sharpen {Sharpening}, {codec}, {slices}{mobileAsw}";
     }
 }
