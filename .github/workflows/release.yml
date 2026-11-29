@@ -1,64 +1,142 @@
 name: Release
 
+# Publishes one GitHub Release for an existing tag. The channel comes from the tag only
+# (scripts/Resolve-ReleaseChannel.ps1, docs/RELEASE-CHANNELS.md):
+#
+#   vX.Y.Z                 Stable        commit must be reachable from origin/main          release, becomes Latest
+#   vX.Y.Z-beta.N          Beta          commit must be reachable from origin/beta          prerelease, never Latest
+#   vX.Y.Z-experimental.N  Experimental  commit must be reachable from origin/experimental  prerelease, never Latest
+#
+# Branch pushes never publish anything (CI only validates them). This workflow never creates or moves a tag,
+# never edits or re-uploads an existing release, and refuses any other tag form. Pushing a tag or running it by
+# hand is the owner's release decision (docs/RELEASE-CHECKLIST.md).
+#
+# Note: a tag push runs the release.yml stored in the tagged commit, and a manual run uses the release.yml of the
+# branch it is started from. A commit whose release.yml predates this channel-aware version must not be tagged.
+
 on:
   push:
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
-      version:
-        description: "Release version without v prefix (e.g. 1.0.0)"
+      tag:
+        description: "Existing release tag to publish, e.g. v1.3.0, v1.3.0-beta.1 or v1.3.0-experimental.1. The workflow never creates tags."
         required: true
-        default: "1.2.2"
-      prerelease:
-        description: "Manual runs only. Mark as a GitHub pre-release and do not make it Latest. Leave off to publish, including a beta version, as the latest public release."
-        type: boolean
-        default: false
+        type: string
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  # Stable releases (the only ones that set GitHub Latest) run one at a time; each prerelease tag runs once at a time.
+  group: release-${{ contains(inputs.tag || github.ref_name, '-') && (inputs.tag || github.ref_name) || 'stable' }}
+  cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  validate:
+    name: Validate tag, channel and branch
     runs-on: windows-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      tag: ${{ steps.release.outputs.tag }}
+      channel: ${{ steps.release.outputs.channel }}
+      branch: ${{ steps.release.outputs.branch }}
+      prerelease: ${{ steps.release.outputs.prerelease }}
+      make_latest: ${{ steps.release.outputs.make_latest }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
-      - name: Checkout
+      - name: Checkout the tag (all branches and tags)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: Resolve version
-        id: version
+      - name: Resolve channel and check ancestry
+        id: release
         shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: |
-          if ($env:GITHUB_REF -like 'refs/tags/v*') {
-            $version = $env:GITHUB_REF_NAME.Substring(1)
+          $ErrorActionPreference = 'Stop'
+          if ($env:EVENT_NAME -eq 'workflow_dispatch') {
+            $tag = "$env:INPUT_TAG".Trim()
+          } elseif ($env:GITHUB_REF -like 'refs/tags/*') {
+            $tag = $env:GITHUB_REF_NAME
           } else {
-            $version = '${{ inputs.version }}'.Trim()
+            throw "Releases are published only from a tag push or a manual run with an existing tag. Branch pushes never publish."
           }
-          if ([string]::IsNullOrWhiteSpace($version)) {
-            throw "Version is empty."
+
+          # Throws for anything but vX.Y.Z, vX.Y.Z-beta.N and vX.Y.Z-experimental.N.
+          $info = & ./scripts/Resolve-ReleaseChannel.ps1 -Tag $tag
+
+          $sha = (git rev-parse --verify --quiet "refs/tags/$tag^{commit}")
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($sha)) {
+            throw "Tag $tag does not exist. This workflow never creates tags; push the tag first."
           }
-          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
-            throw "Version must be major.minor.patch or a pre-release such as 1.2.0-beta.1."
+          $sha = $sha.Trim()
+          $head = (git rev-parse HEAD).Trim()
+          if ($head -ne $sha) {
+            throw "Checked-out commit $head is not the commit of $tag ($sha)."
           }
+
+          # Tags have no branch. Prove the commit is in the history of the channel's permanent branch.
+          $branchRef = "refs/remotes/origin/$($info.Branch)"
+          git rev-parse --verify --quiet $branchRef | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "Branch origin/$($info.Branch) does not exist, so a $($info.Channel) release cannot be validated."
+          }
+          git merge-base --is-ancestor $sha $branchRef
+          if ($LASTEXITCODE -ne 0) {
+            throw "$tag is a $($info.Channel) tag, but $sha is not reachable from origin/$($info.Branch). Stable releases come from main, Beta from beta, Experimental from experimental."
+          }
+
           [xml]$props = Get-Content Directory.Build.props
-          $sourceVersion = $props.Project.PropertyGroup.Version
-          if ($version -ne $sourceVersion) {
-            throw "Release version $version does not match Directory.Build.props version $sourceVersion."
+          $node = $props.Project.PropertyGroup
+          if ($node.Version -ne $info.Version) {
+            throw "Tag version $($info.Version) does not match Directory.Build.props Version $($node.Version)."
           }
-          # A beta suffix stays in the version. Pushing that tag publishes it as the latest
-          # public release. A manual run can still opt into a GitHub pre-release that is not Latest.
-          $prerelease = $env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and '${{ inputs.prerelease }}' -eq 'true'
-          "Resolved version: $version"
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "tag=v$version" >> $env:GITHUB_OUTPUT
-          "prerelease=$($prerelease.ToString().ToLower())" >> $env:GITHUB_OUTPUT
-          if ($prerelease) {
-            "make_latest=false" >> $env:GITHUB_OUTPUT
-          } else {
-            "make_latest=true" >> $env:GITHUB_OUTPUT
+          if ($node.AssemblyVersion -ne $info.FileVersion -or $node.FileVersion -ne $info.FileVersion) {
+            throw "Directory.Build.props AssemblyVersion/FileVersion must be $($info.FileVersion) for $($info.Version)."
           }
+
+          # The release notes come from CHANGELOG.md; a missing section fails here, before anything is built.
+          & ./scripts/Extract-Changelog.ps1 -Version $info.Version | Out-Null
+
+          # Tags and releases are never reused: an existing release for this tag is never edited.
+          gh release view $tag --repo $env:REPOSITORY --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            throw "A GitHub release for $tag already exists. Published releases and tags are never reused or edited by this workflow."
+          }
+          $global:LASTEXITCODE = 0
+
+          "Release $tag : channel $($info.Channel), branch $($info.Branch), commit $sha, prerelease $($info.Prerelease), make_latest $($info.MakeLatest)"
+          "version=$($info.Version)" >> $env:GITHUB_OUTPUT
+          "tag=$($info.Tag)" >> $env:GITHUB_OUTPUT
+          "channel=$($info.Channel)" >> $env:GITHUB_OUTPUT
+          "branch=$($info.Branch)" >> $env:GITHUB_OUTPUT
+          "prerelease=$($info.Prerelease.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "make_latest=$($info.MakeLatest.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          "sha=$sha" >> $env:GITHUB_OUTPUT
+
+  build:
+    name: Build and test the installer
+    needs: validate
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.sha }}
+          persist-credentials: false
 
       - name: Setup .NET 8
         uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
@@ -110,83 +188,149 @@ jobs:
           }
         shell: pwsh
 
-      - name: Build Setup.exe
-        run: .\scripts\build-installer.ps1 -Version ${{ steps.version.outputs.version }}
+      - name: Build official Setup.exe
+        run: .\scripts\build-installer.ps1 -Version $env:RELEASE_VERSION -OfficialRelease
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
 
-      - name: Verify installer artifact
+      - name: Verify installer, checksum and executable versions
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          $version = '${{ steps.version.outputs.version }}'
-          $setup = "dist/MetaQuestTrayTool-Setup-$version.exe"
-          $checksum = "$setup.sha256.txt"
-          if (-not (Test-Path $setup)) {
-            throw "Missing installer: $setup"
-          }
-          if (-not (Test-Path $checksum)) {
-            throw "Missing installer checksum: $checksum"
-          }
+          $version = $env:RELEASE_VERSION
+          $info = & ./scripts/Resolve-ReleaseChannel.ps1 -Version $version
+          $setup = "dist/$($info.InstallerName)"
+          $checksum = "dist/$($info.ChecksumName)"
+          if (-not (Test-Path $setup)) { throw "Missing installer: $setup" }
+          if (-not (Test-Path $checksum)) { throw "Missing installer checksum: $checksum" }
           $size = (Get-Item $setup).Length
-          if ($size -le 0) {
-            throw "Installer is empty: $setup"
-          }
+          if ($size -le 0) { throw "Installer is empty: $setup" }
           $actual = (Get-FileHash -Path $setup -Algorithm SHA256).Hash
-          $recorded = ((Get-Content -Path $checksum -Raw).Trim() -split '\s+')[0]
-          if ($actual -ne $recorded) {
-            throw "Installer checksum mismatch. Expected $recorded but got $actual."
+          $parts = (Get-Content -Path $checksum -Raw).Trim() -split '\s+'
+          if ($parts.Count -ne 2 -or $parts[0] -ne $actual -or $parts[1] -cne $info.InstallerName) {
+            throw "Installer checksum file does not match $($info.InstallerName) ($actual)."
           }
-          Write-Host "Installer verified: $setup ($size bytes, SHA256 $actual)"
+          foreach ($binary in 'publish/win-x64/MetaQuestTrayTool.exe', 'publish/win-x64/overlay/MetaQuestTrayTool.Overlay.exe') {
+            $product = (Get-Item $binary).VersionInfo.ProductVersion
+            if ($product -cne $version) { throw "$binary product version '$product' is not the official '$version'." }
+          }
+          Write-Host "Installer verified: $setup ($size bytes, SHA256 $actual); tray and overlay report $version"
 
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: MetaQuestTrayTool-Setup-${{ steps.version.outputs.version }}
-          path: |
-            dist/MetaQuestTrayTool-Setup-${{ steps.version.outputs.version }}.exe
-            dist/MetaQuestTrayTool-Setup-${{ steps.version.outputs.version }}.exe.sha256.txt
-          retention-days: 30
-
-      - name: Extract changelog
-        id: changelog
+      - name: Write release notes
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_BRANCH: ${{ needs.validate.outputs.branch }}
         run: |
-          $version = '${{ steps.version.outputs.version }}'
+          $version = $env:RELEASE_VERSION
+          $info = & ./scripts/Resolve-ReleaseChannel.ps1 -Version $version
           $section = & .\scripts\Extract-Changelog.ps1 -Version $version
-          $checksum = "dist/MetaQuestTrayTool-Setup-$version.exe.sha256.txt"
-          $sha256 = ((Get-Content -Path $checksum -Raw).Trim() -split '\s+')[0]
-          $path = Join-Path $env:RUNNER_TEMP "release-notes.md"
+          $sha256 = ((Get-Content -Path "dist/$($info.ChecksumName)" -Raw).Trim() -split '\s+')[0]
+          New-Item -ItemType Directory -Path release -Force | Out-Null
           $sb = New-Object System.Text.StringBuilder
-          [void]$sb.AppendLine("## Meta Quest Tray Tool $version")
+          [void]$sb.AppendLine("## Meta Quest Tray Tool $version — $($info.Channel)")
           [void]$sb.AppendLine()
+          if ($info.Prerelease) {
+            [void]$sb.AppendLine("> **$($info.Channel) prerelease — not for ordinary users.** Builds from the ``$($info.Branch)`` branch for testing. Only installs that chose the $($info.Channel)$(if ($info.Channel -eq 'Beta') { ' or Experimental' }) update channel are offered it in-app. It is never GitHub's Latest release; the current Stable release stays the recommended download.")
+            [void]$sb.AppendLine()
+          }
           [void]$sb.AppendLine($section)
           [void]$sb.AppendLine()
           [void]$sb.AppendLine("---")
           [void]$sb.AppendLine()
-          [void]$sb.AppendLine("**Windows Setup (recommended):** download ``MetaQuestTrayTool-Setup-$version.exe``, run it, then launch from the Start Menu or system tray.")
+          [void]$sb.AppendLine("**Windows Setup:** download ``$($info.InstallerName)``, run it, then launch from the Start Menu or system tray.")
           [void]$sb.AppendLine()
           [void]$sb.AppendLine("- Self-contained installer (includes .NET 8 — no separate runtime install)")
-          [void]$sb.AppendLine("- SHA-256: ``$sha256``")
+          [void]$sb.AppendLine("- SHA-256: ``$sha256`` (also in ``$($info.ChecksumName)``). The installer is not code-signed; the checksum proves the file is the one attached here, not who published it.")
           [void]$sb.AppendLine("- Settings persist in ``%AppData%\MetaQuestTrayTool\``")
-          [void]$sb.AppendLine("- Full history: [CHANGELOG.md](https://github.com/Eliminater74/MetaQuestTrayTool/blob/main/CHANGELOG.md)")
+          [void]$sb.AppendLine("- Full history: [CHANGELOG.md](https://github.com/Eliminater74/MetaQuestTrayTool/blob/$($env:RELEASE_BRANCH)/CHANGELOG.md)")
           [void]$sb.AppendLine()
           [void]$sb.AppendLine("### Requirements")
           [void]$sb.AppendLine("- Windows 10 / 11 (64-bit)")
           [void]$sb.AppendLine("- Meta Quest PC app and/or SteamVR for the features you use")
-          Set-Content -Path $path -Value $sb.ToString().TrimEnd() -Encoding utf8
-          "notes_path=$path" >> $env:GITHUB_OUTPUT
-          Write-Host "Release notes written to $path"
-          Get-Content $path
+          Set-Content -Path release/release-notes.md -Value $sb.ToString().TrimEnd() -Encoding utf8
+          Copy-Item "dist/$($info.InstallerName)", "dist/$($info.ChecksumName)" release/
+          Get-Content release/release-notes.md
 
-      - name: Create GitHub Release
+      - name: Upload release files
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-${{ needs.validate.outputs.tag }}
+          path: release/
+          retention-days: 30
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      RELEASE_TAG: ${{ needs.validate.outputs.tag }}
+      RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+      RELEASE_PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.validate.outputs.tag }}
+          path: release
+
+      - name: Re-check files and record GitHub Latest
+        id: before
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = "release/MetaQuestTrayTool-Setup-$env:RELEASE_VERSION.exe"
+          $checksum = "$installer.sha256.txt"
+          $actual = (Get-FileHash -Path $installer -Algorithm SHA256).Hash
+          $recorded = ((Get-Content -Path $checksum -Raw).Trim() -split '\s+')[0]
+          if ($actual -ne $recorded) { throw "Installer changed between jobs: $actual vs $recorded." }
+          gh release view $env:RELEASE_TAG --repo $env:REPOSITORY --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { throw "A release for $env:RELEASE_TAG appeared while this run was building. Nothing was changed." }
+          $latest = gh api "repos/$env:REPOSITORY/releases/latest" --jq .tag_name 2>$null
+          if ($LASTEXITCODE -ne 0) { $latest = '' }
+          $global:LASTEXITCODE = 0
+          "GitHub Latest before publishing: '$latest'"
+          "latest=$latest" >> $env:GITHUB_OUTPUT
+
+      - name: Create GitHub release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: Meta Quest Tray Tool ${{ steps.version.outputs.tag }}
-          body_path: ${{ steps.changelog.outputs.notes_path }}
+          tag_name: ${{ needs.validate.outputs.tag }}
+          target_commitish: ${{ needs.validate.outputs.sha }}
+          name: Meta Quest Tray Tool ${{ needs.validate.outputs.tag }} — ${{ needs.validate.outputs.channel }}
+          body_path: release/release-notes.md
           files: |
-            dist/MetaQuestTrayTool-Setup-${{ steps.version.outputs.version }}.exe
-            dist/MetaQuestTrayTool-Setup-${{ steps.version.outputs.version }}.exe.sha256.txt
+            release/MetaQuestTrayTool-Setup-${{ needs.validate.outputs.version }}.exe
+            release/MetaQuestTrayTool-Setup-${{ needs.validate.outputs.version }}.exe.sha256.txt
           draft: false
-          prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
+          prerelease: ${{ needs.validate.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.validate.outputs.make_latest }}
           generate_release_notes: false
-          make_latest: ${{ steps.version.outputs.make_latest }}
+          fail_on_unmatched_files: true
+
+      - name: Verify prerelease flag and GitHub Latest
+        shell: pwsh
+        env:
+          LATEST_BEFORE: ${{ steps.before.outputs.latest }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = gh api "repos/$env:REPOSITORY/releases/tags/$env:RELEASE_TAG" | ConvertFrom-Json
+          $expectedPrerelease = $env:RELEASE_PRERELEASE -eq 'true'
+          if ($release.draft) { throw "$env:RELEASE_TAG was created as a draft." }
+          if ([bool]$release.prerelease -ne $expectedPrerelease) { throw "$env:RELEASE_TAG prerelease flag is $($release.prerelease), expected $expectedPrerelease." }
+          $latest = gh api "repos/$env:REPOSITORY/releases/latest" --jq .tag_name
+          if ($expectedPrerelease) {
+            if ($latest -eq $env:RELEASE_TAG -or $latest -ne $env:LATEST_BEFORE) {
+              throw "A prerelease must never change GitHub Latest (before '$env:LATEST_BEFORE', now '$latest'). Fix Latest by hand before anyone updates."
+            }
+          } elseif ($latest -ne $env:RELEASE_TAG) {
+            throw "Stable $env:RELEASE_TAG was published but GitHub Latest is '$latest'."
+          }
+          "Published $env:RELEASE_TAG (prerelease $expectedPrerelease). GitHub Latest: $latest"
