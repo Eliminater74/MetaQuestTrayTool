@@ -107,13 +107,13 @@ public class ReleaseWorkflowTests
     {
         var release = Read(".github", "workflows", "release.yml");
         Assert.Contains("prerelease: ${{ needs.validate.outputs.prerelease == 'true' }}", release);
-        Assert.Contains("make_latest: ${{ needs.validate.outputs.make_latest }}", release);
-        Assert.Contains("draft: false", release);
+        Assert.Contains("RELEASE_MAKE_LATEST: ${{ needs.validate.outputs.make_latest }}", release);
         Assert.Contains("A prerelease must never change GitHub Latest", release);
         Assert.Contains("releases/latest", release);
-        Assert.Contains(".\\scripts\\build-installer.ps1 -Version $env:RELEASE_VERSION -OfficialRelease", release);
+        Assert.Contains(".\\scripts\\build-installer.ps1 -Channel $env:RELEASE_CHANNEL -OfficialRelease", release);
         Assert.DoesNotContain("make_latest: true", release);
         Assert.DoesNotContain("make_latest: \"true\"", release);
+        Assert.DoesNotContain("draft: false", release);
     }
 
     [Fact]
@@ -130,6 +130,59 @@ public class ReleaseWorkflowTests
         foreach (Match use in Regex.Matches(release, @"(?m)^.*inputs\.tag.*$"))
         {
             Assert.Matches(@"INPUT_TAG:|ref:|group:|description:|inputs\.tag \|\|", use.Value);
+        }
+    }
+
+    [Fact]
+    public void ReleasesAreCreatedAsDraftsAndPublishedOnlyAfterTheirAssetsAreVerified()
+    {
+        var release = Read(".github", "workflows", "release.yml");
+        var publish = release[release.IndexOf("  publish:", StringComparison.Ordinal)..];
+        var draft = publish.IndexOf("draft: true", StringComparison.Ordinal);
+        var verify = publish.IndexOf("Verify the draft's assets, then publish it", StringComparison.Ordinal);
+        var patch = publish.IndexOf("gh api -X PATCH", StringComparison.Ordinal);
+        Assert.True(draft > 0 && verify > draft && patch > verify, "draft → verify assets → publish, in that order");
+        Assert.Contains("make_latest: false", publish);                       // a draft never touches Latest
+        Assert.Contains("-F draft=false -F \"prerelease=$env:RELEASE_PRERELEASE\" -f \"make_latest=$env:RELEASE_MAKE_LATEST\"", publish);
+        Assert.Contains("if (-not $draft.draft) { throw", publish);           // never edits a published release
+        Assert.Contains("$asset.digest -ne \"sha256:$digest\"", publish);    // GitHub's digest equals the built file
+        Assert.Contains("the installed updaters require it", publish);       // digest present for old updaters
+        Assert.Contains("A draft release for $env:RELEASE_TAG already exists", publish);
+        Assert.Contains("visible with both assets in the public release list", publish);
+        Assert.Contains("Invoke-RestMethod \"https://api.github.com/repos/$env:REPOSITORY/releases?per_page=30\"", publish);
+    }
+
+    [Fact]
+    public void ReleaseNotesAndTheInstallerComeFromTheSharedScripts()
+    {
+        var release = Read(".github", "workflows", "release.yml");
+        Assert.Contains("./scripts/New-ReleaseNotes.ps1 -Version $info.Version -Format Markdown -Branch $info.Branch", release); // validate
+        Assert.Contains("./scripts/New-ReleaseNotes.ps1 -Version $version -Format Markdown -Sha256 $sha256 -Branch $env:RELEASE_BRANCH", release);
+        Assert.DoesNotContain("Extract-Changelog.ps1", release);
+        Assert.DoesNotContain("StringBuilder", release);                     // no second notes implementation
+        var build = release[release.IndexOf("  build:", StringComparison.Ordinal)..release.IndexOf("  publish:", StringComparison.Ordinal)];
+        Assert.Contains("fetch-depth: 0", build);                            // build-installer re-checks ancestry
+        Assert.Contains("dist/$folder/$($info.InstallerName)", build);
+        Assert.Contains("publish/$folder/overlay/MetaQuestTrayTool.Overlay.exe", build);
+        Assert.Contains("contains other files", build);
+
+        var installer = Read("scripts", "build-installer.ps1");
+        Assert.Contains("New-ReleaseNotes.ps1", installer);
+        Assert.Contains("\"/DWhatsNewFile=$($plan.WhatsNewFile)\"", installer);
+        Assert.Contains("\"/DSetupOutputDir=$distDir\"", installer);
+        Assert.DoesNotContain("installer\\WHATSNEW.txt", installer);         // no tracked file is rewritten by a build
+    }
+
+    [Fact]
+    public void CiChecksTheBranchReadmeAndPlansEveryChannel()
+    {
+        var ci = Read(".github", "workflows", "ci.yml");
+        Assert.Contains("./scripts/Test-BranchReadme.ps1 -Branch $env:TARGET_BRANCH", ci);
+        Assert.Contains("github.event_name == 'pull_request' && github.base_ref || github.ref_name", ci);
+        Assert.Contains("./scripts/build-installer.ps1 -Version $test.V -PlanOnly", ci);
+        foreach (var version in new[] { "9.9.9'", "9.9.9-beta.1'", "9.9.9-experimental.1'" })
+        {
+            Assert.Contains(version, ci);
         }
     }
 
@@ -204,6 +257,13 @@ public class ReleaseWorkflowTests
         Assert.Contains("AppVerName={#MyAppName} {#MyAppVersion}{#MyAppChannelLabel}{#MyAppBuildLabel}", iss);
         Assert.Contains("#define MyAppOutputSuffix \"-dev\"", iss);
         Assert.Contains("#define MyAppBuildLabel \" (development build)\"", iss);
+        Assert.Contains("#define MyAppChannelLabel \" (\" + MyAppChannel + \")\"", iss); // every channel, Stable included
+        Assert.Contains("#error MyAppChannel must be Stable, Beta or Experimental", iss);
+        Assert.Contains("InfoBeforeFile={#WhatsNewFile}", iss);
+        Assert.Contains("VersionInfoProductTextVersion={#MyAppVersion}{#MyAppProductTextSuffix}", iss); // fits Windows' 50 characters
+        Assert.Contains("$expectedSetupProduct = if ($kind -eq \"official\") { $Version } else { \"$Version+dev\" }", Read("scripts", "build-installer.ps1"));
+        Assert.Contains("OutputDir={#SetupOutputDir}", iss);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(iss, @"(?m)^AppId="));
         Assert.Contains("VersionInfoVersion={#MyAppFileVersion}", iss); // numeric Windows field
         Assert.Contains("AppId={#MyAppId}", iss); // same AppId: upgrades keep the install and %AppData% settings
     }
