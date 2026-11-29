@@ -19,6 +19,22 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. The rules below are the ones the 
   [docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md), [docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md),
   [docs/UPDATE-SYSTEM.md](docs/UPDATE-SYSTEM.md).
 
+## Packaging (one script, every channel)
+
+- `scripts/build-installer.ps1` is the only build and packaging implementation. Official builds are made only by the
+  Release workflow: `-Channel Stable|Beta|Experimental -OfficialRelease` (clean tree, channel branch, version from
+  `Directory.Build.props`, optimized Release, output `dist\<channel>\`). Never run `-OfficialRelease` to "test".
+- Development installers: `.\scripts\build-installer.ps1` (props version) or `-Version 1.3.0-beta.1 -OutputRoot
+  artifacts\<folder>` for packaging tests without editing the version file. Output `dist\development\…-dev.exe`,
+  product version `+dev.<branch>.<commit>[.dirty]`. `-PlanOnly` validates and prints the plan without building.
+  Never run an installer on the owner's machine.
+- Release notes and Setup's "What's new" both come from `scripts/New-ReleaseNotes.ps1` and the version's own
+  `## [<version>]` section in CHANGELOG.md; Beta / Experimental sections need `### Known issues`.
+- Each permanent branch's README starts with its own channel banner (`docs/channels/README-BANNERS.md`); restore the
+  target branch's banner after a promotion merge — CI checks it.
+- Keep release infrastructure (workflows, `scripts/`, `installer/`, `Directory.Build.props`) in commits separate from
+  application features, so it can be promoted alone.
+
 ## Build, test, documentation
 
 - `dotnet restore .\MetaQuestTrayTool.sln -r win-x64 --locked-mode` before building or testing, or restore fails with

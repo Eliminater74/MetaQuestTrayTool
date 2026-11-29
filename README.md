@@ -1,5 +1,13 @@
 # Meta Quest Tray Tool
 
+<!-- release-channel-banner: experimental -->
+> **You are on the `experimental` branch — the Experimental channel.** This branch holds active development and early
+> implementations that may be incomplete, unstable or changed before release. It is **not** the recommended download:
+> install the [latest Stable release](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) from the
+> default branch [`main`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/main). Experimental downloads, known
+> issues, pending validation and how to send useful diagnostics: [docs/channels/EXPERIMENTAL.md](docs/channels/EXPERIMENTAL.md).
+<!-- /release-channel-banner -->
+
 [![Latest release](https://img.shields.io/github/v/release/Eliminater74/MetaQuestTrayTool?label=Latest)](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Eliminater74/MetaQuestTrayTool/total?label=Downloads)](https://github.com/Eliminater74/MetaQuestTrayTool/releases)
 [![Stars](https://img.shields.io/github/stars/Eliminater74/MetaQuestTrayTool?label=Stars)](https://github.com/Eliminater74/MetaQuestTrayTool/stargazers)
@@ -68,7 +76,18 @@ All stills captured **25 Aug 2026** on **v1.1.18** (Pure Black theme). Full list
 
 **Updating from v1.1.37, v1.2.0-beta.1 or v1.2.1:** their updaters accept the `v1.2.2` tag and its `MetaQuestTrayTool-Setup-1.2.2.exe` asset, so **Check for updates** offers it in-app. Settings, profiles and backups are kept. An older version is never offered over a newer one.
 
-**Release channels:** Stable (branch `main`, the releases above, recommended), Beta (`beta`) and Experimental (`experimental`). Beta and Experimental builds are GitHub prereleases and never the Latest release, so installed versions keep receiving Stable updates only. The Stable release that includes this work will add **Tray Tool → Update channel** to opt into Beta or Experimental; Stable stays the default. See [docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md).
+### Release channels
+
+| Channel | Branch | Latest download | For |
+| --- | --- | --- | --- |
+| **Stable** (recommended) | [`main`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/main) | [v1.2.2](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.2/MetaQuestTrayTool-Setup-1.2.2.exe) · always the newest: [releases/latest](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) | Everyone ([Stable channel](docs/channels/STABLE.md)) |
+| **Beta** | [`beta`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/beta) | Not yet available — no Beta release has been published | Community testers ([Beta channel](docs/channels/BETA.md)) |
+| **Experimental** | [`experimental`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/experimental) | Not yet available — no Experimental release has been published | Developers and early testers ([Experimental channel](docs/channels/EXPERIMENTAL.md)) |
+
+Beta and Experimental builds are published as GitHub **prereleases** and are never the Latest release, so the
+"Latest" badge, `releases/latest` and every installed copy's updater keep pointing Stable users at Stable releases.
+The Stable release that includes this work adds **Tray Tool → Update channel** to opt into Beta or Experimental;
+Stable stays the default. Policy: [docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md).
 
 **Downgrading:** builds before 1.2.1 cannot read settings that use the new **H.264 (explicit)** or sliced encoding **On** choices (for example the Air Link Stability preset). Choose another preset first.
 
@@ -317,7 +336,7 @@ winget install --id JRSoftware.InnoSetup -e   # once
 .\scripts\build-installer.ps1
 ```
 
-Output: `dist\MetaQuestTrayTool-Setup-<version>-dev.exe` plus its `.sha256.txt`. Local builds are development builds (`+dev` product version, "development build" in Setup and the app); only the Release workflow builds the official `MetaQuestTrayTool-Setup-<version>.exe`. Details: [installer/README.md](installer/README.md).
+Output: `dist\development\MetaQuestTrayTool-Setup-<version>-dev.exe` plus its `.sha256.txt`. Local builds are development builds (`+dev` product version, "development build" in Setup and the app); only the Release workflow builds the official installers, one shared script for every channel: `-Channel Stable|Beta|Experimental -OfficialRelease` into `dist\stable\`, `dist\beta\` or `dist\experimental\`. Details: [installer/README.md](installer/README.md).
 
 ### GitHub Actions
 

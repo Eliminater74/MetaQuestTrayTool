@@ -30,6 +30,11 @@ support bundles show both too.
   previous channel. Choosing a channel never installs anything.
 - Choosing a channel below the installed build (for example Stable on an Experimental build) explains that the
   installed version stays and nothing is downgraded, and offers to open the official Stable release page.
+- **A prerelease installed by hand** (a Beta or Experimental Setup run over an install whose channel would not offer
+  that channel's later builds) is offered its own channel once, a few seconds after start: "Switch the update channel
+  to Beta?" (default No). The channel changes only on Yes; the version that was asked about is remembered
+  (`Tray.InstalledChannelOfferShownFor`), so it is asked once per installed version. Not asked during a PCVR session
+  or game profile (asked at a later start instead), and never for Stable or development builds.
 - **Export** writes the channel (and the exporting build's channel as `BuildChannel`). **Import** keeps this PC's
   channel and lists it under "Kept from this PC" when the backup differs, so a backup can neither opt a PC into
   prereleases nor silently move it off them.
@@ -132,7 +137,7 @@ scripts, no other assets, no remote commands.
   stops or restarts OVRService or SteamVR;
 - the **settings backup** fails. Before Setup runs, settings and profiles are exported to
   `%AppData%\MetaQuestTrayTool\update-backups\settings-before-<version>-<time>.json` (newest five kept), the same
-  format as Advanced → Export, so a later migration can be undone with Import.
+  format as Advanced → Export settings…, so a later migration can be undone with Import.
 
 Only one check or download runs at a time; a second Check now says one is in progress. Then, as before: the tray
 stops its own headset watcher and packaged `adb.exe`, asks the session helper to quit, starts Setup and exits.
@@ -151,6 +156,22 @@ starts only after the old process has exited.
   schedule, the last check (result, comparison, up to 12 skipped releases with reasons, rate-limit reset) and the last
   download / install step. `summary.txt` and `settings-summary.txt` show the installed build and the selected
   channel. No tokens, no release notes, no paths outside `%TEMP%` / `%AppData%` (which support export redacts).
+
+## End-to-end pipeline
+
+Build → package → publish → discover → download → verify → install → restart, the same for every channel:
+
+| Step | Where | Guarantee |
+| --- | --- | --- |
+| Build and package | `build-installer.ps1 -Channel <C> -OfficialRelease` in the Release workflow | Optimized Release build of the tagged commit on the channel's branch; tray and overlay carry exactly the version; installer named `MetaQuestTrayTool-Setup-<version>.exe` with its checksum; "What's new" from this version's CHANGELOG section |
+| Publish | `release.yml` publish job | Created as a **draft** (invisible to the public API and to updaters), assets verified against the built files (names, sizes, GitHub digest = local SHA-256), then published: Stable as Latest, prereleases as prereleases that never change Latest |
+| Discover | `GitHubReleaseClient` | Reads the public release list; accepts only the matching tag, prerelease flag and asset names |
+| Download, verify | `GitHubReleaseClient.DownloadAsync` | Checksum file agrees with GitHub's digest; size and SHA-256 match |
+| Install | `UpdateService.LaunchInstallerAndExit` | Still eligible and newer; no PCVR session or game profile; settings backed up; installer locked; tray exits; Setup closes `adb.exe` and installs over the same app |
+| Restart | Setup's finish page | "Launch Meta Quest Tray Tool" (checked by default) starts the new version, which keeps the selected channel |
+
+The release workflow's last step reads the public, unauthenticated release list (what the updater reads) and fails
+if the new release is not there with both assets.
 
 ## Existing installs (v1.1.37 … v1.2.2)
 
@@ -175,7 +196,7 @@ published, which the updater then offers normally. Automatic downgrading is not 
 
 A manual downgrade (installing an older Setup by hand) is possible but unsupported:
 
-1. Export settings first (Advanced → Export), or use the newest file in `update-backups` made before the newer build
+1. Export settings first (Advanced → Export settings…), or use the newest file in `update-backups` made before the newer build
    was installed.
 2. Settings written by a newer build can contain values an older build cannot read; it then falls back to its
    backups or defaults. Known case: the Air Link Stability (Workaround) preset (`H264Explicit`, sliced `Enabled`)

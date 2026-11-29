@@ -14,7 +14,8 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 | In-app | Tray Tool → Update channel (Stable default); cumulative eligibility; no downgrade; PCVR-session guard; pre-update settings backup |
 | Installed updaters | v1.1.37, v1.2.0-beta.1, v1.2.1, v1.2.2 read only `/releases/latest` and therefore see only Stable releases; they get the selector with the next Stable release |
 | Version | unchanged: `1.2.2` (`1.2.2+dev` in development builds) |
-| Pending | HW-033 (live channel / update checks, needs published prereleases), REL-011 (channel-aware workflows on `beta` and `main` before their first release) |
+| Promoted | REL-011: release tooling and workflows on `main` (PR #33, merge `47861fb`), `beta` (`dac8aa4`) and `experimental` (`0512be8`) |
+| Pending | HW-033 (live channel / update checks, needs published prereleases); REL-013 (promote the three-channel packaging pipeline, REL-012, and the README banners to `beta` and `main`) |
 
 ## v1.2.2 release (2026-11-29, developer-authorized)
 
@@ -111,9 +112,21 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 - **Tests:** `ReleaseVersionTests.TheTestedAssemblyIsADevelopmentBuild`, `ReleaseWorkflowTests` (props, installer script, Inno script).
 
 ### REL-011 · Channel-aware workflows on `beta` and `main` before their first release
-- **Priority / Status:** P1 · PLANNED · needs owner authorization (promotion)
+- **Priority / Status:** P1 · COMPLETED (2026-11-29, owner-authorized): PR [#33](https://github.com/Eliminater74/MetaQuestTrayTool/pull/33) merged into `main` as `47861fb` (CI and CodeQL passed on the PR), carried forward to `beta` (`dac8aa4`) and `experimental` (`0512be8`); `git show origin/main:.github/workflows/release.yml` and the `beta` copy call `Resolve-ReleaseChannel.ps1`
 - **Description:** A tag runs the `release.yml` of the tagged commit. `beta` and `main` still carry the previous workflow (CI and CodeQL only for `main`; any tag published as Latest), so a Beta or Stable tag there would bypass the channel rules. Before the first Beta or the next Stable release, promote the tooling and workflow commits `c9faaa1` (`Directory.Build.props`, `scripts/Resolve-ReleaseChannel.ps1`, `scripts/Set-ReleaseVersion.ps1`, `scripts/build-installer.ps1`, `installer/MetaQuestTrayTool.iss`) and `92042e0` (`.github/workflows`) to `beta` and `main` — they contain neither the monitor-sleep nor the updater code — or promote the whole release-channel work.
 - **Acceptance:** `git show origin/beta:.github/workflows/release.yml` and the same for `main` contain `Resolve-ReleaseChannel.ps1`; CI runs on a push to `beta`.
+
+### REL-012 · One build, package and publish pipeline for all three channels
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · development installers built for all three channels · first live release run pending · on `experimental`
+- **Gaps found (audit 2026-11-29):** one shared `publish\win-x64` and `dist\` for every channel and development build; no branch, clean-tree or `-Channel` check; installers could not be test-packaged for another channel without editing `Directory.Build.props`; `installer\WHATSNEW.txt` (tracked) rewritten by every build; release notes and Setup's "What's new" built by two implementations; Stable not named in Setup; releases created public and filled afterwards.
+- **Implementation:** `build-installer.ps1 -Channel Stable|Beta|Experimental [-OfficialRelease]` is the one script. Official builds: channel's branch (or a tag commit on `origin/<branch>`), clean tree, version = props, Release configuration, output `publish\<channel>\` and `dist\<channel>\`. Development builds: `+dev.<branch>.<commit>[.dirty]`, `-dev.exe`, `publish\development\<channel>\`, `dist\development\`, `-Version` override for packaging tests, `-OutputRoot` for isolated folders, `-PlanOnly`. Checks tray, overlay and ADB presence, product and numeric file versions of both executables and Setup, no symbols. `scripts\New-ReleaseNotes.ps1` makes both the release body and the "What's new" page from the version's own CHANGELOG section (Known issues required for prereleases; prerelease and development notices). Setup names every channel; one AppId. `release.yml` builds with `-Channel … -OfficialRelease`, then creates a draft, verifies both assets on GitHub (names, state, size, digest = local SHA-256), publishes (Stable Latest, prereleases never), and checks the public list the updater reads. CI checks the README branch banner (`scripts\Test-BranchReadme.ps1`) and plans all three channels. The app offers, once, the channel of a prerelease installed by hand (default No).
+- **Validated locally (2026-11-29):** development installers `MetaQuestTrayTool-Setup-1.2.2-dev.exe`, `…-1.3.0-beta.1-dev.exe` and `…-1.3.0-experimental.1-dev.exe` built with ISCC into an isolated folder from version overrides (props unchanged); versions and labels inspected; nothing installed. Not validated: an official (`-OfficialRelease`) build outside a tag checkout, the draft-first publish against GitHub, an in-app update from a published prerelease (HW-033).
+- **Tests:** `ReleasePipelineTests`, `InstalledChannelOfferTests`, `ReleaseWorkflowTests`.
+
+### REL-013 · Promote the three-channel pipeline and the README banners to `beta` and `main`
+- **Priority / Status:** P1 · PLANNED · needs owner authorization (promotion)
+- **Description:** REL-012's infrastructure commit `90d34fe` (workflows, `scripts\`, `installer\`) contains no application code and must reach `beta` and `main` before their next release, together with each branch's README banner (the CI banner check fails a branch without its banner). Proposed: one pull request into `main` with the infrastructure commit and the Stable banner, carried forward to `beta` (Beta banner) and `experimental` as in REL-011. The one-time channel offer is application code and stays on `experimental` until the update-channel feature is promoted.
+- **Acceptance:** CI, including `Test-BranchReadme.ps1`, passes on `main` and `beta`; `scripts\build-installer.ps1 -Channel Stable -PlanOnly` works on `main`.
 
 ### REL-008 · Setup closes every adb.exe before install / uninstall
 - **Priority / Status:** P1 · AUTOMATED TESTS PASSED · shipped in v1.2.2 · HW pending

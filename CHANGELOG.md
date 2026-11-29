@@ -18,6 +18,9 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 - The updater also checks the release's `.sha256.txt` file against GitHub's digest before downloading. This is an integrity check; installers are still not code-signed.
 - Builds made outside the Release workflow say "development build — not an official release" (About, Tray Tool, log, support bundles), and locally built installers are named `…-dev.exe`.
 - Support bundles include `updates.txt` (installed build and channel, selected channel, last check and why releases were skipped).
+- If you install a Beta or Experimental build by hand while your update channel would not offer its later builds, the tray asks once whether to switch to that build's channel (default No). Nothing changes unless you choose Yes.
+- **One packaging pipeline for all three channels.** Every installer is an optimized Release build made by the same script; official Stable, Beta and Experimental installers are built only from their own branch with a clean tree, into separate `dist\stable\`, `dist\beta\` and `dist\experimental\` folders (development builds into `dist\development\`). Setup names the channel in its title (for example "Meta Quest Tray Tool 1.3.0-beta.1 (Beta)") and Beta and Experimental installers explain that they are prereleases. Setup's "What's new" page and the GitHub release notes are generated from the same CHANGELOG section of that exact version; Beta and Experimental notes always list their known issues.
+- Releases are uploaded as drafts and published only after both installer and checksum are verified on GitHub, so the in-app updater never sees a release with missing assets.
 
 ## [1.2.2] - 2026-11-29
 

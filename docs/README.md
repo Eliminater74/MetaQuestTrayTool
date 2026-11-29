@@ -19,6 +19,7 @@
 | [BRANCHING-STRATEGY.md](BRANCHING-STRATEGY.md) | **Branches** — `main` (Stable), `beta`, `experimental`; promotion, hotfix propagation, recovery, protection recommendations |
 | [UPDATE-SYSTEM.md](UPDATE-SYSTEM.md) | **In-app updater** — channel setting, release discovery, verification, install safeguards, older updaters, downgrades |
 | [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) | **Release procedure** for the owner and agents (publishing needs owner authorization) |
+| [channels/](channels/) | Per-channel pages for users: [Stable](channels/STABLE.md), [Beta](channels/BETA.md), [Experimental](channels/EXPERIMENTAL.md) (download, expectations, reporting bugs, returning to Stable), and the [README banners](channels/README-BANNERS.md) of each branch |
 | [research/ADVANCED-PCVR-BASELINE.md](research/ADVANCED-PCVR-BASELINE.md) | Advanced headset performance research baseline, Pyrowave reference commit, and what is not imported |
 | [../README.md](../README.md) | User guide, download, and feature inventory |
 | [wiki/](wiki/) | GitHub Wiki source (user guide, troubleshooting, videos) |

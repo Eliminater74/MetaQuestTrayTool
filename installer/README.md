@@ -24,30 +24,46 @@ SHA-256 digest before running it.
 
 ### 2. Run the build script
 
-From the repo root:
+`scripts\build-installer.ps1` is the one build and packaging script for every channel. Every installer is an
+optimized, self-contained win-x64 **Release** build; Stable, Beta and Experimental are distribution channels, not
+compiler configurations. The channel comes from the version (`X.Y.Z`, `X.Y.Z-beta.N`, `X.Y.Z-experimental.N`).
 
-```powershell
-.\scripts\build-installer.ps1
-```
+| Build | Command | Rules | Output |
+| --- | --- | --- | --- |
+| Official Stable | `.\scripts\build-installer.ps1 -Channel Stable -OfficialRelease` | Release workflow only: branch `main` (or a tag commit on `origin/main`), clean tree, version = `Directory.Build.props` | `publish\stable\`, `dist\stable\MetaQuestTrayTool-Setup-1.3.0.exe` |
+| Official Beta | `.\scripts\build-installer.ps1 -Channel Beta -OfficialRelease` | same, branch `beta` | `publish\beta\`, `dist\beta\MetaQuestTrayTool-Setup-1.3.0-beta.1.exe` |
+| Official Experimental | `.\scripts\build-installer.ps1 -Channel Experimental -OfficialRelease` | same, branch `experimental` | `publish\experimental\`, `dist\experimental\MetaQuestTrayTool-Setup-1.3.0-experimental.1.exe` |
+| Development | `.\scripts\build-installer.ps1` | any branch, uncommitted changes allowed | `publish\development\<channel>\`, `dist\development\MetaQuestTrayTool-Setup-<version>-dev.exe` |
+| Packaging test | `.\scripts\build-installer.ps1 -Version 1.3.0-beta.1 -OutputRoot artifacts\packaging-test` | development build of any supported version; `Directory.Build.props` is not changed | under the given folder |
+| Plan only | add `-PlanOnly` to any of the above | validates everything, prints the plan as JSON, builds nothing | — |
 
-Output:
+Each installer gets a `.sha256.txt` checksum next to it. Every build empties its own publish folder first, so files
+from different channels or builds never mix; the older `publish\win-x64\` and `dist\*.exe` files are not touched.
 
-- Published app: `publish\win-x64\`
-- Installer: `dist\MetaQuestTrayTool-Setup-<version>-dev.exe`
-- Checksum: `dist\MetaQuestTrayTool-Setup-<version>-dev.exe.sha256.txt`
+A **development build** reports `<version>+dev.<branch>.<commit>[.dirty]` as the product version of both executables
+(`-DevelopmentBuildLabel` names it differently), the app says "development build — not an official release", Setup
+shows "(development build)" and a notice, and the file name ends in `-dev.exe`.
 
-A local build is a **development build**: both executables report `<version>+dev` as their product version, the
-app says "development build — not an official release", and Setup shows "(development build)". Only the Release
-workflow runs `build-installer.ps1 -OfficialRelease`, which produces the official
-`MetaQuestTrayTool-Setup-<version>.exe`. The version must be `X.Y.Z`, `X.Y.Z-beta.N` or `X.Y.Z-experimental.N`
-(`scripts\Resolve-ReleaseChannel.ps1`); Setup's displayed name shows the channel for Beta and Experimental builds
-(`Meta Quest Tray Tool 1.3.0-beta.1 (Beta)`). The script checks that the tray and overlay executables carry the
-expected product and file versions.
+The script checks, for every build: the version and channel (`scripts\Resolve-ReleaseChannel.ps1`), that `-Channel`
+matches the version, that the tray (also the session helper), the overlay companion and the bundled ADB are present,
+that both executables carry exactly the expected product and numeric file versions, that no `.pdb` or other
+development artifact is in the package, and that Setup's own file version is numeric `X.Y.Z.0`.
+
+### What Setup shows
+
+- Title and pages: `Meta Quest Tray Tool 1.3.0 (Stable)`, `… 1.3.0-beta.1 (Beta)`, `… 1.3.0-experimental.1 (Experimental)`.
+- The "What's new" page is generated for exactly that version by `scripts\New-ReleaseNotes.ps1` (the same text as
+  the GitHub release notes). Beta and Experimental builds start with a prerelease notice (it installs over the
+  existing app, keeps settings, does not change the update channel, how to return to Stable); development builds
+  start with a development-build notice.
+- All channels install as the same application: one AppId, one folder, one Start Menu entry, one uninstall entry.
+  Upgrading between channels keeps `%AppData%\MetaQuestTrayTool\` (settings, profiles, global configuration, ADB
+  settings, update preference), start-with-Windows and elevation choices, and the single-instance rules.
 
 Optional flags:
 
 ```powershell
-.\scripts\build-installer.ps1 -SkipPublish   # reuse last publish\ (its versions are checked)
+.\scripts\build-installer.ps1 -SkipPublish   # reuse this build's publish folder (its versions are checked)
 .\scripts\build-installer.ps1 -DevelopmentBuildLabel dev.experimental.abc1234   # name the development build
 ```
 

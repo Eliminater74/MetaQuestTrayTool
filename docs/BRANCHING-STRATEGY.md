@@ -26,6 +26,11 @@ left as it is.
 The monitor-sleep work (WIN-009, HW-032 pending) is therefore on `experimental` only. The local `main` was moved
 back to `origin/main` after `experimental` held those commits, so a plain `git push` from `main` cannot publish them.
 
+The channel-aware release tooling and workflows were then promoted on their own (REL-011, owner-authorized):
+pull request [#33](https://github.com/Eliminater74/MetaQuestTrayTool/pull/33) carried `c9faaa1` and `92042e0` as
+`ce477a1` and `1a7c007` into `main` (merge `47861fb`), and `main` was merged forward into `beta` (`dac8aa4`) and
+`experimental` (`0512be8`). All three branches now run the same channel-aware CI, CodeQL and Release workflows.
+
 ## Development flow
 
 ```
@@ -98,10 +103,28 @@ CI and CodeQL run on pushes and pull requests for all three branches (`.github/w
 `.github/workflows/codeql.yml`). CodeQL's weekly schedule runs on `main` only, because GitHub runs scheduled
 workflows on the default branch; `beta` and `experimental` are scanned on every push and pull request.
 
-**Workflow files travel with the branch.** A push, pull request or tag runs the workflow files of that commit.
-Until the channel-aware workflows are promoted to `beta` and `main`, those branches still run the previous versions
-(CI and CodeQL only for `main`, and a release workflow that would publish any tag as Latest). Do not tag a Beta or
-Stable release from a commit that does not contain the channel-aware `release.yml`.
+**Workflow files travel with the branch.** A push, pull request or tag runs the workflow files of that commit, so a
+release is governed by the `release.yml` and scripts in its own tagged commit. Before tagging, check that the commit
+contains the current release tooling (RELEASE-CHECKLIST.md step 1). Release infrastructure (workflows, `scripts/`,
+`installer/`, `Directory.Build.props`) is kept in commits of its own, separate from application features, so it can
+be promoted to `beta` and `main` without promoting unfinished features.
+
+## The README on each branch
+
+`README.md` is shared, except for a short banner at the top that names the branch and its channel:
+
+```markdown
+<!-- release-channel-banner: experimental -->
+> **You are on the `experimental` branch — the Experimental channel.** …
+<!-- /release-channel-banner -->
+```
+
+`main` carries the Stable banner, `beta` the Beta banner, `experimental` the Experimental banner; each links to its
+page in [docs/channels/](channels/). CI (`scripts/Test-BranchReadme.ps1`) fails a push to, or a pull request into, a
+permanent branch whose README names another branch. A promotion merges the source README, so **after merging
+`experimental` → `beta` or `beta` → `main`, put the target branch's banner back** before opening or merging the
+pull request (the banner texts are in [channels/README-BANNERS.md](channels/README-BANNERS.md)). A hotfix carried
+forward (`main` → `beta` → `experimental`) keeps each branch's own banner the same way.
 
 ## Branch protection (recommendation, not applied)
 

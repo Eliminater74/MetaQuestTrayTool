@@ -212,10 +212,13 @@ Experimental prerelease exists; nothing here requires installing several prerele
 | 10 | About and a support bundle | About shows version, build channel and selected channel; `updates.txt` and `summary.txt` show installed build, its channel and the selected channel; no tokens | Channel missing or wrong |
 | 11 | Disconnect the network, Check now | "Could not check for updates … This does not mean you are up to date." | "You are on the latest version" |
 | 12 | After a prerelease is published | `releases/latest` still points to the newest Stable release; the prerelease page says it is a prerelease; a v1.2.2 install's own Check for updates does not offer it | Latest changed to the prerelease; v1.2.2 offers it |
-| 13 | Release workflow on that prerelease tag | Run log: channel, branch and ancestry check passed, `prerelease true`, `make_latest false`, "GitHub Latest did not change" | Any check skipped or Latest changed |
+| 13 | Release workflow on that prerelease tag | Run log: channel, branch and ancestry check passed, draft created and both assets verified, `prerelease true`, `make_latest false`, "GitHub Latest did not change", "Visible to the updater's release list with both assets" | Any check skipped, Latest changed, or the release was public before its assets were verified |
+| 14 | On a Stable install, run the published Beta or Experimental Setup by hand | Setup's title shows the channel, "What's new" starts with the prerelease notice; after Setup the tray asks once "Switch the update channel to Beta?" (default No); No keeps Stable and is not asked again for that version; settings and profiles kept | Channel changes without Yes; asked at every start; two installed copies |
+| 15 | Compare the downloaded installer with its release | `Get-FileHash` equals the `.sha256.txt` and GitHub's digest; the installer's version resource and the installed `MetaQuestTrayTool.exe` product version are exactly the release version (no `+dev`) | Mismatch |
 
 Nothing in HW-033 has been run yet. Steps 1–3, 7, 10 and 11 can be run with a development build before any
-prerelease is published (they need no newer release).
+prerelease is published (they need no newer release). Development installers for all three channels were built and
+inspected locally on 2026-11-29 (REL-012); none was installed.
 
 ## Unsupported or not claimed
 

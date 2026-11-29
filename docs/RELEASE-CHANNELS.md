@@ -106,6 +106,55 @@ Each release has exactly two assets:
 The updater offers the highest eligible release that is strictly newer than the installed build. Changing the
 channel never installs anything by itself and never downgrades. Details: [UPDATE-SYSTEM.md](UPDATE-SYSTEM.md).
 
+## One pipeline for every channel
+
+There is one application and one build and packaging implementation for all three channels:
+
+| | Stable | Beta | Experimental |
+| --- | --- | --- | --- |
+| Branch | `main` | `beta` | `experimental` |
+| Example version | `1.3.0` | `1.3.0-beta.1` | `1.3.0-experimental.1` |
+| Build | optimized Release | optimized Release | optimized Release |
+| Official build command (Release workflow) | `build-installer.ps1 -Channel Stable -OfficialRelease` | `… -Channel Beta -OfficialRelease` | `… -Channel Experimental -OfficialRelease` |
+| Output | `dist\stable\` | `dist\beta\` | `dist\experimental\` |
+| Setup shows | `Meta Quest Tray Tool 1.3.0 (Stable)` | `… 1.3.0-beta.1 (Beta)` + prerelease notice | `… 1.3.0-experimental.1 (Experimental)` + prerelease notice |
+| Release notes | its own CHANGELOG section | its own section, with `### Known issues` | its own section, with `### Known issues` |
+| GitHub release | normal, Latest | prerelease, never Latest | prerelease, never Latest |
+| In-app download and install | yes | yes | yes |
+
+Stable, Beta and Experimental are distribution channels, not compiler configurations; no channel is a Debug build.
+Development builds (anything not made by the Release workflow) go to `dist\development\` with a `-dev` installer name
+and `+dev…` product version. Every channel installs as the same application (one AppId, one install folder, one
+uninstall entry, one tray), so moving between channels is an ordinary upgrade that keeps settings, profiles, global
+configuration, ADB settings, the update preference, start-with-Windows and elevation choices.
+
+## Changelog and release notes
+
+One `CHANGELOG.md` per branch is the only source of release notes. Each release has its own section:
+`## [1.3.0]`, `## [1.3.0-beta.1]`, `## [1.3.0-experimental.1]`. `scripts/New-ReleaseNotes.ps1` turns exactly the
+tagged version's section into both the GitHub release body and Setup's "What's new" page, so the installer and the
+release always say the same thing and another version's or another channel's notes cannot be published by mistake.
+
+- **Stable** sections describe production-ready changes. They contain only what is in the released commit.
+- **Beta** sections describe the features under validation and **must** have a `### Known issues` heading (it may say
+  "None known."), listing open problems and the hardware acceptance items (HW-0xx) still pending.
+- **Experimental** sections describe early implementations and **must** have `### Known issues`, listing incomplete
+  features, known problems and pending validation.
+- Never describe untested features as validated; a feature waiting for hardware acceptance says so.
+- Work not yet released stays under `## [Unreleased]` on the branch where it exists. Development installers use that
+  section.
+- Prerelease notes automatically start with a notice that the build is a prerelease, who is offered it, and how to
+  return to Stable.
+
+## Downloads
+
+- **Stable:** `https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest` always opens the newest Stable
+  release (Latest is never a prerelease), so README badges and links built on it never send Stable users to a
+  prerelease. The shields.io "Latest release" badge excludes prereleases by default.
+- **Beta / Experimental:** there is no GitHub "latest prerelease" link. The README and [docs/channels/](channels/)
+  link a specific prerelease's page only after it is published, and say "not yet available" until then.
+- Each branch's README names its own channel ([BRANCHING-STRATEGY.md](BRANCHING-STRATEGY.md#the-readme-on-each-branch)).
+
 ## Installed build versus selected channel
 
 - The **installed build's channel** comes from its own version (`1.3.0-experimental.2` is an Experimental build).
