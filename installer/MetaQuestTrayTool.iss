@@ -13,6 +13,28 @@
   #define PublishDir "..\publish\win-x64"
 #endif
 
+; Release channel of this build: Stable, Beta or Experimental (scripts/build-installer.ps1 passes it from the version).
+#ifndef MyAppChannel
+  #define MyAppChannel "Stable"
+#endif
+
+; Set by scripts/build-installer.ps1 for every build that is not an official release (no -OfficialRelease):
+; the Setup file name gets "-dev" and the displayed name says "development build", so it cannot pass for a
+; published installer.
+#ifdef MyAppDevelopmentBuild
+  #define MyAppOutputSuffix "-dev"
+  #define MyAppBuildLabel " (development build)"
+#else
+  #define MyAppOutputSuffix ""
+  #define MyAppBuildLabel ""
+#endif
+
+#if MyAppChannel == "Stable"
+  #define MyAppChannelLabel ""
+#else
+  #define MyAppChannelLabel " (" + MyAppChannel + ")"
+#endif
+
 #define MyAppName "Meta Quest Tray Tool"
 #define MyAppPublisher "Eliminater74"
 #define MyAppExeName "MetaQuestTrayTool.exe"
@@ -23,7 +45,7 @@
 AppId={#MyAppId}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppVerName={#MyAppName} {#MyAppVersion}
+AppVerName={#MyAppName} {#MyAppVersion}{#MyAppChannelLabel}{#MyAppBuildLabel}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppUrl}
 AppSupportURL={#MyAppUrl}
@@ -35,7 +57,7 @@ LicenseFile=..\installer\LICENSE.txt
 ; Generated from CHANGELOG.md by scripts/build-installer.ps1 (see what's new before install).
 InfoBeforeFile=..\installer\WHATSNEW.txt
 OutputDir=..\dist
-OutputBaseFilename=MetaQuestTrayTool-Setup-{#MyAppVersion}
+OutputBaseFilename=MetaQuestTrayTool-Setup-{#MyAppVersion}{#MyAppOutputSuffix}
 SetupIconFile=..\src\MetaQuestTrayTool\Resources\Icons\App.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
@@ -58,6 +80,8 @@ VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion={#MyAppFileVersion}
+; Text form keeps the prerelease label (1.3.0-beta.1); the numeric fields above cannot hold it.
+VersionInfoProductTextVersion={#MyAppVersion}{#MyAppChannelLabel}{#MyAppBuildLabel}
 VersionInfoCopyright=Copyright (C) Eliminater74
 
 [Languages]
