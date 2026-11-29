@@ -403,10 +403,9 @@ public partial class App : System.Windows.Application
             }
         }
 
-        if (Settings.Current.Tray.CheckForUpdatesOnStart)
-        {
-            _ = CheckForUpdatesOnStartAsync();
-        }
+        // First, once per installed prerelease: offer its own update channel (never switched silently). Then the
+        // optional start-up update check, so it uses whatever channel the user chose.
+        _ = OfferChannelThenCheckForUpdatesAsync(Settings.Current.Tray.CheckForUpdatesOnStart);
 
         TryApplyStartupHdrPolicy();
         ScheduleOpenMetaHorizonLinkOnStart();
@@ -475,11 +474,25 @@ public partial class App : System.Windows.Application
         });
     }
 
-    private async Task CheckForUpdatesOnStartAsync()
+    private async Task OfferChannelThenCheckForUpdatesAsync(bool checkForUpdates)
     {
         try
         {
             await Task.Delay(2500).ConfigureAwait(false);
+            await Updates.OfferInstalledBuildChannelAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Update channel offer failed: {ex.Message}");
+        }
+
+        if (!checkForUpdates)
+        {
+            return;
+        }
+
+        try
+        {
             await Updates.CheckInteractivelyAsync(owner: null, quietIfUpToDate: true).ConfigureAwait(false);
         }
         catch (Exception ex)

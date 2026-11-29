@@ -623,6 +623,8 @@ public sealed class SettingsService
 
                 settings.Tray.SelectedUpdateChannel = localChannel;
             }
+
+            settings.Tray.InstalledChannelOfferShownFor = current.Tray?.InstalledChannelOfferShownFor;
         }
         else if (settings.Tray.NormalizeUpdateChannel() is { } unknownChannel)
         {

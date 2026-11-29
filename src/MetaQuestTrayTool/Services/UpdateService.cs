@@ -225,6 +225,51 @@ public sealed class UpdateService
                       + $"Installed build: {Installed.Describe()}. Nothing is installed until you accept an offered update.");
     }
 
+    /// <summary>
+    /// Once per installed prerelease (for example a Beta Setup run by hand over a Stable install): if the selected
+    /// update channel would not offer that build's later releases, ask whether to switch to the build's own channel.
+    /// Default No; the channel changes only on Yes. Not asked during a PCVR session or game profile (asked at a later
+    /// start instead), and never for development builds.
+    /// </summary>
+    public async Task OfferInstalledBuildChannelAsync()
+    {
+        var tray = _app.Settings.Current.Tray;
+        var installed = Installed;
+        var selected = tray.SelectedUpdateChannel;
+        if (UpdateChannelPresenter.InstalledChannelToOffer(installed, selected, tray.InstalledChannelOfferShownFor) is not { } offered)
+        {
+            return;
+        }
+
+        if (!UpdateInstallGuard.CanInstallNow(GatherInstallContext(), out var busy))
+        {
+            _app.Log.Info($"Update channel offer for {installed.Describe()} postponed to a later start: {busy}");
+            return;
+        }
+
+        await _app.Dispatcher.InvokeAsync(() =>
+        {
+            // Recorded before asking, so a crash or a closed dialog does not bring the question back every start.
+            tray.InstalledChannelOfferShownFor = installed.Label;
+            _app.Settings.Save();
+            var answer = System.Windows.MessageBox.Show(
+                UpdateChannelPresenter.OfferInstalledChannel(installed, selected, offered),
+                App.AppName,
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question,
+                MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes || tray.SelectedUpdateChannel != selected)
+            {
+                _app.Log.Info($"Update channel stays {ReleaseChannels.DisplayName(tray.SelectedUpdateChannel)} (offered {ReleaseChannels.DisplayName(offered)} for {installed.Describe()}).");
+                return;
+            }
+
+            tray.SelectedUpdateChannel = offered;
+            _app.Settings.Save();
+            OnUpdateChannelChanged(selected, offered);
+        });
+    }
+
     /// <summary>Current PCVR session / game profile state for <see cref="UpdateInstallGuard"/>.</summary>
     private UpdateInstallContext GatherInstallContext()
     {

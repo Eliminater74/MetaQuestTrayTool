@@ -33,6 +33,45 @@ public static class UpdateChannelPresenter
     }
 
     /// <summary>
+    /// The channel to offer once after a prerelease was installed by hand (for example a Beta Setup run over a Stable
+    /// install) while the selected channel would not offer that channel's later builds. Null when there is nothing to
+    /// offer: Stable builds, development builds (not releases), builds already on an eligible channel, or a version
+    /// that was already offered.
+    /// </summary>
+    public static ReleaseChannel? InstalledChannelToOffer(InstalledBuild installed, ReleaseChannel selected, string? offeredFor)
+    {
+        ArgumentNullException.ThrowIfNull(installed);
+        if (installed.IsDevelopmentBuild
+            || installed.Channel is not { } build
+            || !ReleaseChannels.IsPrerelease(build)
+            || ReleaseChannels.IsEligible(selected, build)
+            || string.Equals(offeredFor?.Trim(), installed.Label, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return build;
+    }
+
+    /// <summary>The one-time offer; the user must answer Yes (default No) to change the channel.</summary>
+    public static string OfferInstalledChannel(InstalledBuild installed, ReleaseChannel selected, ReleaseChannel offered)
+    {
+        ArgumentNullException.ThrowIfNull(installed);
+        var name = ReleaseChannels.DisplayName(offered);
+        var current = ReleaseChannels.DisplayName(selected);
+        var next = installed.Version is { } version
+            ? new ReleaseVersion(version.Major, version.Minor, version.Patch, selected, selected == ReleaseChannel.Stable ? 0 : 1).Tag
+            : "the next release";
+        return $"This PC runs Meta Quest Tray Tool v{installed.Label}, a {name} build, but your update channel is {current}.\n\n"
+               + $"On {current}, Check for updates will not offer newer {name} builds; it offers only the next {current} release "
+               + $"that is newer than this one ({next} or later).\n\n"
+               + $"Switch the update channel to {name}?\n\n"
+               + ReleaseChannels.Description(offered) + "\n\n"
+               + $"No keeps {current}. Nothing is installed either way, and you can change the channel at any time on "
+               + "Tray Tool → Update channel. This question is asked once for this version.";
+    }
+
+    /// <summary>
     /// Shown after the selection changed when the installed build is not on the new channel (for example an
     /// Experimental build with Stable selected). Null when the installed build is eligible on the new channel.
     /// </summary>

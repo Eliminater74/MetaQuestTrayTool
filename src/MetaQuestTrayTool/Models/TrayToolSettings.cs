@@ -37,6 +37,14 @@ public sealed class TrayToolSettings
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string? UpdateChannel { get; set; } = nameof(ReleaseChannel.Stable);
 
+    /// <summary>
+    /// Installed version (for example 1.3.0-beta.1) for which the tray already offered to switch the update channel to
+    /// that build's own channel. The offer appears once per installed prerelease and never changes the channel without
+    /// the user's Yes. Per PC; an import keeps this PC's value.
+    /// </summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string? InstalledChannelOfferShownFor { get; set; }
+
     /// <summary>The selected channel; anything missing or unrecognized is Stable.</summary>
     [JsonIgnore]
     public ReleaseChannel SelectedUpdateChannel
