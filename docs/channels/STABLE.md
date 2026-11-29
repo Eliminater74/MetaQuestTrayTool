@@ -21,7 +21,7 @@ are offered only Stable releases. Every installed version back to v1.1.37 reache
 
 ## Trying Beta or Experimental
 
-Builds that include **Tray Tool → Update channel** let you opt into **Beta** (upcoming releases, may have unresolved
+Builds that include **Tray Tool → Update channel** (currently from the `experimental` branch) let you opt into **Beta** (upcoming releases, may have unresolved
 issues) or **Experimental** (development builds, may be incomplete). Opting in asks for confirmation and installs
 nothing by itself. See [BETA.md](BETA.md) and [EXPERIMENTAL.md](EXPERIMENTAL.md). Until a Stable release includes the
 selector, a prerelease can be installed by downloading its Setup from its release page.

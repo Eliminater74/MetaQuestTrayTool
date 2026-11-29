@@ -46,4 +46,17 @@ One script builds every channel ([installer/README.md](installer/README.md)):
 Official installers (`-Channel <Stable|Beta|Experimental> -OfficialRelease`) are built only by the Release workflow
 from a tag on the channel's branch ([docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md)).
 
+## Documentation
+
+Release and contributor documentation is identical on `main`, `beta` and `experimental`; `README.md`, `CHANGELOG.md`
+and planning files are branch-specific ([docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md#shared-and-branch-specific-documentation)).
+Each version's release notes are its own `## [<version>]` section in `CHANGELOG.md`; Beta and Experimental sections
+need `### Known issues` ([docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md#changelog-and-release-notes)).
+
+## Scratch files
+
+Never delete files with wildcards or recursive cleanups in `TEMP\`, `artifacts\`, `publish\`, `dist\` or anywhere
+outside your own work: those git-ignored folders hold the owner's own files. Delete only files you created, by exact
+path, or keep scratch work in a folder of your own and remove that folder by name.
+
 Security issues: report them privately through the repository's GitHub security-advisory process.

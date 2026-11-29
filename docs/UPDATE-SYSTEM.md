@@ -7,6 +7,13 @@ How the in-app updater finds, verifies and installs releases on each channel. Ch
 `TrayToolUpdateChannelLayoutTests`, `ReleaseWorkflowTests`, plus the legacy `NumericReleasePolicyTests` and
 `UpdateInstallerTrustTests`.
 
+> **Where this is available.** The in-app **Update channel** selector, the channel-aware updater described here
+> and the build-identity display ("development build" in About and on the Tray Tool page) are implemented on the
+> `experimental` branch and reach Beta and Stable when that feature is promoted. Builds from `main` and `beta`
+> today (the v1.2.2 application) use the earlier updater: it reads GitHub's Latest release only, so it is offered
+> Stable releases only (see [Existing installs](#existing-installs-v1137--v122)). The release pipeline (packaging,
+> checksums, prerelease classification, GitHub Latest protection) is the same on all three branches.
+
 ## Settings
 
 **Tray Tool → Update channel**, next to "Check for updates on start" and "Also check while running":

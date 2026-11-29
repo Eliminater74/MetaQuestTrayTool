@@ -15,7 +15,9 @@ step-by-step procedure in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md). Establis
 Stable is a channel name; its permanent branch is `main`, which stays the GitHub default branch. `main` is not renamed.
 
 Stable is the default update channel for new installs and for every existing install. Nothing switches a user to
-Beta or Experimental except the user, on **Tray Tool → Update channel**, after a confirmation.
+Beta or Experimental except the user, on **Tray Tool → Update channel**, after a confirmation. That selector is
+implemented on the `experimental` branch and reaches Beta and Stable builds when the update-channel feature is
+promoted; builds without it (the v1.2.2 application on `main` and `beta`) receive Stable releases only.
 
 ## Release authority
 
@@ -93,7 +95,7 @@ Each release has exactly two assets:
 - Installers are **not code-signed** (SEC-005). The SHA-256 checksum proves the file is the one attached to the
   release, not who attached it.
 - Development builds (anything not built by the Release workflow) are named `…-dev.exe`, report `+dev` in their
-  product version, and show "development build" in Setup and in the app.
+  product version, and show "development build" in Setup (and, in builds from `experimental`, in the app).
 
 ## Update eligibility
 
@@ -120,7 +122,7 @@ There is one application and one build and packaging implementation for all thre
 | Setup shows | `Meta Quest Tray Tool 1.3.0 (Stable)` | `… 1.3.0-beta.1 (Beta)` + prerelease notice | `… 1.3.0-experimental.1 (Experimental)` + prerelease notice |
 | Release notes | its own CHANGELOG section | its own section, with `### Known issues` | its own section, with `### Known issues` |
 | GitHub release | normal, Latest | prerelease, never Latest | prerelease, never Latest |
-| In-app download and install | yes | yes | yes |
+| In-app download and install | yes | yes, with the Update channel selector | yes, with the Update channel selector |
 
 Stable, Beta and Experimental are distribution channels, not compiler configurations; no channel is a Debug build.
 Development builds (anything not made by the Release workflow) go to `dist\development\` with a `-dev` installer name
@@ -156,6 +158,8 @@ release always say the same thing and another version's or another channel's not
 - Each branch's README names its own channel ([BRANCHING-STRATEGY.md](BRANCHING-STRATEGY.md#the-readme-on-each-branch)).
 
 ## Installed build versus selected channel
+
+This applies to builds with the Update channel selector (currently from `experimental`).
 
 - The **installed build's channel** comes from its own version (`1.3.0-experimental.2` is an Experimental build).
 - The **selected update channel** is the user's preference.

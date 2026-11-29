@@ -11,10 +11,10 @@ promotion merge, replace the merged banner with the target branch's banner from 
 <!-- release-channel-banner: main -->
 > **Stable channel — the recommended release.** This default branch holds the code of the current Stable release.
 > Download the [latest Stable release](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest); installed
-> copies are offered new Stable releases in-app. Beta and Experimental builds for testers live on the
+> copies are offered new Stable releases in-app. Beta and Experimental builds for testers come from the
 > [`beta`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/beta) and
-> [`experimental`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/experimental) branches
-> ([release channels](docs/RELEASE-CHANNELS.md), [Stable channel](docs/channels/STABLE.md)).
+> [`experimental`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/experimental) branches and are published as
+> GitHub prereleases, never as the Latest release. Channels: [docs/channels/STABLE.md](docs/channels/STABLE.md).
 <!-- /release-channel-banner -->
 ```
 
@@ -23,10 +23,10 @@ promotion merge, replace the merged banner with the target branch's banner from 
 ```markdown
 <!-- release-channel-banner: beta -->
 > **You are on the `beta` branch — the Beta channel.** Completed features under community validation before they
-> become Stable; they may still have unresolved issues. Ordinary users should install the
-> [latest Stable release](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) from the default branch
-> [`main`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/main). Beta downloads, what to expect, reporting
-> bugs and returning to Stable: [docs/channels/BETA.md](docs/channels/BETA.md).
+> become Stable; they may still have unresolved issues. No Beta release has been published yet. Ordinary users should
+> install the [latest Stable release](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) from the
+> default branch [`main`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/main). Beta downloads, what to
+> expect, reporting bugs and returning to Stable: [docs/channels/BETA.md](docs/channels/BETA.md).
 <!-- /release-channel-banner -->
 ```
 

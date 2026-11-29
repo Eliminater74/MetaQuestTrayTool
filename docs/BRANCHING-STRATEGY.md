@@ -31,6 +31,11 @@ pull request [#33](https://github.com/Eliminater74/MetaQuestTrayTool/pull/33) ca
 `ce477a1` and `1a7c007` into `main` (merge `47861fb`), and `main` was merged forward into `beta` (`dac8aa4`) and
 `experimental` (`0512be8`). All three branches now run the same channel-aware CI, CodeQL and Release workflows.
 
+The three-channel packaging pipeline followed the same way (REL-013): pull request
+[#34](https://github.com/Eliminater74/MetaQuestTrayTool/pull/34) carried `90d34fe` as `625b8a6`, plus the Stable README
+banner, into `main` (merge `ec89e68`), then `main` was merged forward into `beta` and `experimental`. The shared
+release documentation was promoted with it (owner-authorized, documentation only).
+
 ## Development flow
 
 ```
@@ -108,6 +113,24 @@ release is governed by the `release.yml` and scripts in its own tagged commit. B
 contains the current release tooling (RELEASE-CHECKLIST.md step 1). Release infrastructure (workflows, `scripts/`,
 `installer/`, `Directory.Build.props`) is kept in commits of its own, separate from application features, so it can
 be promoted to `beta` and `main` without promoting unfinished features.
+
+## Shared and branch-specific documentation
+
+Release and contributor documentation is **identical on all three branches**, so a merge in either direction never
+conflicts on it. Where it describes something that exists only on one branch (today: the update-channel selector and
+the channel-aware updater on `experimental`), it says so explicitly. Shared files:
+
+`CLAUDE.md`, `CONTRIBUTING.md`, `installer/README.md`, `docs/RELEASE-CHANNELS.md`, `docs/BRANCHING-STRATEGY.md`,
+`docs/RELEASE-CHECKLIST.md`, `docs/UPDATE-SYSTEM.md`, `docs/SECURITY.md`, `docs/channels/*.md`, `docs/TODO/README.md`,
+`docs/wiki/Getting-Started.md`, `docs/wiki/Shell-and-Tray.md`.
+
+**Branch-specific** files describe only what that branch contains: `README.md` (banner, features, downloads),
+`CHANGELOG.md` (that branch's `[Unreleased]` work), `docs/README.md`, `docs/TODO/*` other than its README,
+`TODO.md`, `ROADMAP.md`, feature investigations and the wiki pages of unpromoted features. When a feature is
+promoted, its documentation moves with it and the shared files drop the "only on `experimental`" notes.
+
+Owner-authorized documentation-only changes to `main` may be committed directly and carried forward like a hotfix;
+CI, including the README banner check, runs on the push.
 
 ## The README on each branch
 

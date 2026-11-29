@@ -25,8 +25,8 @@ Beta, the tray asks once whether to switch; nothing changes unless you choose Ye
 
 ## Known issues and pending validation
 
-Each Experimental release lists them under **Known issues** in its notes. Work currently on this branch that is
-implemented with automated tests but **not hardware-validated**:
+Each Experimental release lists them under **Known issues** in its notes. Work currently on the `experimental`
+branch (and not on `beta` or `main`) that is implemented with automated tests but **not hardware-validated**:
 
 | Feature | Validation item |
 | --- | --- |
@@ -34,7 +34,7 @@ implemented with automated tests but **not hardware-validated**:
 | Update channels (Stable / Beta / Experimental selector, channel-aware updater) | HW-033 |
 
 The full list: [HARDWARE-ACCEPTANCE.md](../research/HARDWARE-ACCEPTANCE.md) and the CHANGELOG's `[Unreleased]` section on
-this branch.
+the `experimental` branch.
 
 ## Testing and useful diagnostics
 

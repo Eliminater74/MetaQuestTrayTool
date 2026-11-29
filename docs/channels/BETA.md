@@ -17,7 +17,9 @@ full, optimized builds of the same application, but they may still have unresolv
 
 ## Getting Beta updates in the app
 
-Choose **Tray Tool → Update channel → Beta** and confirm. Beta receives new Beta builds and Stable releases, never
+The **Update channel** setting is in builds that include the update-channel feature (currently Experimental builds;
+Beta and Stable builds once it is promoted). Builds without it receive Stable releases only, so install a Beta Setup
+by hand to try it. With the setting: choose **Tray Tool → Update channel → Beta** and confirm. Beta receives new Beta builds and Stable releases, never
 Experimental builds. If you installed a Beta Setup by hand while the channel was Stable, the tray asks once whether to
 switch to Beta; nothing changes unless you choose Yes.
 
@@ -26,8 +28,8 @@ switch to Beta; nothing changes unless you choose Yes.
 - Each Beta's release notes have a **Known issues** section: read it before installing.
 - Features may still be waiting for hardware acceptance (the HW items in
   [HARDWARE-ACCEPTANCE.md](../research/HARDWARE-ACCEPTANCE.md)); your results help them become Stable.
-- Updates are never installed during a PCVR session or a profiled game, and settings are backed up to
-  `%AppData%\MetaQuestTrayTool\update-backups` before Setup runs.
+- With the channel-aware updater, updates are never installed during a PCVR session or a profiled game, and
+  settings are backed up to `%AppData%\MetaQuestTrayTool\update-backups` before Setup runs.
 
 ## Reporting bugs
 
@@ -38,7 +40,7 @@ Link cable, Steam Link, Virtual Desktop), and a support ZIP (**Info → Export s
 
 ## Returning to Stable
 
-Choose **Tray Tool → Update channel → Stable (Recommended)**. Your Beta build stays installed — the app never
+In builds with the Update channel setting, choose **Tray Tool → Update channel → Stable (Recommended)**. Your Beta build stays installed — the app never
 downgrades — and you are offered the next Stable release that is newer than it. To go back to an older Stable right
 away, export your settings first (Advanced → Export settings…), then install that Stable Setup by hand (see
 [UPDATE-SYSTEM.md](../UPDATE-SYSTEM.md#switching-back-to-stable-and-downgrades)).

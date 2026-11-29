@@ -41,8 +41,9 @@ Each installer gets a `.sha256.txt` checksum next to it. Every build empties its
 from different channels or builds never mix; the older `publish\win-x64\` and `dist\*.exe` files are not touched.
 
 A **development build** reports `<version>+dev.<branch>.<commit>[.dirty]` as the product version of both executables
-(`-DevelopmentBuildLabel` names it differently), the app says "development build — not an official release", Setup
-shows "(development build)" and a notice, and the file name ends in `-dev.exe`.
+(`-DevelopmentBuildLabel` names it differently; Explorer → Properties → Details shows it), Setup shows
+"(development build)" and a notice, the file name ends in `-dev.exe`, and builds from `experimental` also say
+"development build — not an official release" in About and on the Tray Tool page.
 
 The script checks, for every build: the version and channel (`scripts\Resolve-ReleaseChannel.ps1`), that `-Channel`
 matches the version, that the tray (also the session helper), the overlay companion and the bundled ADB are present,

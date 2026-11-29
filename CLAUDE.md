@@ -43,3 +43,18 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. The rules below are the ones the 
   MASTER-TODO table in the same change, and never mark hardware items as verified without a real test.
 - Development builds go to their own `publish\dev-<name>` folder; never overwrite another development build or a
   published installer, and do not launch the app unless asked.
+- Release and contributor docs are identical on all three branches; `README.md`, `CHANGELOG.md`, `docs/README.md`
+  and planning files are branch-specific and describe only what that branch contains
+  ([docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md#shared-and-branch-specific-documentation)).
+
+## Deleting files
+
+- **Never delete with wildcards, globs or recursive cleanups** (`rm TEMP/*.txt`, `rm -rf TEMP/*`,
+  `Remove-Item TEMP\* -Recurse`, `git clean`, `del *.log`) anywhere the owner keeps files: `TEMP\`, `artifacts\`,
+  `publish\`, `dist\`, `tools\`, the repository root, or any folder outside the repository. The owner keeps their own
+  scripts, notes, recordings and builds in these folders, and they are git-ignored, so a deleted file cannot be
+  recovered.
+- Delete only scratch files **you created in this session**, each by its **exact path**, after confirming it is
+  yours. Better: put scratch files in a new folder of your own (for example `TEMP\agent-<task>\`) and, when done,
+  remove only that folder by its exact name.
+- If you are unsure whether a file is yours, leave it and say so.

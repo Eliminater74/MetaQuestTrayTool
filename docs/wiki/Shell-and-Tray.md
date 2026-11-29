@@ -57,7 +57,7 @@ Watchers poll slowly when nothing is connected (~30–45s) and faster during PCV
 
 The updater downloads the exact GitHub `Setup.exe` asset, checks the published SHA-256 sidecar and expected size, locks the installer bytes before launching, and only stops this app's bundled `adb.exe` so other Android tools are not disturbed.
 
-Development builds add **Tray Tool → Update channel**: **Stable (Recommended)** (default), **Beta** or **Experimental**. The page shows the installed version and its own channel separately from the selected channel. Opting into Beta or Experimental needs a confirmation; an offered update names its channel; the updater never downgrades and does not install while a PCVR session or game profile is active.
+Builds from the `experimental` branch add **Tray Tool → Update channel** (Stable and Beta builds get it when the feature is promoted): **Stable (Recommended)** (default), **Beta** or **Experimental**. The page shows the installed version and its own channel separately from the selected channel. Opting into Beta or Experimental needs a confirmation; an offered update names its channel; the updater never downgrades and does not install while a PCVR session or game profile is active.
 
 Use **Advanced → Copy diagnostics** or **Info → Copy system info** when reporting a problem. Support exports redact local identifiers such as user paths, machine names, serial-like values, Wi-Fi SSIDs, and saved wireless ADB endpoints.
 

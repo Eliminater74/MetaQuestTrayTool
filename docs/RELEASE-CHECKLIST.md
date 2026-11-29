@@ -141,8 +141,9 @@ review it, delete it by hand and run the workflow again.
 
 - [ ] The release page shows the channel in its title; prereleases show "Pre-release" and the "not for ordinary users"
       notice. `https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest` still shows the newest Stable.
-- [ ] The updater discovers it: on a PC with the matching channel selected, **Check now** offers it (HW-033); Stable
-      releases: REL-003 / HW-015 (update in-app from the previous release).
+- [ ] The updater discovers it. Stable: an install of the previous Stable release is offered it by **Check for updates**
+      (REL-003 / HW-015). Beta / Experimental: a build with the Update channel selector, set to that channel, is
+      offered it by **Check now** (HW-033 in `docs/research/HARDWARE-ACCEPTANCE.md` on `experimental`).
 - [ ] Stable: merge `main` → `beta` → `experimental` (restore each branch's README banner).
 - [ ] Record the result in `docs/TODO/20-RELEASE-READINESS.md`.
 
