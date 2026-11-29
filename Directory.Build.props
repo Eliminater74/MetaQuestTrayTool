@@ -1,11 +1,25 @@
 <Project>
   <PropertyGroup>
-    <!-- User-facing version. A pre-release suffix stays in the display version. -->
+    <!--
+      The only authoritative version source (scripts/Set-ReleaseVersion.ps1 edits it; docs/RELEASE-CHANNELS.md).
+      Version: X.Y.Z (Stable), X.Y.Z-beta.N (Beta) or X.Y.Z-experimental.N (Experimental).
+    -->
     <Version>1.2.2</Version>
-    <!-- Windows file and assembly versions stay numeric. -->
+    <!-- Windows file and assembly versions stay numeric: X.Y.Z.0 for every channel. -->
     <AssemblyVersion>1.2.2.0</AssemblyVersion>
     <FileVersion>1.2.2.0</FileVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <!--
+      Build identity. Only the Release workflow makes official builds: it runs
+      scripts/build-installer.ps1 -OfficialRelease, which passes -p:OfficialRelease=true. Every other build
+      (Visual Studio, dotnet build/test, CI, a local installer) carries SemVer build metadata in its
+      informational and product version, for example 1.2.2+dev, so the app shows "development build" and the
+      build cannot pass for a published release. Name a development build with
+      -p:DevelopmentBuildLabel=dev.experimental.abc1234 (letters, digits, dots and hyphens).
+    -->
+    <OfficialRelease Condition="'$(OfficialRelease)' == ''">false</OfficialRelease>
+    <DevelopmentBuildLabel Condition="'$(DevelopmentBuildLabel)' == ''">dev</DevelopmentBuildLabel>
+    <InformationalVersion Condition="'$(OfficialRelease)' != 'true'">$(Version)+$(DevelopmentBuildLabel)</InformationalVersion>
     <Product>Meta Quest Tray Tool</Product>
     <AssemblyTitle>Meta Quest Tray Tool</AssemblyTitle>
     <Company>Eliminater74</Company>
