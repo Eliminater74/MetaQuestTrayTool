@@ -100,6 +100,17 @@ The other global presets keep their existing behavior. Their Link settings are s
 - The `HEVC=0` and `NumSlices=5` mapping is from one Meta Horizon Link version.
 - **Downgrade:** builds before this change do not know the saved names `H264Explicit` and `Enabled`. With them in `settings.json`, an older build fails to parse the file and falls back to its backups or defaults. Choose another global preset before installing an older build.
 
+## Hardware result (2026-11-29)
+
+On the owner's system (Meta Quest 3, RTX 4070 SUPER, NVIDIA 621.40, Meta Horizon Link 210.0.0.99.541, Windows 11 Insider Beta build 26320.10022), the development build applied the preset with a verified read-back, restarted OVRService, and read the registry back unchanged after the restart. The owner then reported that Air Link ran without the earlier shaking while the tray was running. The registry still held the expected values after the tray was force-closed.
+
+Two observations from that run's log:
+
+- `OculusDebugToolCLI` exited with `0xC0000409` on every apply that day, with this build and with v1.2.0-beta.1. So the preset's SS 1.0 / ASW off / FOV 1.0 were **not** applied by the tray during the successful test; the Link encoding settings and the OVRService restart were. That narrows the candidates to the registry values (and the restart), but does not isolate a single setting.
+- The log shows no detected Air Link stream after the preset was applied, only Meta DeviceCache auto-connect / not-streaming states. The Air Link result therefore rests on the owner's report.
+
+Details and the remaining HW-030 steps: [HARDWARE-ACCEPTANCE.md](../research/HARDWARE-ACCEPTANCE.md#hw-030-results).
+
 ## Validation
 
 - `AirLinkStabilityPresetTests` (new) covers preset availability and values, application and persistence, the observed known-good registry state, zero bitrate, H.264 and sliced encoding, existing preset compatibility, the PCVR Ready guard, personal profile precedence, privilege and write failures, read-back mismatches, post-restart verification, restart safeguards, Steam Link / Virtual Desktop isolation, and serialization and migration. It uses an in-memory registry only.

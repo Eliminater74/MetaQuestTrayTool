@@ -6,14 +6,14 @@ Generated from the category files on 2026-11-25 and resynchronized after the Pha
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 196 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030) |
+| Items tracked (category items + hardware validation requests) | 199 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031) |
 | Completed | 4 (GPU-005, TST-003, TST-004, TST-005) |
-| Open (anything not COMPLETED) | 192 |
-| Open by priority | P0: 3 · P1: 43 · P2: 63 · P3: 57 · P4: 26 |
-| Implemented with host tests, awaiting hardware or in-app confirmation | 42 (statuses ending "· HW pending") plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
-| Needs physical hardware validation | 32 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, GPU-011, OVL-001) |
-| P0 items | WIN-001 and INST-001 (duplicate main windows, abandoned single-instance mutex): fixed with automated tests, release-blocking until HW-029 confirms them in the running app. No other critical defect open. |
-| Next public release | **v1.2.1** (numeric, no suffix); see REL-002 for the checklist. Not published. |
+| Open (anything not COMPLETED) | 195 |
+| Open by priority | P0: 5 · P1: 44 · P2: 63 · P3: 57 · P4: 26 |
+| Implemented with host tests, awaiting hardware or in-app confirmation | 44 (statuses ending "· HW pending") plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
+| Needs physical hardware validation | 33 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-031, GPU-011, OVL-001); HW-030 is partially verified on the owner's Quest 3 |
+| P0 items | WIN-001 and INST-001 (duplicate main windows, abandoned single-instance mutex) and EXIT-004 (Exit hang from the session-helper pipe deadlock): fixed with automated tests; HW-029 and HW-031 confirm them in the running app. No other critical defect open. |
+| Latest public release | **v1.2.1** stable (2026-11-29), numeric with no suffix; REL-002 items 1–5 done, the in-app update end-to-end (REL-003 / HW-015) still to run. |
 
 Audit findings and fixes: [01-AUDIT-FINDINGS.md](01-AUDIT-FINDINGS.md).
 
@@ -179,7 +179,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | TST-004 | Settings import end-to-end without touching %AppData% | P3 | COMPLETED (isolation) | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-005 | WPF STA tests run in one non-parallel collection | P2 | COMPLETED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | REL-001 | Updater accepts the beta installer name | P1 | AUTOMATED TESTS PASSED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
-| REL-002 | Released beta.1 updater cannot reach the next 1.2.0 build | P1 | READY FOR IMPLEMENTATION (v1.2.1 decided) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-002 | Released beta.1 updater cannot reach the next 1.2.0 build | P1 | IMPLEMENTED in v1.2.1 · end-to-end update pending (REL-003) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-003 | Updater end-to-end test before release | P1 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-004 | Version and changelog consistency check in CI | P3 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-005 | Release notes discipline | P2 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
@@ -200,6 +200,8 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | EXIT-001 | Drain a running recovery and stop watchers before restoring | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | EXIT-002 | Logging never blocks a worker on the UI thread (AUD-038) | P2 | AUTOMATED TESTS PASSED | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | EXIT-003 | Tag the session helper's and a second instance's log lines | P3 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| EXIT-004 | Tray ↔ session-helper pipe deadlock (Exit hang) | P0 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| EXIT-005 | Shutdown watchdog | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | LOG-001 | Redact identifiers wherever they appear | P1 | AUTOMATED TESTS PASSED | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | LOG-002 | Register the trusted serial early; redact older trace files | P2 | AUTOMATED TESTS PASSED (trusted serial) · PLANNED (old files) | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | DIAG-001 | Troubleshooting Mode — Observe Only | P2 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
@@ -242,7 +244,8 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-027 | SteamVR on Windows without a headset stream does nothing automatic (SES-003) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-028 | Dash → SteamVR / Start SteamVR notifications and single start (HELPER-001, NOTE-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-029 | Single tray process and single main window in the running app (WIN-001, INST-001) | P0 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
-| HW-030 | Air Link Stability (Workaround) preset: registry, ODT display, restart guard, persistence, Air Link result (ENC-006) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-030 | Air Link Stability (Workaround) preset: registry, ODT display, restart guard, persistence, Air Link result (ENC-006) | P1 | PARTIALLY VERIFIED (owner's Quest 3, 2026-11-29) · rest HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-031 | Exit completes with the session helper running; helper started at an elevated start (EXIT-004, EXIT-005) | P0 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 
 ## PureFusion VR planning (PFVR-)
 
@@ -254,8 +257,8 @@ come first.
 
 ## Recommended next stage
 
-0. HW-029 (one tray, one main window) first, then community hardware runs for HW-019…HW-028 with the development build (PCVR session reliability after the November 26 incident; matrix in docs/research/HARDWARE-ACCEPTANCE.md) — the tray must be confirmed not to disturb Link, Air Link and Steam Link sessions before v1.2.1.
+0. HW-029 (one tray, one main window) and HW-031 (Exit with the session helper running) first, then community hardware runs for HW-019…HW-028 with the development build (PCVR session reliability after the November 26 incident; matrix in docs/research/HARDWARE-ACCEPTANCE.md) — the tray must be confirmed not to disturb Link, Air Link and Steam Link sessions before v1.2.1.
 1. Community hardware runs for HW-030 (Air Link Stability workaround preset, on the reporting system first), HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
-2. Prepare v1.2.1 per REL-002 (version bump, notes per REL-005, REL-003 end-to-end update) as a separate authorized task.
+2. v1.2.1 is published; run REL-003 / HW-015 (install v1.2.0-beta.1, update in-app to v1.2.1) and record the result.
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).
 

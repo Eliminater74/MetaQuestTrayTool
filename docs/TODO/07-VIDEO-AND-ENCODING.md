@@ -43,7 +43,7 @@ The encoder belongs to the streaming provider (Meta Link, Virtual Desktop, Steam
 - **Description:** Use the existing headset screenshot path to capture matched frames for A/B. Compression artifacts in a casting capture are not the same as the stream the user sees; label them accordingly.
 
 ### ENC-006 · Air Link Stability (Workaround) global preset
-- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending (HW-030)
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW-030 partially verified (owner's Quest 3, 2026-11-29: Air Link without the earlier shaking; other steps and systems pending). Shipped in v1.2.1.
 - **Description:** Optional global preset that reproduces the encoding configuration which stopped Air Link shaking on a Quest 3 / Meta Horizon Link 210.0.0.99.541 / NVIDIA 621.40 system: SS 1.0, ASW off, FOV 1/1, OpenXR Meta, H.264 explicit (`HEVC=0`), sliced encoding On (`NumSlices=5`), encode width 2912, DBR on with max 150, bitrate 0 (automatic), offset 0, distortion Low, sharpening Normal. Applying it asks first, saves the globals, writes and verifies the Link registry, and offers a guarded OVRService restart (never during a live session, never automatic); the user then reconnects Air Link. Never selected automatically; Balanced stays first. Not a diagnosed fix: the individual setting responsible is unknown. Evidence and limits: [investigations/2026-11-29-air-link-stability-workaround.md](../investigations/2026-11-29-air-link-stability-workaround.md).
 - **Acceptance:** HW-030 passes on the reporting system and on at least one other Quest 3 / Air Link system; ODT shows H.264 and Sliced Encoding On for `HEVC=0` / `NumSlices=5`; the configuration survives tray, OVRService and Windows restarts; Balanced values do not return.
 

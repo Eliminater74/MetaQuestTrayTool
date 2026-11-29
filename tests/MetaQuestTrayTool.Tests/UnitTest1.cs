@@ -637,13 +637,30 @@ public class RuntimeSafetyTests
         Assert.Equal(accepted, UpdateService.IsReleaseTag(tag));
     }
 
+    /// <summary>
+    /// The displayed version is exactly the Directory.Build.props Version, a pre-release suffix included
+    /// (1.2.0-beta.1 showed as such) and without "+commit" metadata, and it is usable as a User-Agent token.
+    /// Reads the props file so the check holds for every release rather than one number.
+    /// </summary>
     [Fact]
-    public void AppVersion_KeepsThePrereleaseSuffix()
+    public void AppVersion_IsTheBuildVersionWithoutCommitMetadata()
     {
-        Assert.Equal("1.2.0-beta.1", MetaQuestTrayTool.AppInfo.Version);
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Directory.Build.props")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        var expected = System.Xml.Linq.XDocument.Load(Path.Combine(directory!.FullName, "Directory.Build.props"))
+            .Descendants("Version").First().Value.Trim();
+
+        Assert.Equal(expected, MetaQuestTrayTool.AppInfo.Version);
+        Assert.DoesNotContain('+', MetaQuestTrayTool.AppInfo.Version);
+        Assert.Matches(@"^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$", MetaQuestTrayTool.AppInfo.Version);
         var header = new System.Net.Http.Headers.ProductInfoHeaderValue(
             "MetaQuestTrayTool",
             MetaQuestTrayTool.AppInfo.Version);
-        Assert.Equal("MetaQuestTrayTool/1.2.0-beta.1", header.ToString());
+        Assert.Equal("MetaQuestTrayTool/" + expected, header.ToString());
     }
 }

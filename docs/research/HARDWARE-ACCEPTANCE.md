@@ -133,6 +133,30 @@ tray elevated (as it normally starts) and ODT under the same Windows account. Sn
 | 11 | Start the tray without elevation; apply the preset | Registry write still verifies; the restart is refused with the Administrator message | Write reported as success without matching read-back |
 | 12 | Choose Balanced and apply, then restart the tray | Balanced values return (`BitrateMbps=200`, sharpening 2, the rest absent): the way back works | Workaround values remain |
 
+### HW-030 results
+
+**2026-11-29, owner's system:** Meta Quest 3, NVIDIA GeForce RTX 4070 SUPER, NVIDIA driver 621.40, Meta Horizon Link 210.0.0.99.541, Windows 11 Insider Beta build 26320.10022, Air Link. Development build (pre-1.2.1) from `bin`, tray elevated.
+
+| Step | Result | Evidence |
+| --- | --- | --- |
+| 1 | **Pass.** Applied with no session active; read-back verified | Tray log 11:14:33: `global-preset ApplyLink … status=Verified`, codec H.264 (explicit HEVC=0), sliced on (NumSlices=5) |
+| 2 | **Pass.** Registry matched the expected values | Snapshot after the tray had been force-closed: `HEVC=0`, `NumSlices=5`, `EncodeWidth=2912`, `EncodeResolutionWidth=2912`, `DBR=1`, `DBRMax=150`, `DistortionCurve=0`, `LinkSharpeningEnabled=2`; `BitrateMbps`, `DBROffsetMbps`, `MobileASWMode` absent |
+| 3 | Not run | — |
+| 4 | **Pass (Link settings).** Restart ran; read-back still matched | Log 11:14:41–11:14:54. The re-applied SS / ASW / FOV failed: `OculusDebugToolCLI` exited with `0xC0000409` on every apply that day, also with v1.2.0-beta.1 (a Meta CLI failure, see the 1.2.1 known issues) |
+| 5 | **Pass, owner-reported.** Air Link ran without the earlier shaking while the tray was running | Owner report. The tray log for that run shows Meta DeviceCache auto-connect / not-streaming states after the preset, not a detected Air Link stream, so the stream result rests on the report |
+| 6–12 | Not run | — |
+
+The exit at the end of that run hung (EXIT-004); the registry values were unaffected. Still needed: steps 3 and 6–12, and the same run on at least one other Air Link system.
+
+## HW-031 — Exit with the session helper running (P0)
+
+1. Exit any running tray. Start the build the normal way (it elevates and starts the normal-user session helper).
+2. Wait 20 seconds. `app.log` contains `Started session helper in … s (normal user, …)` or `Session helper already running`. Before the fix this line never appeared.
+3. Exit from the tray menu. Expected within a few seconds: `Shutdown cleanup completed in N s; the tray process exits now.` and no `did not finish within` line. Task Manager shows no `MetaQuestTrayTool.exe` (tray or helper).
+4. Start again, then **Start SteamVR** from the tray once. Expected: one SteamVR start, the notification says it started as the normal user, and Task Manager shows `vrserver.exe` not elevated (HW-028).
+
+Failure: Exit takes longer than 15 s, a `did not finish within` line names a step (report it), a process remains, or SteamVR starts twice.
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

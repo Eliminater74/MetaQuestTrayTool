@@ -1,8 +1,17 @@
 # 20 — Release readiness
 
-Releases are the developer's decision. This audit did not change the version, create tags, build an installer for publishing, or publish anything.
+Releases are the developer's decision.
 
-## State on 2026-11-25
+## v1.2.1 release (2026-11-29, developer-authorized)
+
+| Item | Value |
+| --- | --- |
+| Version | `Directory.Build.props` `Version 1.2.1`, `AssemblyVersion` / `FileVersion` `1.2.1.0`; tag `v1.2.1`; asset `MetaQuestTrayTool-Setup-1.2.1.exe` plus its `.sha256.txt` sidecar |
+| REL-002 checklist | Items 1–5 done in this release. Item 6 (in-app update from an installed beta.1, REL-003 / HW-015) not run; `NumericReleasePolicyTests` cover the v1.1.37 and beta.1 rules |
+| Release blockers found during preparation | EXIT-004: Exit hung while the session helper ran (pipe deadlock), fixed with EXIT-005 as a backstop. WIN-001 / INST-001 and EXIT-004 are confirmed by automated tests; HW-029 and HW-031 confirm them in the running app |
+| Known issues shipped | See CHANGELOG 1.2.1 "Known issues" (OculusDebugToolCLI `0xC0000409` on Meta Horizon Link 210, downgrade limitation, unsigned installer, experimental features opt-in) |
+
+## State on 2026-11-25 (before v1.2.1)
 
 | Item | Value |
 | --- | --- |
@@ -20,7 +29,7 @@ Releases are the developer's decision. This audit did not change the version, cr
 - **Description:** See AUD-004. Needs HW-015 before the next release.
 
 ### REL-002 · Released beta.1 updater cannot reach the next 1.2.0 build
-- **Priority / Status:** P1 · READY FOR IMPLEMENTATION (developer decision 2026-11-28: next public release is **v1.2.1**, no beta suffix; publishing is a separate, developer-authorized task)
+- **Priority / Status:** P1 · IMPLEMENTED in v1.2.1 (2026-11-29); end-to-end in-app update (item 6, REL-003 / HW-015) still to run
 - **Released behavior, re-read from tag `v1.2.0-beta.1` (`81f2d88`) in Phase 2:**
   - `CheckLatestAsync` reads `/releases/latest`. A release marked prerelease, or a tag with a suffix, is treated as **"up to date"** (it returns the current version; it does not show an error, as an earlier version of this item said).
   - Otherwise the tag must match `^v\d+\.\d+\.\d+$`; the installed `1.2.0-beta.1` parses as `1.2.0`, and an update is offered only when the published number is greater.

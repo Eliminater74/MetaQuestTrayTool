@@ -4,20 +4,19 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 
 **Development planning lives in [docs/TODO/README.md](docs/TODO/README.md)**: audit findings, the ordered roadmap, every planned item with priority, status, and acceptance criteria, and hardware validation requests. This file stays the per-release checklist and shipped history.
 
-**Latest public release:** [v1.2.0-beta.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest). The version stays a beta.
+**Latest stable release:** [v1.2.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) (2026-11-29). The in-app updaters in v1.1.37 and v1.2.0-beta.1 both install it (docs/TODO/20-RELEASE-READINESS.md, REL-002).
 
-**Next public release (planned, not published):** v1.2.1, a numeric version without a beta suffix. The in-app updaters in v1.1.37 and v1.2.0-beta.1 both accept it (see docs/TODO/20-RELEASE-READINESS.md, REL-002).
+**After v1.2.1:** the PCVR session reliability fixes from the November 26 incident (SteamVR exit handling, OVRService recovery, Steam Link / Air Link transitions, provider-aware audio, shutdown, log privacy, Observe Only mode) shipped with automated tests and still need community hardware confirmation (HW-019…HW-029, HW-031; see docs/TODO/21-PCVR-SESSION-RELIABILITY.md and docs/investigations/2026-11-26-pcvr-session-transition.md). Long-term PureFusion VR planning lives in docs/TODO/PUREFUSION-VR/ (planning only).
 
-**Before v1.2.1:** the PCVR session reliability fixes from the November 26 incident (SteamVR exit handling, OVRService recovery, Steam Link / Air Link transitions, provider-aware audio, shutdown, log privacy, Observe Only mode) are implemented and covered by tests, but need community hardware confirmation (HW-019…HW-024; see docs/TODO/21-PCVR-SESSION-RELIABILITY.md and docs/investigations/2026-11-26-pcvr-session-transition.md). Long-term PureFusion VR planning lives in docs/TODO/PUREFUSION-VR/ (planning only).
-
-**Previous stable installer:** [v1.1.37](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.1.37). Its updater cannot install the beta tag.
+**Previous releases:** [v1.2.0-beta.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.2.0-beta.1) (public beta) · [v1.1.37](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.1.37) (stable).
 
 ---
 
 ## Remaining / later
 
-- [x] Optional **Air Link Stability (Workaround)** global preset with verified registry write, guarded OVRService restart, and post-restart read-back (ENC-006; [investigation](docs/investigations/2026-11-29-air-link-stability-workaround.md)). Automated tests pass.
-- [ ] Hardware acceptance for the workaround preset on the reporting Quest 3 system and at least one other Air Link system, including ODT's display of `HEVC=0` / `NumSlices=5` (HW-030).
+- [ ] Remaining hardware acceptance for the Air Link Stability preset: ODT's display of `HEVC=0` / `NumSlices=5`, restart refusal during a session, tray/Windows restart persistence, Steam Link, profile and Fix all steps, and a second Air Link system (HW-030; the owner's Quest 3 passed apply, restart, read-back and Air Link).
+- [ ] Confirm Exit with the session helper running and a helper-started SteamVR in the running app (HW-031, HW-028).
+- [ ] Investigate `OculusDebugToolCLI` exiting with `0xC0000409` on Meta Horizon Link 210.0.0.99.541 when SS / ASW / FOV are applied (see the 1.2.1 known issues).
 
 - [ ] Post-fix physical regression validation from issue #4 and the open issue #11 bitrate report: verify 960 fixed bitrate, DBR enabled + DBRMax 960, OVRService restart and stream effects, Mobile ASW, legacy HUD/capture support, headset recording/download, performance sampling, reset live ADB defaults, experimental rendering props, and wireless/text actions on physical hardware.
 
@@ -36,6 +35,15 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 ---
 
 ## Shipped checklist (history)
+
+### v1.2.1
+
+- [x] Optional **Air Link Stability (Workaround)** global preset with verified registry write, guarded OVRService restart and post-restart read-back; explicit H.264 (`HEVC=0`) and sliced encoding On (`NumSlices=5`) (ENC-006; [investigation](docs/investigations/2026-11-29-air-link-stability-workaround.md)).
+- [x] Owner's Quest 3 hardware test of the preset: Air Link without the earlier shaking (HW-030, partly).
+- [x] Fix the Exit hang: tray ↔ session-helper pipe deadlock, plus a per-step shutdown watchdog (EXIT-004, EXIT-005).
+- [x] PCVR session reliability, single instance / single window, Performance-page diagnostics and import trust boundary from the Phase 2–4 passes (see CHANGELOG 1.2.1).
+- [x] Version 1.2.1 (`AssemblyVersion` / `FileVersion` 1.2.1.0), changelog, Setup notes and documentation.
+- [x] Full Debug and Release suites, Release installer, tag **v1.2.1**, GitHub release marked Latest and not prerelease.
 
 ### v1.1.37
 

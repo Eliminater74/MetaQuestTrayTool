@@ -1,13 +1,25 @@
 # What's new
 
-This page catches the wiki up from the older v1.1.18-era guide to the latest public release, **v1.2.0-beta.1**. The version stays a beta. [v1.1.37](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.1.37) is the previous stable installer. The updater shipped in v1.1.37 cannot install a beta-suffixed tag, so that install needs the download below.
+This page catches the wiki up from the older v1.1.18-era guide to the latest stable release, **v1.2.1**. v1.1.37 and v1.2.0-beta.1 installs update to it in-app.
 
-Download: [v1.2.0-beta.1 installer](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.0-beta.1/MetaQuestTrayTool-Setup-1.2.0-beta.1.exe)  
+Download: [v1.2.1 installer](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.1/MetaQuestTrayTool-Setup-1.2.1.exe)
+
 Full history: [CHANGELOG.md](https://github.com/Eliminater74/MetaQuestTrayTool/blob/main/CHANGELOG.md)
 
-## Latest public release: v1.2.0-beta.1
+## Latest stable release: v1.2.1
 
-Community-test build, and the release GitHub labels Latest.
+- **Air Link Stability (Workaround)** global preset (Global defaults → Global preset) for Air Link shaking or judder: H.264, sliced encoding On, encode width 2912, dynamic bitrate up to 150 Mbps, automatic bitrate, ASW off. It writes and verifies the Link registry and offers an OVRService restart when no VR session is running; then reconnect Air Link. It eliminated the shaking on the owner's Quest 3 system; it is a workaround, not a guaranteed fix. Choose another preset to go back.
+- Quest Link codec and sliced encoding gain **H.264 (explicit, HEVC = 0)** and **On (NumSlices = 5)**.
+- **Exit always completes.** A deadlock with the normal-user session helper could hold Exit forever; it is fixed, and every exit step has a time limit.
+- Steam Link ↔ Air Link handling no longer stops OVRService or SteamVR unexpectedly, audio follows the streaming provider, and each session is announced once.
+- One tray process and one main window.
+- Performance page: headset CPU/GPU readings, network and USB connection checks, SteamVR frame timing through the overlay companion.
+- Imported settings cannot run commands until you review them.
+- Known issue: on Meta Horizon Link 210.0.0.99.541, `OculusDebugToolCLI` can fail with `0xC0000409` when SS / ASW / FOV are applied; Quest Link registry settings are not affected.
+
+## Previous public beta: v1.2.0-beta.1
+
+Community-test build.
 
 - Custom notification windows replace the startup Windows balloon. Modern windows are on by default. The Windows balloon remains the logged fallback.
 - Quick controls are on the tray menu. Exit uses the same shutdown path as the other Exit commands.
