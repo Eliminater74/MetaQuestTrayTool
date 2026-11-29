@@ -6,14 +6,15 @@ Generated from the category files on 2026-11-25 and resynchronized after the Pha
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 202 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031; the Setup ADB fix added REL-008; automatic monitor sleep added 2: WIN-009, HW-032) |
+| Items tracked (category items + hardware validation requests) | 206 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031; the Setup ADB fix added REL-008; automatic monitor sleep added 2: WIN-009, HW-032; the three-tier release channels added 4: REL-009, REL-010, REL-011, HW-033) |
 | Completed | 6 (GPU-005, TST-003, TST-004, TST-005, EXIT-004, HW-031) |
-| Open (anything not COMPLETED) | 196 |
-| Open by priority | P0: 3 · P1: 45 · P2: 65 · P3: 57 · P4: 26 |
-| Implemented with host tests, awaiting hardware or in-app confirmation | 45 (statuses ending "· HW pending") plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
-| Needs physical hardware validation | 33 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, HW-032, GPU-011, OVL-001); HW-030 is partially verified on the owner's Quest 3 |
+| Open (anything not COMPLETED) | 200 |
+| Open by priority | P0: 3 · P1: 47 · P2: 68 · P3: 57 · P4: 25 (REL-006 moved from P4 to P2 when it was implemented) |
+| Implemented with host tests, awaiting hardware or in-app confirmation | 46 (statuses ending "· HW pending") plus 17 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
+| Needs physical hardware validation | 34 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, HW-032, HW-033, GPU-011, OVL-001); HW-030 is partially verified on the owner's Quest 3 |
 | P0 items | WIN-001 and INST-001 (duplicate main windows, abandoned single-instance mutex): fixed with automated tests; HW-029 confirms them in the running app. EXIT-004 (Exit hang) was confirmed fixed in the installed v1.2.1 (HW-031). No other critical defect open. |
 | Latest public release | **v1.2.2** stable (2026-11-29; v1.2.1 the same day), numeric with no suffix; REL-002 items 1–5 done, the in-app update end-to-end (REL-003 / HW-015) still to run. |
+| Release channels | Since 2026-11-29: Stable = `main` (default), Beta = `beta`, Experimental = `experimental` ([RELEASE-CHANNELS.md](../RELEASE-CHANNELS.md), [BRANCHING-STRATEGY.md](../BRANCHING-STRATEGY.md)). Unreleased work, including WIN-009 and REL-006/009/010, is on `experimental` only. |
 
 Audit findings and fixes: [01-AUDIT-FINDINGS.md](01-AUDIT-FINDINGS.md).
 
@@ -182,11 +183,14 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | REL-001 | Updater accepts the beta installer name | P1 | AUTOMATED TESTS PASSED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-002 | Released beta.1 updater cannot reach the next 1.2.0 build | P1 | IMPLEMENTED in v1.2.1 · end-to-end update pending (REL-003) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-003 | Updater end-to-end test before release | P1 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
-| REL-004 | Version and changelog consistency check in CI | P3 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-004 | Version and changelog consistency check in CI | P3 | IMPLEMENTED (partial, REL-009) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-005 | Release notes discipline | P2 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
-| REL-006 | Prerelease channel setting | P4 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-006 | Update channel setting (Stable / Beta / Experimental) | P2 | AUTOMATED TESTS PASSED · HW pending (HW-033) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-007 | Installer integrity versus authenticity | P2 | DOCUMENTED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-008 | Setup closes every adb.exe before install / uninstall | P1 | AUTOMATED TESTS PASSED · shipped in v1.2.2 · HW pending | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-009 | Channel-aware Release workflow, CI and CodeQL on all three branches | P1 | AUTOMATED TESTS PASSED · first live run pending | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-010 | Development builds cannot pass for official releases | P2 | AUTOMATED TESTS PASSED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-011 | Channel-aware workflows on `beta` and `main` before their first release | P1 | PLANNED (owner authorization) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | LIFE-001 | Arm SteamVR exit handling only for SteamVR over a live Meta stream | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | LIFE-002 | Bounded post-recovery latch, no battle with Steam | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | LIFE-003 | Own stops are not exits; no arming during a recovery; recovery circuit | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
@@ -248,6 +252,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-029 | Single tray process and single main window in the running app (WIN-001, INST-001) | P0 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-030 | Air Link Stability (Workaround) preset: registry, ODT display, restart guard, persistence, Air Link result (ENC-006) | P1 | PARTIALLY VERIFIED (owner's Quest 3, 2026-11-29) · rest HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-032 | Automatic monitor sleep during PCVR: sleep, wake, no loop, multi-monitor / USB adapter / virtual displays, desktop view in headset (WIN-009) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-033 | Update channels: default and persistence, prerelease opt-in, eligible offers per channel, in-app update keeps settings, no downgrade, channel change during download, no install during PCVR, GitHub Latest stays Stable (REL-006, REL-009) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-031 | Exit completes with the session helper running; helper started at an elevated start (EXIT-004, EXIT-005) | P0 | COMPLETED (owner's PC, installed v1.2.1, 2026-11-29) | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 
 ## PureFusion VR planning (PFVR-)
@@ -263,5 +268,6 @@ come first.
 0. HW-029 (one tray, one main window) first, then community hardware runs for HW-019…HW-028 with the development build (PCVR session reliability after the November 26 incident; matrix in docs/research/HARDWARE-ACCEPTANCE.md) — the tray must be confirmed not to disturb Link, Air Link and Steam Link sessions before v1.2.1.
 1. Community hardware runs for HW-030 (Air Link Stability workaround preset, on the reporting system first), HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
 2. v1.2.2 is published; run REL-003 / HW-015 (install v1.2.0-beta.1 or v1.2.1, update in-app to v1.2.2) and REL-008's manual install over a running ADB server, and record the results.
+2a. Before the first Beta or the next Stable release: REL-011 (promote the channel-aware workflows to `beta` and `main`, owner authorization). After the first authorized prerelease: HW-033.
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).
 

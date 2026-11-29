@@ -54,6 +54,8 @@ If you *do* use Quest Link, Meta often opens at Windows sign-in because **OVRSer
 
 The updater downloads and verifies the exact Setup.exe release asset from GitHub using its published SHA-256 digest, then installs over the current copy. It only stops this app's bundled ADB process; shared ADB servers and other Android tools are left alone.
 
+**Release channels.** Stable is what everyone gets by default. Beta and Experimental builds are published as GitHub prereleases for testers; they are never the "latest" release, so Stable installs are not offered them. From the Stable release that includes it, **Tray Tool → Update channel** lets you opt into **Beta** (upcoming releases, may have unresolved issues) or **Experimental** (development builds, may be incomplete). Opting in asks for confirmation and installs nothing by itself; switching back to Stable never downgrades. Details: [Release channels](https://github.com/Eliminater74/MetaQuestTrayTool/blob/main/docs/RELEASE-CHANNELS.md).
+
 ## Next
 
 - [[Shell-and-Tray]] — every sidebar page

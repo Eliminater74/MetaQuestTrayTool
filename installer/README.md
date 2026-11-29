@@ -33,14 +33,22 @@ From the repo root:
 Output:
 
 - Published app: `publish\win-x64\`
-- Installer: `dist\MetaQuestTrayTool-Setup-<version>.exe`
-- Checksum: `dist\MetaQuestTrayTool-Setup-<version>.exe.sha256.txt`
+- Installer: `dist\MetaQuestTrayTool-Setup-<version>-dev.exe`
+- Checksum: `dist\MetaQuestTrayTool-Setup-<version>-dev.exe.sha256.txt`
+
+A local build is a **development build**: both executables report `<version>+dev` as their product version, the
+app says "development build — not an official release", and Setup shows "(development build)". Only the Release
+workflow runs `build-installer.ps1 -OfficialRelease`, which produces the official
+`MetaQuestTrayTool-Setup-<version>.exe`. The version must be `X.Y.Z`, `X.Y.Z-beta.N` or `X.Y.Z-experimental.N`
+(`scripts\Resolve-ReleaseChannel.ps1`); Setup's displayed name shows the channel for Beta and Experimental builds
+(`Meta Quest Tray Tool 1.3.0-beta.1 (Beta)`). The script checks that the tray and overlay executables carry the
+expected product and file versions.
 
 Optional flags:
 
 ```powershell
-.\scripts\build-installer.ps1 -SkipPublish   # reuse last publish\
-.\scripts\build-installer.ps1 -Version 1.0.1 # override Directory.Build.props version
+.\scripts\build-installer.ps1 -SkipPublish   # reuse last publish\ (its versions are checked)
+.\scripts\build-installer.ps1 -DevelopmentBuildLabel dev.experimental.abc1234   # name the development build
 ```
 
 ### Manual steps (same as the script)
@@ -63,18 +71,14 @@ dotnet publish .\src\MetaQuestTrayTool\MetaQuestTrayTool.csproj `
 
 | Workflow | Trigger | Result |
 | --- | --- | --- |
-| **CI** (`.github/workflows/ci.yml`) | Push/PR to `main`, manual | Locked restore + build + tests + coverage gate + publish smoke test |
-| **CodeQL** (`.github/workflows/codeql.yml`) | Push/PR to `main`, weekly, manual | C# security analysis |
-| **Release** (`.github/workflows/release.yml`) | Push tag `v*` (for example `v1.2.2` or `v1.2.0-beta.1`), manual | Pinned Inno Setup + Setup.exe + SHA-256 sidecar + GitHub Release. A beta tag is published as the latest public release. The beta stays in the version number. A manual run can set **prerelease** to publish a GitHub pre-release that is not Latest. |
+| **CI** (`.github/workflows/ci.yml`) | Push/PR to `main`, `beta`, `experimental`; manual | Locked restore + build + tests + coverage gate + vulnerable-package check + version check + publish smoke test. Never publishes. |
+| **CodeQL** (`.github/workflows/codeql.yml`) | Push/PR to `main`, `beta`, `experimental`; weekly on `main`; manual | C# security analysis |
+| **Release** (`.github/workflows/release.yml`) | Push of an existing release tag; manual run with an existing tag | Validates the tag (`vX.Y.Z`, `vX.Y.Z-beta.N`, `vX.Y.Z-experimental.N`) and that its commit is on `main`, `beta` or `experimental` respectively, then builds the official Setup.exe + SHA-256 sidecar with pinned Inno Setup and publishes the GitHub Release. Stable becomes Latest; Beta and Experimental are prereleases and never Latest. Never creates tags or edits an existing release. |
 
-Tag a stable release:
-
-```powershell
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-A beta tag such as `v1.2.0-beta.1` uses the same workflow and is the latest public release unless a manual run sets **prerelease**. Windows file version and the installer version resource stay numeric (`1.2.0.0`). The displayed setup name keeps the suffix. The installer asset name keeps it too: `MetaQuestTrayTool-Setup-1.2.0-beta.1.exe`.
+Releases are the owner's decision; the procedure is [docs/RELEASE-CHECKLIST.md](../docs/RELEASE-CHECKLIST.md).
+Windows file versions and the installer version resource stay numeric (`1.3.0.0`) for every channel; the displayed
+Setup name and the asset name keep the label: `MetaQuestTrayTool-Setup-1.3.0-beta.1.exe`. Installers are not
+code-signed; the `.sha256.txt` sidecar proves integrity, not the publisher.
 
 ## Files
 

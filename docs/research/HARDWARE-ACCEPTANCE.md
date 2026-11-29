@@ -189,6 +189,34 @@ in a support bundle, and `powercfg /requests` (elevated prompt) for the keep-awa
 
 Nothing in HW-032 has been run yet.
 
+## HW-033 — update channels and the channel-aware updater (P2)
+
+Feature: **Tray Tool → Update channel** (REL-006) and the channel-aware Release workflow (REL-009); rules in
+[UPDATE-SYSTEM.md](../UPDATE-SYSTEM.md) and [RELEASE-CHANNELS.md](../RELEASE-CHANNELS.md). Most steps need real
+published releases, so they are run by the community and the owner **after** the first authorized Beta or
+Experimental prerelease exists; nothing here requires installing several prereleases at once. Useful evidence: the
+`Update check:` and `Update:` log lines, `updates.txt` in a support bundle, the Tray Tool status line, and
+`https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest`.
+
+| Step | Action | Expected | Failure |
+| --- | --- | --- | --- |
+| 1 | Install a build with the selector over v1.2.2 (or start one with v1.2.2's settings.json) | Tray Tool shows **Stable (Recommended)** selected, "Installed version: v… · <its channel>" and "Selected update channel: Stable"; settings, profiles and global configuration unchanged | Any other channel preselected; settings or profiles lost |
+| 2 | Restart the tray | Stable still selected | Selection lost |
+| 3 | Choose **Beta**, answer **No**, then choose Beta again and answer **Yes** | No: stays Stable. Yes: Beta selected, persists after restart, nothing downloads or installs | Channel changes without Yes; anything installs |
+| 4 | Check now with Beta selected | Offers the newest Beta or Stable release newer than the installed build, labelled "(Beta)" or "(Stable)"; never an Experimental build | Experimental offered; an older or equal build offered |
+| 5 | Choose **Experimental** (confirm), Check now | Offers the newest release of any channel that is newer than the installed build | Nothing offered while a newer eligible release exists |
+| 6 | Accept an offered update | Download, SHA-256 check (log: matches the release checksum), settings backup in `%AppData%\MetaQuestTrayTool\update-backups`, Setup runs, the tray restarts on the new version, settings, profiles and global presets kept | Checksum or install failure; settings or profiles lost; two trays running |
+| 7 | With an Experimental or Beta build installed, choose **Stable** | Notice: channel changed, installed version stays, no automatic downgrade, offer to open the Stable release page; Check now offers nothing older | Older Stable offered as an upgrade; anything installed |
+| 8 | Start an update download on Beta and switch to Stable before it finishes | The download is discarded ("not eligible for the Stable channel"), nothing installs | The prerelease installs |
+| 9 | During a confirmed PCVR session (Air Link or Steam Link), Check now with an update available | "A PCVR session is active … not installed"; a scheduled check shows one notification and no dialog; the session continues undisturbed; OVRService and SteamVR untouched | Setup starts; the tray closes; the stream drops |
+| 10 | About and a support bundle | About shows version, build channel and selected channel; `updates.txt` and `summary.txt` show installed build, its channel and the selected channel; no tokens | Channel missing or wrong |
+| 11 | Disconnect the network, Check now | "Could not check for updates … This does not mean you are up to date." | "You are on the latest version" |
+| 12 | After a prerelease is published | `releases/latest` still points to the newest Stable release; the prerelease page says it is a prerelease; a v1.2.2 install's own Check for updates does not offer it | Latest changed to the prerelease; v1.2.2 offers it |
+| 13 | Release workflow on that prerelease tag | Run log: channel, branch and ancestry check passed, `prerelease true`, `make_latest false`, "GitHub Latest did not change" | Any check skipped or Latest changed |
+
+Nothing in HW-033 has been run yet. Steps 1–3, 7, 10 and 11 can be run with a development build before any
+prerelease is published (they need no newer release).
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

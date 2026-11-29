@@ -68,6 +68,8 @@ All stills captured **25 Aug 2026** on **v1.1.18** (Pure Black theme). Full list
 
 **Updating from v1.1.37, v1.2.0-beta.1 or v1.2.1:** their updaters accept the `v1.2.2` tag and its `MetaQuestTrayTool-Setup-1.2.2.exe` asset, so **Check for updates** offers it in-app. Settings, profiles and backups are kept. An older version is never offered over a newer one.
 
+**Release channels:** Stable (branch `main`, the releases above, recommended), Beta (`beta`) and Experimental (`experimental`). Beta and Experimental builds are GitHub prereleases and never the Latest release, so installed versions keep receiving Stable updates only. The Stable release that includes this work will add **Tray Tool → Update channel** to opt into Beta or Experimental; Stable stays the default. See [docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md).
+
 **Downgrading:** builds before 1.2.1 cannot read settings that use the new **H.264 (explicit)** or sliced encoding **On** choices (for example the Air Link Stability preset). Choose another preset first.
 
 **Past releases:** [all versions on GitHub](https://github.com/Eliminater74/MetaQuestTrayTool/releases) · **What's new:** [CHANGELOG.md](CHANGELOG.md)
@@ -148,7 +150,7 @@ Full shortcut and phrase list: [docs/VOICE-AND-HOTKEYS.md](docs/VOICE-AND-HOTKEY
 ### 8. Tips
 
 - **Themes:** Pure Black (default), Dark, or Light — change on the **Tray Tool** page.
-- **Updates:** Tray Tool → Check for updates on start (on by default), **Also check while running** (default weekly: daily / 3 days / week / 2 weeks / month / off), or **Check now** / tray menu **Check for updates…**. Confirms, downloads the latest Setup.exe from GitHub, exits the app, then installs over the current location (ADB is stopped first so bundled platform-tools can be replaced).
+- **Updates:** Tray Tool → Check for updates on start (on by default), **Also check while running** (default weekly: daily / 3 days / week / 2 weeks / month / off), or **Check now** / tray menu **Check for updates…**. Confirms, downloads the latest Setup.exe from GitHub, exits the app, then installs over the current location (ADB is stopped first so bundled platform-tools can be replaced). In development builds: **Update channel** Stable (Recommended, default) / Beta / Experimental, never a downgrade, no install during a PCVR session, settings backed up first ([docs/UPDATE-SYSTEM.md](docs/UPDATE-SYSTEM.md)).
 - **Start minimized** and **minimize-on-close** keep the app in the tray instead of the taskbar.
 - **Service & Startup** highlights **Start** or **Stop** based on whether `OVRService` is running; optional **Manual-at-boot** (no OVRService at Windows sign-in) with documented limits
 - Newer Meta runtimes may reject some `server:` ASW commands; check **Log** if something does not apply.
@@ -279,6 +281,11 @@ See [ROADMAP.md](ROADMAP.md) and [TODO.md](TODO.md) for history and remaining ho
 | [docs/VOICE-AND-HOTKEYS.md](docs/VOICE-AND-HOTKEYS.md) | Hotkey shortcuts and voice phrase reference |
 | [docs/media/README.md](docs/media/README.md) | Screenshots and demo video |
 | [docs/SECURITY.md](docs/SECURITY.md) | Update verification and local-data safety notes |
+| [docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md) | Stable / Beta / Experimental channels, version and tag rules, GitHub Latest |
+| [docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md) | `experimental` → `beta` → `main`, promotion and hotfix procedure |
+| [docs/UPDATE-SYSTEM.md](docs/UPDATE-SYSTEM.md) | In-app updater: eligibility, verification, install safeguards |
+| [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md) | Release procedure (owner-authorized publishing only) |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Where to start work, build and test |
 | [ROADMAP.md](ROADMAP.md) | See the planned phases and why they exist |
 | [TODO.md](TODO.md) | Check what is done vs next, checkbox style |
 | [REDDIT.md](REDDIT.md) | Copy-paste Reddit announcement (title + body) |
@@ -310,18 +317,15 @@ winget install --id JRSoftware.InnoSetup -e   # once
 .\scripts\build-installer.ps1
 ```
 
-Output: `dist\MetaQuestTrayTool-Setup-<version>.exe` plus `dist\MetaQuestTrayTool-Setup-<version>.exe.sha256.txt`. Details: [installer/README.md](installer/README.md).
+Output: `dist\MetaQuestTrayTool-Setup-<version>-dev.exe` plus its `.sha256.txt`. Local builds are development builds (`+dev` product version, "development build" in Setup and the app); only the Release workflow builds the official `MetaQuestTrayTool-Setup-<version>.exe`. Details: [installer/README.md](installer/README.md).
 
 ### GitHub Actions
 
-- Every push to `main` runs **CI** (locked restore, build, tests, coverage gate, and publish smoke test).
-- **CodeQL** runs on push, pull request, manual dispatch, and a weekly schedule. **Dependabot** watches NuGet packages and GitHub Actions.
-- Pushing a tag `v*` (or **Actions → Release → Run workflow**) builds Setup.exe with pinned Inno Setup, verifies checksums, and publishes a [GitHub Release](https://github.com/Eliminater74/MetaQuestTrayTool/releases):
+- Every push and pull request on `main`, `beta` and `experimental` runs **CI** (locked restore, build, tests, coverage gate, vulnerable-package check, version check and publish smoke test). Branch pushes never publish releases.
+- **CodeQL** runs on pushes and pull requests for the same three branches, by manual dispatch, and weekly on `main`. **Dependabot** watches NuGet packages and GitHub Actions.
+- Pushing a release tag runs **Release**: `vX.Y.Z` (Stable, from `main`, becomes Latest), `vX.Y.Z-beta.N` (Beta, from `beta`) or `vX.Y.Z-experimental.N` (Experimental, from `experimental`), both prereleases that never become Latest. It checks that the tag's commit is on the channel's branch, builds the official Setup.exe with pinned Inno Setup, verifies checksums and publishes a [GitHub Release](https://github.com/Eliminater74/MetaQuestTrayTool/releases). Releases are the owner's decision; follow [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
 
-```powershell
-git tag v1.0.1
-git push origin v1.0.1
-```
+New work starts on `experimental`; see [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md).
 
 ---
 

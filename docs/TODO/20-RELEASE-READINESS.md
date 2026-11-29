@@ -1,6 +1,20 @@
 # 20 — Release readiness
 
-Releases are the developer's decision.
+Releases are the developer's decision. Since 2026-11-29 every release follows the three-tier system:
+[RELEASE-CHANNELS.md](../RELEASE-CHANNELS.md) (policy), [BRANCHING-STRATEGY.md](../BRANCHING-STRATEGY.md) (branches),
+[RELEASE-CHECKLIST.md](../RELEASE-CHECKLIST.md) (procedure), [UPDATE-SYSTEM.md](../UPDATE-SYSTEM.md) (updater).
+
+## Three-tier release channels (2026-11-29, on `experimental`, not released)
+
+| Item | Value |
+| --- | --- |
+| Branches | `main` = Stable (unchanged, `1f24c53` = v1.2.2, still the default branch), `beta` = Beta (created from `1f24c53`), `experimental` = Experimental (v1.2.2 + PCVR Display Management `6e05ebf`/`d23c21b` + this work) |
+| Tags | `vX.Y.Z`, `vX.Y.Z-beta.N`, `vX.Y.Z-experimental.N`; nothing else is a release |
+| GitHub Latest | Stable only; prereleases are published with `prerelease: true`, `make_latest: false` and checked afterwards |
+| In-app | Tray Tool → Update channel (Stable default); cumulative eligibility; no downgrade; PCVR-session guard; pre-update settings backup |
+| Installed updaters | v1.1.37, v1.2.0-beta.1, v1.2.1, v1.2.2 read only `/releases/latest` and therefore see only Stable releases; they get the selector with the next Stable release |
+| Version | unchanged: `1.2.2` (`1.2.2+dev` in development builds) |
+| Pending | HW-033 (live channel / update checks, needs published prereleases), REL-011 (channel-aware workflows on `beta` and `main` before their first release) |
 
 ## v1.2.2 release (2026-11-29, developer-authorized)
 
@@ -62,22 +76,44 @@ Releases are the developer's decision.
 - **Description:** Install the previous public installer, publish the candidate to a draft or test repository fork, and run the in-app update. Confirm download, SHA-256 check, installer launch, and restart. Covers HW-015.
 
 ### REL-004 · Version and changelog consistency check in CI
-- **Priority / Status:** P3 · PLANNED
+- **Priority / Status:** P3 · IMPLEMENTED (partial, with REL-009): the Release workflow refuses a tag whose version differs from `Directory.Build.props` (including `AssemblyVersion` / `FileVersion`) or has no CHANGELOG section, and the installer version comes from the same value; CI checks that `Directory.Build.props` holds a supported version. Checking that the section is the top release heading is still open
 - **Description:** Fail the release workflow if the tag, `Directory.Build.props` `Version`, the installer `MyAppVersion`, and the top `CHANGELOG.md` release heading disagree. `scripts/Extract-Changelog.ps1` already parses the changelog.
 
 ### REL-005 · Release notes discipline
 - **Priority / Status:** P2 · PLANNED
 - **Description:** Every experimental feature in release notes keeps "opt-in" and "not hardware-accepted" until GPU-011/HW-005 and HW-008 pass. Library-only integrations (ALVR, Pyrowave) are not listed as features.
 
-### REL-006 · Prerelease channel setting
-- **Priority / Status:** P4 · PLANNED
-- **Description:** Today the updater follows `/releases/latest` only. If betas will again be published as GitHub prereleases, add an opt-in "include prereleases" setting that reads `/releases` and filters by `IsReleaseTag`; keep stable-only as the default.
+### REL-006 · Update channel setting (Stable / Beta / Experimental)
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · HW pending (HW-033) · on `experimental`, not released
+- **Description:** Tray Tool → Update channel with Stable (Recommended, default), Beta and Experimental; prerelease opt-in needs a confirmation; the installed build's own channel is shown separately from the selection. The updater reads `/releases` (paginated, conditional requests, rate-limit and failure aware), accepts only `vX.Y.Z`, `vX.Y.Z-beta.N`, `vX.Y.Z-experimental.N` whose GitHub prerelease flag matches the tag and that carry exactly the x64 installer and its `.sha256.txt`, and offers the highest eligible release that is strictly newer than the installed build (base version, then Experimental → Beta → Stable, then iteration). Downloads are checked against the checksum file and GitHub's digest; eligibility is re-checked after the download and before launch, and a channel change deletes ineligible downloads. No install during a PCVR session or game profile; settings are backed up to `update-backups` first.
+- **Compatibility:** settings.json without the value (v1.2.2 and earlier) reads as Stable; unknown values read as Stable without breaking the file; import keeps this PC's channel. No downgrade, ever; switching back to Stable explains that. A supported downgrade path would need a settings schema version and reverse migrations; not planned.
+- **Tests:** `ReleaseVersionTests`, `ReleaseChannelEligibilityTests`, `GitHubReleaseDiscoveryTests`, `UpdateDownloadVerificationTests`, `UpdateChannelSettingsTests`, `TrayToolUpdateChannelLayoutTests`.
+- **Files:** `Models/ReleaseChannel.cs`, `Models/TrayToolSettings.cs`, `Services/Updates/*`, `Services/UpdateService.cs`, `Views/Pages/TrayToolPage.xaml(.cs)`, `docs/UPDATE-SYSTEM.md`.
+- **Acceptance:** HW-033.
 
 ### REL-007 · Installer integrity versus authenticity
-- **Priority / Status:** P2 · DOCUMENTED (review 2026-11-28); signing still SEC-005
+- **Priority / Status:** P2 · DOCUMENTED (review 2026-11-28; channel updater 2026-11-29); signing still SEC-005
+- **2026-11-29:** the channel-aware updater also downloads the release's `.sha256.txt` and requires it to name the installer and agree with GitHub's digest; the same checks apply to every channel. Still integrity, not authenticity.
 - **Finding:** The updater checks the asset name derived from the tag, the exact release-download path on github.com (HTTPS, default port, no query), the size from release metadata (and the HTTP Content-Length when present), and SHA-256 against the GitHub-provided asset `digest`; it writes to a private temp directory with `FileMode.CreateNew`, deletes a partial or mismatched file, and re-verifies and locks the file until launch. Redirects to GitHub's download host are followed by HttpClient; the hash, not the redirect host, is what is trusted.
 - **Limitation:** the digest and the file come from the same GitHub release, so this proves the download matches what was uploaded, not who uploaded it. A compromised GitHub account or release could ship a matching hash. Installers are not Authenticode-signed (SEC-005, blocked on budget); the updater does not claim a signature.
 - **Possible improvement (not implemented):** publish a detached signature or a hash in a second channel the attacker would also need to control, and verify it before launch.
+
+### REL-009 · Channel-aware Release workflow, CI and CodeQL on all three branches
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED (static checks and script tests) · first live run pending (first published prerelease) · on `experimental`
+- **Finding:** the previous `release.yml` published every pushed `v*` tag as GitHub Latest (that is how v1.2.0-beta.1 became Latest and a non-prerelease), and its manual mode created the tag on the default branch's head.
+- **Implementation:** `release.yml` takes only existing tags; `scripts/Resolve-ReleaseChannel.ps1` classifies the tag (same rules as the in-app parser, cross-checked by a test); the tagged commit must be reachable from `origin/main`, `origin/beta` or `origin/experimental` for its channel; `Directory.Build.props` and CHANGELOG must match; an existing release is never edited; build (read-only token) and publish (`contents: write`) are separate jobs; Stable is published with `make_latest: true`, prereleases with `prerelease: true`, `make_latest: false`, and the job verifies GitHub Latest afterwards; Stable releases serialize on one concurrency group. CI and CodeQL run on pushes and pull requests for `main`, `beta` and `experimental`; CI also checks the version and that its build is marked as a development build.
+- **Tests:** `ReleaseWorkflowTests`.
+- **Files:** `.github/workflows/*.yml`, `scripts/Resolve-ReleaseChannel.ps1`, `scripts/Set-ReleaseVersion.ps1`.
+
+### REL-010 · Development builds cannot pass for official releases
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · on `experimental`
+- **Implementation:** `Directory.Build.props` adds SemVer build metadata (`+dev`, or `-p:DevelopmentBuildLabel=…`) to the informational / product version unless `-p:OfficialRelease=true`, which only the Release workflow passes (`build-installer.ps1 -OfficialRelease`). The app shows "development build — not an official release" (About, Tray Tool, log, support bundles); local installers are named `…-dev.exe` and Setup says "(development build)"; prerelease installers show their channel. `build-installer.ps1` checks the tray and overlay executables' product and file versions (and no longer rejects prerelease versions with `-SkipPublish`).
+- **Tests:** `ReleaseVersionTests.TheTestedAssemblyIsADevelopmentBuild`, `ReleaseWorkflowTests` (props, installer script, Inno script).
+
+### REL-011 · Channel-aware workflows on `beta` and `main` before their first release
+- **Priority / Status:** P1 · PLANNED · needs owner authorization (promotion)
+- **Description:** A tag runs the `release.yml` of the tagged commit. `beta` and `main` still carry the previous workflow (CI and CodeQL only for `main`; any tag published as Latest), so a Beta or Stable tag there would bypass the channel rules. Before the first Beta or the next Stable release, promote the tooling and workflow commits `c9faaa1` (`Directory.Build.props`, `scripts/Resolve-ReleaseChannel.ps1`, `scripts/Set-ReleaseVersion.ps1`, `scripts/build-installer.ps1`, `installer/MetaQuestTrayTool.iss`) and `92042e0` (`.github/workflows`) to `beta` and `main` — they contain neither the monitor-sleep nor the updater code — or promote the whole release-channel work.
+- **Acceptance:** `git show origin/beta:.github/workflows/release.yml` and the same for `main` contain `Resolve-ReleaseChannel.ps1`; CI runs on a push to `beta`.
 
 ### REL-008 · Setup closes every adb.exe before install / uninstall
 - **Priority / Status:** P1 · AUTOMATED TESTS PASSED · shipped in v1.2.2 · HW pending

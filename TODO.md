@@ -21,6 +21,10 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 - [ ] Investigate `OculusDebugToolCLI` exiting with `0xC0000409` on Meta Horizon Link 210.0.0.99.541 when SS / ASW / FOV are applied (see the 1.2.1 known issues).
 - [x] Automatic monitor sleep during PCVR (PCVR Display Management), off by default, with automated tests (WIN-009; [implementation record](docs/investigations/2026-11-29-monitor-sleep-during-pcvr.md)). Not released.
 - [ ] Hardware acceptance for automatic monitor sleep: Air Link, Steam Link, wired Link, multiple monitors, USB display adapter, virtual displays, desktop view in the headset, exit and sleep/resume (HW-032).
+- [x] Three-tier release system: permanent `main` (Stable), `beta` and `experimental` branches; channel-aware Release workflow (prereleases never Latest, branch ancestry checked); CI and CodeQL on all three branches; development builds marked `+dev` (REL-009, REL-010; [RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md), [BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md)).
+- [x] Tray Tool → Update channel (Stable default, Beta, Experimental) with no-downgrade selection, PCVR-session guard and pre-update settings backup, with automated tests (REL-006; [UPDATE-SYSTEM.md](docs/UPDATE-SYSTEM.md)). On `experimental`, not released.
+- [ ] Promote the channel-aware workflows to `beta` and `main` before their first release (REL-011, owner authorization).
+- [ ] Update-channel acceptance once an authorized prerelease exists (HW-033).
 
 - [ ] Post-fix physical regression validation from issue #4 and the open issue #11 bitrate report: verify 960 fixed bitrate, DBR enabled + DBRMax 960, OVRService restart and stream effects, Mobile ASW, legacy HUD/capture support, headset recording/download, performance sampling, reset live ADB defaults, experimental rendering props, and wireless/text actions on physical hardware.
 

@@ -1,0 +1,36 @@
+# Contributing
+
+Meta Quest Tray Tool uses three permanent branches and three release channels. Read these before changing code or
+preparing a release:
+
+| Document | Covers |
+| --- | --- |
+| [docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md) | `experimental` → `beta` → `main`, feature and hotfix branches, promotion, recovery |
+| [docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md) | Stable / Beta / Experimental, version and tag formats, ordering, GitHub Latest |
+| [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md) | The step-by-step release procedure and who may publish |
+| [docs/UPDATE-SYSTEM.md](docs/UPDATE-SYSTEM.md) | The in-app updater, eligibility, verification, install safeguards |
+| [docs/TODO/README.md](docs/TODO/README.md) | Planned work, statuses, hardware validation |
+
+## In short
+
+- Start new work from `experimental` (`feature/<name>` or `fix/<name>`), and open pull requests into `experimental`.
+- `beta` and `main` receive only owner-authorized promotions and hotfixes (`hotfix/<name>` from `main`, then merged
+  forward into `beta` and `experimental`).
+- Only the owner publishes releases, creates tags, bumps versions and promotes between branches. Pushes and merges
+  never publish anything.
+- Versions: `X.Y.Z` (Stable), `X.Y.Z-beta.N` (Beta), `X.Y.Z-experimental.N` (Experimental), set only in
+  `Directory.Build.props` with `scripts/Set-ReleaseVersion.ps1`.
+
+## Build and test
+
+```powershell
+dotnet restore .\MetaQuestTrayTool.sln -r win-x64 --locked-mode
+dotnet build .\MetaQuestTrayTool.sln -c Release --no-restore
+dotnet test .\MetaQuestTrayTool.sln -c Release --no-restore --no-build
+```
+
+Restore with `-r win-x64 --locked-mode` first; a plain restore fails the lock file check (NU1004). Every local and CI
+build is a development build (`+dev` in its product version, `-dev` installer name); only the Release workflow builds
+official installers.
+
+Security issues: report them privately through the repository's GitHub security-advisory process.

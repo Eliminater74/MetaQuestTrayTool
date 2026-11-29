@@ -97,7 +97,7 @@ Info page or tray: restarts OVRService, re-applies Link + globals + audio. Voice
 
 Setup.exe is not Authenticode-signed yet. Windows may warn; that is a known limit until signing budget exists.
 
-The release page also publishes `MetaQuestTrayTool-Setup-<version>.exe.sha256.txt`. The in-app updater uses the GitHub asset metadata and checksum before launching the installer.
+Beta and Experimental builds are GitHub prereleases (tags `vX.Y.Z-beta.N`, `vX.Y.Z-experimental.N`); the "latest" release is always the newest Stable one. A file named `…-dev.exe` is a local development build, not an official release. The release page also publishes `MetaQuestTrayTool-Setup-<version>.exe.sha256.txt`. The in-app updater uses the GitHub asset metadata and checksum before launching the installer.
 
 ## Shaky or unstable picture, even with the tray closed
 
