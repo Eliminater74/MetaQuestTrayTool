@@ -166,6 +166,13 @@ public sealed class PowerWatchService : IDisposable
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
+        if (e.Mode == PowerModes.Suspend)
+        {
+            // Cancels any pending monitor sleep and releases the tray's keep-awake request.
+            _app.Dispatcher.BeginInvoke(() => _app.MonitorSleep?.NotifySystemSuspending());
+            return;
+        }
+
         if (e.Mode != PowerModes.Resume)
         {
             return;
@@ -174,6 +181,7 @@ public sealed class PowerWatchService : IDisposable
         _app.Dispatcher.BeginInvoke(() =>
         {
             _app.LinkSessionWatch?.NotifySystemResumed();
+            _app.MonitorSleep?.NotifySystemResumed();
 
             var restart = _app.Settings.Current.Service.RestartServiceWhenComputerWakes
                           || _app.Settings.Current.Power.RestartServiceAfterSleep;

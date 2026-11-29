@@ -80,7 +80,9 @@ public sealed class SupportBundleService
             ["meta-compatibility.txt"] = _app.RuntimeCompatibility.Check(remember: false, runDebugToolProbe: false).ToDisplayText(),
             ["recent-log.txt"] = BuildRecentLog(),
             ["session-trace.txt"] = BuildSessionTrace(),
-            ["persistent-overrides.txt"] = BuildPersistentOverrides()
+            ["persistent-overrides.txt"] = BuildPersistentOverrides(),
+            // State and recent events only: no keyboard or mouse data, no coordinates, no identifiers.
+            ["display-management.txt"] = _app.MonitorSleep?.BuildDiagnostics() ?? "PCVR Display Management was not started."
         };
         var headset = _app.Settings.Current.Headset;
         entries["performance-diagnostics.txt"] = SupportBundleService.SanitizeForSupport(DiagnosticReportBuilder.Build(
@@ -119,6 +121,7 @@ public sealed class SupportBundleService
         text.AppendLine($"Notifications: {settings.ShowNotifications}");
         text.AppendLine($"Apply game settings on start: {settings.ApplyGameSettingsOnStart}");
         text.AppendLine($"Auto apply profiles: {settings.AutoApplyProfiles}");
+        text.AppendLine($"Automatic monitor sleep during PCVR: {settings.DisplaySleep?.Enabled == true}");
         text.AppendLine($"Profiles count: {settings.Profiles.Count}");
         text.AppendLine($"Global CLI custom command count: {settings.CustomCommands.CliCommands.Count}");
         text.AppendLine($"Global ADB custom command count: {settings.CustomCommands.AdbCommands.Count}");

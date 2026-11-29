@@ -102,6 +102,9 @@ public sealed class AppSettings
     public DashToSteamVrSettings DashToSteamVr { get; set; } = new();
     public AudioSwitchSettings Audio { get; set; } = new() { AutoSwitchEnabled = true };
     public PowerSettings Power { get; set; } = new();
+
+    /// <summary>PCVR Display Management (automatic monitor sleep). Off by default.</summary>
+    public DisplaySleepSettings DisplaySleep { get; set; } = new();
     public HeadsetSettings Headset { get; set; } = new();
     private CustomCommandSet _customCommands = new();
     public CustomCommandSet CustomCommands

@@ -35,6 +35,7 @@ public partial class App : System.Windows.Application
     private UpdateWatchService? _updateWatcher;
     private SteamLinkAssistService? _steamLinkAssist;
     private LinkSessionWatchService? _linkSessionWatcher;
+    private Services.DisplaySleep.MonitorSleepService? _monitorSleep;
     private DashToSteamVrService? _dashToSteamVr;
 
     public static App Instance => (App)Current;
@@ -87,6 +88,9 @@ public partial class App : System.Windows.Application
     public AudioSwitchWatcher? AudioWatch => _audioWatcher;
     public HeadsetWatchService? HeadsetWatch => _headsetWatcher;
     public LinkSessionWatchService? LinkSessionWatch => _linkSessionWatcher;
+
+    /// <summary>PCVR Display Management (automatic monitor sleep); null until startup creates it.</summary>
+    public Services.DisplaySleep.MonitorSleepService? MonitorSleep => _monitorSleep;
     public bool IsGameProfileActive => _processWatcher?.IsProfileActive == true;
     public string? ActiveProfileName => _processWatcher?.ActiveProfileName;
     public GameProfile? ActiveProfile => _processWatcher?.GetActiveProfile();
@@ -359,6 +363,12 @@ public partial class App : System.Windows.Application
 
         _steamLinkAssist = SteamLinkAssist;
         _steamLinkAssist.Start();
+
+        // Created before the session watcher starts so the first confirmed session (also after a tray restart
+        // during a session) reaches it. Off by default; its Windows layer is created only once it is turned on.
+        _monitorSleep = new Services.DisplaySleep.MonitorSleepService(this);
+        _monitorSleep.Start();
+        Automation.Changed += (_, _) => Dispatcher.BeginInvoke(() => _monitorSleep?.Reevaluate("Observe Only changed"));
 
         _linkSessionWatcher = new LinkSessionWatchService(this);
         _linkSessionWatcher.Start();
@@ -660,6 +670,15 @@ public partial class App : System.Windows.Application
         _powerWatcher?.Dispose();
         _processWatcher?.Dispose();
         Log.Info($"Shutdown: automatic work stopped after {exitClock.Elapsed.TotalSeconds:0.0}s; cleanup in progress (profiles, CPU/GPU pins, HDR, audio, companions, Meta exit).");
+
+        // Pending monitor sleep is cancelled, the tray's keep-awake request released, and displays the tray turned
+        // off are asked to wake. All calls are non-blocking; the budget is a backstop.
+        watchdog.Step("restore display management", TimeSpan.FromSeconds(10));
+        if (_monitorSleep is not null)
+        {
+            Log.Info(_monitorSleep.Shutdown());
+        }
+
         watchdog.Step("restore PCVR profile settings", TimeSpan.FromSeconds(30));
         try
         {

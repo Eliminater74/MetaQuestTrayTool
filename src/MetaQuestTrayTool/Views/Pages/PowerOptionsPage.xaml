@@ -59,6 +59,80 @@
         <Button Content="Use current as fallback" Style="{StaticResource GhostButtonStyle}" Click="Capture_Click"
                 ToolTip="Remember the currently active Windows power plan as your fallback."/>
       </StackPanel>
+
+      <Border Margin="0,24,0,0" Padding="0,16,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource AppBorderBrush}">
+        <StackPanel x:Name="DisplayManagementSection">
+          <TextBlock Text="PCVR Display Management" FontSize="14" FontWeight="SemiBold"
+                     Foreground="{DynamicResource AppAccentBrush}" Margin="0,0,0,6"/>
+          <TextBlock Style="{StaticResource PageHintStyle}"
+                     Text="Automatically places your physical PC monitors into their normal power-saving state during a confirmed PCVR session. Your computer and headset continue operating normally. Moving your mouse or pressing a keyboard key wakes the displays, and the tray then leaves them on. Off by default."/>
+
+          <CheckBox x:Name="DisplaySleepEnabledBox" Margin="0,0,0,10"
+                    Content="Automatically turn off physical monitors during PCVR"
+                    AutomationProperties.Name="Automatically turn off physical monitors during PCVR"
+                    ToolTip="When a selected PCVR connection is confirmed, ask Windows to put the monitors into power saving after the delay below. The headset, audio and the PC keep running. Not triggered by a USB cable, ADB, SteamVR, Meta Horizon Link or OVRService running on their own."/>
+
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="220"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Text="Display sleep delay" Style="{StaticResource SettingLabelStyle}"/>
+            <ComboBox x:Name="DisplaySleepDelayBox" Grid.Row="0" Grid.Column="1" Margin="0,0,0,10" Padding="6" MaxWidth="360" HorizontalAlignment="Left"
+                      AutomationProperties.Name="Display sleep delay"
+                      ToolTip="How long after the PCVR connection is confirmed before the monitors are turned off. If you are still using the mouse or keyboard when the delay ends, the tray waits until there has been no desktop input for 10 seconds."/>
+
+            <TextBlock Grid.Row="1" Text="Connection types" Style="{StaticResource SettingLabelStyle}" VerticalAlignment="Top" Margin="0,2,16,0"/>
+            <StackPanel Grid.Row="1" Grid.Column="1" Margin="0,0,0,10">
+              <CheckBox x:Name="DisplaySleepAirLinkBox" Content="Meta Air Link — wireless" Margin="0,0,0,4"
+                        ToolTip="Turn the monitors off during a confirmed Meta Air Link stream."/>
+              <CheckBox x:Name="DisplaySleepWiredLinkBox" Content="Meta Link — USB" Margin="0,0,0,4"
+                        ToolTip="Turn the monitors off during a confirmed wired Meta Link stream. A Meta Link whose connection type cannot be determined counts only when both Meta options are selected."/>
+              <CheckBox x:Name="DisplaySleepSteamLinkBox" Content="Steam Link" Margin="0,0,0,4"
+                        ToolTip="Turn the monitors off during a confirmed Steam Link stream (Steam Streaming is the Windows audio device). SteamVR running on its own does not count."/>
+              <TextBlock x:Name="DisplaySleepTransportNote" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource AppMutedBrush}"
+                         Text="Virtual Desktop and ALVR are not offered yet: the tray detects Virtual Desktop only from its running Streamer, which does not prove a stream, and has no ALVR session detection."/>
+            </StackPanel>
+
+            <TextBlock Grid.Row="2" Text="Wake-up" Style="{StaticResource SettingLabelStyle}"/>
+            <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,0,0,10" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}"
+                       Text="Moving the mouse or pressing a key always wakes the monitors normally; the tray never turns them straight back off."/>
+
+            <TextBlock Grid.Row="3" Text="After you wake them" Style="{StaticResource SettingLabelStyle}" VerticalAlignment="Top" Margin="0,2,16,0"/>
+            <StackPanel Grid.Row="3" Grid.Column="1" Margin="0,0,0,10">
+              <CheckBox x:Name="ReturnToSleepBox" Content="Return monitors to sleep after inactivity" Margin="0,0,0,6"
+                        ToolTip="After desktop input woke the monitors, turn them off again once there has been no keyboard or mouse input for the time below. Off: they stay on for the rest of the session."/>
+              <ComboBox x:Name="ReturnToSleepAfterBox" Padding="6" MaxWidth="360" HorizontalAlignment="Left"
+                        AutomationProperties.Name="Return to sleep after"
+                        ToolTip="How long without keyboard or mouse input before the monitors go back to sleep. Input from other programs (for example a VR desktop overlay moving the mouse) also counts as input."/>
+            </StackPanel>
+
+            <TextBlock Grid.Row="4" Text="When PCVR ends" Style="{StaticResource SettingLabelStyle}"/>
+            <CheckBox x:Name="WakeOnSessionEndBox" Grid.Row="4" Grid.Column="1" Margin="0,0,0,10"
+                      Content="Automatically wake monitors when PCVR disconnects"
+                      ToolTip="If the tray turned the monitors off, ask Windows to wake them when the session ends or the tray exits. The tray reports whether Windows confirmed it; if not, move the mouse or press a key."/>
+
+            <TextBlock Grid.Row="5" Text="Keep awake" Style="{StaticResource SettingLabelStyle}"/>
+            <CheckBox x:Name="KeepComputerAwakeBox" Grid.Row="5" Grid.Column="1" Margin="0,0,0,10"
+                      Content="Keep computer awake during active PCVR"
+                      ToolTip="Hold a Windows 'system required' power request while a selected session is confirmed, so the PC does not go to sleep while the monitors are off. It never keeps the displays on, is released when the session ends or the tray exits, and does not change your power plan."/>
+          </Grid>
+
+          <TextBlock x:Name="DisplaySleepStatusText" Margin="0,4,0,8" TextWrapping="Wrap" FontWeight="SemiBold"
+                     AutomationProperties.Name="Monitor sleep status"/>
+          <TextBlock Style="{StaticResource PageHintStyle}" FontSize="12"
+                     Text="Windows turns all monitors off together; it cannot pick individual monitors, and USB display adapters, docks and virtual displays may behave differently. Programs that keep the display on (video players, some games) can wake the monitors again; the tray then reports it and stops for that session. Viewing the desktop from inside the headset while the monitors are off has not been verified on every setup."/>
+        </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

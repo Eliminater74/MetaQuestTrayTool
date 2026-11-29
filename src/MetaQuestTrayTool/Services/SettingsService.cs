@@ -465,6 +465,12 @@ public sealed class SettingsService
 
         ResetUndefinedEnums(headset, new HeadsetSettings(), "Headset", corrected);
 
+        settings.DisplaySleep ??= new DisplaySleepSettings();
+        if (settings.DisplaySleep.Normalize())
+        {
+            corrected.Add("DisplaySleep delay or inactivity time was not one of the offered choices and was adjusted");
+        }
+
         headset.CustomAdbCommands = NormalizeCommands(headset.CustomAdbCommands, "headset ADB lines", corrected);
         headset.CustomAdbCommandsRequireReview = headset.CustomAdbCommands.Count > 0;
 
@@ -888,6 +894,8 @@ public sealed class SettingsService
         Current.HeadsetAnnouncer ??= new HeadsetAnnouncerSettings();
         Current.Audio ??= new AudioSwitchSettings { AutoSwitchEnabled = true };
         Current.Power ??= new PowerSettings();
+        Current.DisplaySleep ??= new DisplaySleepSettings();
+        Current.DisplaySleep.Normalize();
         Current.Headset ??= new HeadsetSettings();
         RetiredExclusiveWirelessSweep = HeadsetSettings.RetireExclusiveWirelessSweep(Current.Headset);
         Current.CustomCommands ??= new CustomCommandSet();

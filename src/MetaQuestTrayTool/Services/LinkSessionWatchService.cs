@@ -288,6 +288,8 @@ public sealed class LinkSessionWatchService : IDisposable
     private void RunConnectActions(VrConnectionStatus status, PcvrSessionUpdate update)
     {
         _app.SessionRecover.NotifySessionStarted();
+        // Only confirmed sessions reach this point (connect, Steam Link confirmation, provider handoff).
+        _app.MonitorSleep?.NotifySessionConfirmed(update.Current, update.Generation);
         LogConnected(status, update);
         _app.HeadsetWatch?.NotifyPcvrSession(status);
         _app.HeadsetAnnouncer.AnnounceSessionConnected(status, update.Generation);
@@ -323,6 +325,7 @@ public sealed class LinkSessionWatchService : IDisposable
         };
 
         _app.HeadsetWatch?.NotifyPcvrSessionEnded();
+        _app.MonitorSleep?.NotifySessionEnded(ended);
         if (status.Summary.Contains("auto-connect", StringComparison.OrdinalIgnoreCase))
         {
             _app.Log.Info($"{ended} (session #{generation}) — Meta DeviceCache still shows auto-connect (headset on Wi-Fi).");

@@ -25,7 +25,10 @@ public enum AutomaticAction
     HeadsetAdbTweaks,
 
     /// <summary>Closing configured overlay programs on a Link connect.</summary>
-    OverlayClose
+    OverlayClose,
+
+    /// <summary>Turning the PC monitors off, and holding a keep-awake request, during a PCVR session.</summary>
+    DisplayPowerManagement
 }
 
 /// <summary>
@@ -75,7 +78,7 @@ public sealed class AutomationPolicy
         var message = enabled
             ? $"Troubleshooting Mode — Observe Only ON ({source}). The tray keeps logging and watching but will not "
               + "restart OVRService, stop or start SteamVR, switch audio or OpenXR, apply profiles or headset settings, "
-              + "or close overlays on its own. Thermal protection for CPU/GPU levels it already set keeps running, and "
+              + "close overlays, or turn the monitors off on its own. Thermal protection for CPU/GPU levels it already set keeps running, and "
               + "it still restores what it changed. Ends when the tray restarts."
             : $"Troubleshooting Mode — Observe Only OFF ({source}). Automatic handling is back on.";
         SessionFlightRecorder.State("automation", enabled ? "ObserveOnly.On" : "ObserveOnly.Off", $"source={source}", nameof(AutomationPolicy));

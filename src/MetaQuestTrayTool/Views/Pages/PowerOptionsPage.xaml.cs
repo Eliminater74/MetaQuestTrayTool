@@ -27,6 +27,29 @@ public partial class PowerOptionsPage : System.Windows.Controls.UserControl, ISh
         AutoSwitchBox.Unchecked += (_, _) => Persist_Changed();
         SleepBox.Checked += (_, _) => Persist_Changed();
         SleepBox.Unchecked += (_, _) => Persist_Changed();
+
+        foreach (var seconds in DisplaySleepSettings.DelayChoicesSeconds)
+        {
+            DisplaySleepDelayBox.Items.Add(new ComboBoxItem { Content = DisplaySleepSettings.DescribeSeconds(seconds), Tag = seconds });
+        }
+
+        foreach (var seconds in DisplaySleepSettings.InactivityChoicesSeconds)
+        {
+            ReturnToSleepAfterBox.Items.Add(new ComboBoxItem { Content = DisplaySleepSettings.DescribeSeconds(seconds), Tag = seconds });
+        }
+
+        foreach (var box in new[]
+                 {
+                     DisplaySleepEnabledBox, DisplaySleepAirLinkBox, DisplaySleepWiredLinkBox, DisplaySleepSteamLinkBox,
+                     ReturnToSleepBox, WakeOnSessionEndBox, KeepComputerAwakeBox
+                 })
+        {
+            box.Checked += (_, _) => DisplaySleep_Changed();
+            box.Unchecked += (_, _) => DisplaySleep_Changed();
+        }
+
+        DisplaySleepDelayBox.SelectionChanged += (_, _) => DisplaySleep_Changed();
+        ReturnToSleepAfterBox.SelectionChanged += (_, _) => DisplaySleep_Changed();
     }
 
     public void Refresh()
@@ -41,7 +64,74 @@ public partial class PowerOptionsPage : System.Windows.Controls.UserControl, ISh
         AutoSwitchBox.IsChecked = settings.AutoSwitchEnabled;
         SleepBox.IsChecked = settings.RestartServiceAfterSleep;
         ActivePlanText.Text = "Active plan: " + (App.Instance.Power.GetActivePlan()?.Name ?? "unknown");
+
+        var display = App.Instance.Settings.Current.DisplaySleep;
+        DisplaySleepEnabledBox.IsChecked = display.Enabled;
+        SelectByTag(DisplaySleepDelayBox, display.DelaySeconds);
+        DisplaySleepAirLinkBox.IsChecked = display.MetaAirLink;
+        DisplaySleepWiredLinkBox.IsChecked = display.MetaWiredLink;
+        DisplaySleepSteamLinkBox.IsChecked = display.SteamLink;
+        ReturnToSleepBox.IsChecked = display.ReturnToSleepAfterInactivity;
+        SelectByTag(ReturnToSleepAfterBox, display.InactivitySeconds);
+        WakeOnSessionEndBox.IsChecked = display.WakeWhenSessionEnds;
+        KeepComputerAwakeBox.IsChecked = display.KeepComputerAwake;
+        UpdateDisplaySleepControls();
         _loading = false;
+    }
+
+    private void DisplaySleep_Changed()
+    {
+        if (_loading || !IsLoaded)
+        {
+            return;
+        }
+
+        var display = App.Instance.Settings.Current.DisplaySleep;
+        var wasEnabled = display.Enabled;
+        display.Enabled = DisplaySleepEnabledBox.IsChecked == true;
+        if (DisplaySleepDelayBox.SelectedItem is ComboBoxItem { Tag: int delay })
+        {
+            display.DelaySeconds = delay;
+        }
+
+        display.MetaAirLink = DisplaySleepAirLinkBox.IsChecked == true;
+        display.MetaWiredLink = DisplaySleepWiredLinkBox.IsChecked == true;
+        display.SteamLink = DisplaySleepSteamLinkBox.IsChecked == true;
+        display.ReturnToSleepAfterInactivity = ReturnToSleepBox.IsChecked == true;
+        if (ReturnToSleepAfterBox.SelectedItem is ComboBoxItem { Tag: int inactivity })
+        {
+            display.InactivitySeconds = inactivity;
+        }
+
+        display.WakeWhenSessionEnds = WakeOnSessionEndBox.IsChecked == true;
+        display.KeepComputerAwake = KeepComputerAwakeBox.IsChecked == true;
+        display.Normalize();
+        App.Instance.Settings.Save();
+        if (wasEnabled != display.Enabled)
+        {
+            App.Instance.Log.Info(display.Enabled
+                ? "PCVR Display Management: automatic monitor sleep turned on."
+                : "PCVR Display Management: automatic monitor sleep turned off.");
+        }
+
+        App.Instance.MonitorSleep?.ApplySettings();
+        UpdateDisplaySleepControls();
+    }
+
+    private void UpdateDisplaySleepControls()
+    {
+        var enabled = DisplaySleepEnabledBox.IsChecked == true;
+        foreach (var control in new System.Windows.Controls.Control[]
+                 {
+                     DisplaySleepDelayBox, DisplaySleepAirLinkBox, DisplaySleepWiredLinkBox, DisplaySleepSteamLinkBox,
+                     ReturnToSleepBox, WakeOnSessionEndBox, KeepComputerAwakeBox
+                 })
+        {
+            control.IsEnabled = enabled;
+        }
+
+        ReturnToSleepAfterBox.IsEnabled = enabled && ReturnToSleepBox.IsChecked == true;
+        DisplaySleepStatusText.Text = "Status: " + (App.Instance.MonitorSleep?.StatusText ?? "not started.");
     }
 
     private void Persist_Changed()

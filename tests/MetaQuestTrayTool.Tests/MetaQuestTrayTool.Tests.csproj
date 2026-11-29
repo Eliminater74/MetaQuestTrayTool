@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\MetaQuestTrayTool\MetaQuestTrayTool.csproj" />
     <ProjectReference Include="..\..\src\MetaQuestTrayTool.Overlay\MetaQuestTrayTool.Overlay.csproj" />
     <EmbeddedResource Include="..\..\src\MetaQuestTrayTool\Views\HotKeysWindow.xaml" LogicalName="HotKeysLayout.xaml" />
+    <EmbeddedResource Include="..\..\src\MetaQuestTrayTool\Views\Pages\PowerOptionsPage.xaml" LogicalName="PowerOptionsLayout.xaml" />
   </ItemGroup>
 
 </Project>

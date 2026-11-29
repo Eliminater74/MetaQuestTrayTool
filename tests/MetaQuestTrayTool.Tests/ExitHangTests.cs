@@ -274,7 +274,8 @@ public class ExitHangTests
         Assert.Contains("new ShutdownWatchdog(", onExit);
         foreach (var step in new[]
                  {
-                     "stop SteamVR exit recovery", "stop session watchers", "restore PCVR profile settings",
+                     "stop SteamVR exit recovery", "stop session watchers", "restore display management",
+                     "restore PCVR profile settings",
                      "restore CPU/GPU levels", "restore Windows HDR", "stop the session helper",
                      "stop watchers, hotkeys, voice and announcer", "stop owned sessions and the overlay companion",
                      "Meta exit", "restore the power plan", "remove the tray icon and save settings",
