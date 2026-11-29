@@ -14,6 +14,12 @@
 | [../CHANGELOG.md](../CHANGELOG.md) | What's new per release (also shown in Setup and the in-app updater) |
 | [media/README.md](media/README.md) | Screenshots and demo video |
 | [SECURITY.md](SECURITY.md) | Update verification, local-data privacy, and device/process safety |
+| [RELEASE-CHANNELS.md](RELEASE-CHANNELS.md) | **Release channels** — Stable / Beta / Experimental, version and tag rules, version ordering, GitHub Latest, changelog and downloads |
+| [BRANCHING-STRATEGY.md](BRANCHING-STRATEGY.md) | **Branches** — `main` (Stable), `beta`, `experimental`; promotion, hotfix propagation, shared documentation, recovery |
+| [UPDATE-SYSTEM.md](UPDATE-SYSTEM.md) | **In-app updater** — the channel-aware updater (on `experimental`) and how earlier builds update |
+| [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) | **Release procedure** for the owner and agents (publishing needs owner authorization) |
+| [channels/](channels/) | Per-channel pages for users: [Stable](channels/STABLE.md), [Beta](channels/BETA.md), [Experimental](channels/EXPERIMENTAL.md), and each branch's [README banner](channels/README-BANNERS.md) |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) · [../CLAUDE.md](../CLAUDE.md) | Contributor and coding-agent instructions |
 | [research/ADVANCED-PCVR-BASELINE.md](research/ADVANCED-PCVR-BASELINE.md) | Advanced headset performance research baseline, Pyrowave reference commit, and what is not imported |
 | [../README.md](../README.md) | User guide, download, and feature inventory |
 | [wiki/](wiki/) | GitHub Wiki source (user guide, troubleshooting, videos) |

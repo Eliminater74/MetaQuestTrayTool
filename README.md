@@ -1,5 +1,13 @@
 # Meta Quest Tray Tool
 
+<!-- release-channel-banner: beta -->
+> **You are on the `beta` branch — the Beta channel.** Completed features under community validation before they
+> become Stable; they may still have unresolved issues. No Beta release has been published yet. Ordinary users should
+> install the [latest Stable release](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) from the
+> default branch [`main`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/main). Beta downloads, what to
+> expect, reporting bugs and returning to Stable: [docs/channels/BETA.md](docs/channels/BETA.md).
+<!-- /release-channel-banner -->
+
 [![Latest release](https://img.shields.io/github/v/release/Eliminater74/MetaQuestTrayTool?label=Latest)](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Eliminater74/MetaQuestTrayTool/total?label=Downloads)](https://github.com/Eliminater74/MetaQuestTrayTool/releases)
 [![Stars](https://img.shields.io/github/stars/Eliminater74/MetaQuestTrayTool?label=Stars)](https://github.com/Eliminater74/MetaQuestTrayTool/stargazers)
@@ -67,6 +75,21 @@ All stills captured **25 Aug 2026** on **v1.1.18** (Pure Black theme). Full list
 | [v1.1.37](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.1.37) | Previous stable installer. | [MetaQuestTrayTool-Setup-1.1.37.exe](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.1.37/MetaQuestTrayTool-Setup-1.1.37.exe) |
 
 **Updating from v1.1.37, v1.2.0-beta.1 or v1.2.1:** their updaters accept the `v1.2.2` tag and its `MetaQuestTrayTool-Setup-1.2.2.exe` asset, so **Check for updates** offers it in-app. Settings, profiles and backups are kept. An older version is never offered over a newer one.
+
+### Release channels
+
+| Channel | Branch | Latest download | For |
+| --- | --- | --- | --- |
+| **Stable** (recommended) | [`main`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/main) | [v1.2.2](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.2/MetaQuestTrayTool-Setup-1.2.2.exe) · always the newest: [releases/latest](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) | Everyone ([Stable channel](docs/channels/STABLE.md)) |
+| **Beta** | [`beta`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/beta) | Not yet available — no Beta release has been published | Community testers ([Beta channel](docs/channels/BETA.md)) |
+| **Experimental** | [`experimental`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/experimental) | Not yet available — no Experimental release has been published | Developers and early testers ([Experimental channel](docs/channels/EXPERIMENTAL.md)) |
+
+Beta and Experimental builds are published as GitHub **prereleases** and are never the Latest release, so the
+"Latest" badge, `releases/latest` and every installed copy's updater keep pointing Stable users at Stable releases.
+The application on this branch is currently the same as Stable (v1.2.2); its updater follows Latest, so it receives
+Stable releases only. An in-app **Update channel** setting for opting into Beta or Experimental is being developed on
+the `experimental` branch. Policy:
+[docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md).
 
 **Downgrading:** builds before 1.2.1 cannot read settings that use the new **H.264 (explicit)** or sliced encoding **On** choices (for example the Air Link Stability preset). Choose another preset first.
 
@@ -146,7 +169,7 @@ Full shortcut and phrase list: [docs/VOICE-AND-HOTKEYS.md](docs/VOICE-AND-HOTKEY
 ### 8. Tips
 
 - **Themes:** Pure Black (default), Dark, or Light — change on the **Tray Tool** page.
-- **Updates:** Tray Tool → Check for updates on start (on by default), **Also check while running** (default weekly: daily / 3 days / week / 2 weeks / month / off), or **Check now** / tray menu **Check for updates…**. Confirms, downloads the latest Setup.exe from GitHub, exits the app, then installs over the current location (ADB is stopped first so bundled platform-tools can be replaced).
+- **Updates:** Tray Tool → Check for updates on start (on by default), **Also check while running** (default weekly: daily / 3 days / week / 2 weeks / month / off), or **Check now** / tray menu **Check for updates…**. Confirms, downloads the latest Setup.exe from GitHub, exits the app, then installs over the current location (ADB is stopped first so bundled platform-tools can be replaced). It receives Stable releases only (GitHub Latest; see [Release channels](#release-channels)).
 - **Start minimized** and **minimize-on-close** keep the app in the tray instead of the taskbar.
 - **Service & Startup** highlights **Start** or **Stop** based on whether `OVRService` is running; optional **Manual-at-boot** (no OVRService at Windows sign-in) with documented limits
 - Newer Meta runtimes may reject some `server:` ASW commands; check **Log** if something does not apply.
@@ -277,6 +300,12 @@ See [ROADMAP.md](ROADMAP.md) and [TODO.md](TODO.md) for history and remaining ho
 | [docs/VOICE-AND-HOTKEYS.md](docs/VOICE-AND-HOTKEYS.md) | Hotkey shortcuts and voice phrase reference |
 | [docs/media/README.md](docs/media/README.md) | Screenshots and demo video |
 | [docs/SECURITY.md](docs/SECURITY.md) | Update verification and local-data safety notes |
+| [docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md) | Stable / Beta / Experimental channels, version and tag rules, GitHub Latest |
+| [docs/channels/](docs/channels/) | Per-channel pages: [Stable](docs/channels/STABLE.md), [Beta](docs/channels/BETA.md), [Experimental](docs/channels/EXPERIMENTAL.md) |
+| [docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md) | `experimental` → `beta` → `main`, promotion and hotfix procedure |
+| [docs/UPDATE-SYSTEM.md](docs/UPDATE-SYSTEM.md) | In-app updater: eligibility, verification, install safeguards |
+| [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md) | Release procedure (owner-authorized publishing only) |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Where to start work, build and test |
 | [ROADMAP.md](ROADMAP.md) | See the planned phases and why they exist |
 | [TODO.md](TODO.md) | Check what is done vs next, checkbox style |
 | [REDDIT.md](REDDIT.md) | Copy-paste Reddit announcement (title + body) |
@@ -308,18 +337,15 @@ winget install --id JRSoftware.InnoSetup -e   # once
 .\scripts\build-installer.ps1
 ```
 
-Output: `dist\MetaQuestTrayTool-Setup-<version>.exe` plus `dist\MetaQuestTrayTool-Setup-<version>.exe.sha256.txt`. Details: [installer/README.md](installer/README.md).
+Output: `dist\development\MetaQuestTrayTool-Setup-<version>-dev.exe` plus its `.sha256.txt`. Local builds are development builds (`+dev` product version, "development build" in Setup); only the Release workflow builds the official installers, one shared script for every channel: `-Channel Stable|Beta|Experimental -OfficialRelease` into `dist\stable\`, `dist\beta\` or `dist\experimental\`. Details: [installer/README.md](installer/README.md).
 
 ### GitHub Actions
 
-- Every push to `main` runs **CI** (locked restore, build, tests, coverage gate, and publish smoke test).
-- **CodeQL** runs on push, pull request, manual dispatch, and a weekly schedule. **Dependabot** watches NuGet packages and GitHub Actions.
-- Pushing a tag `v*` (or **Actions → Release → Run workflow**) builds Setup.exe with pinned Inno Setup, verifies checksums, and publishes a [GitHub Release](https://github.com/Eliminater74/MetaQuestTrayTool/releases):
+- Every push and pull request on `main`, `beta` and `experimental` runs **CI** (locked restore, build, tests, coverage gate, vulnerable-package check, version and README banner checks, and publish smoke test). Branch pushes never publish releases.
+- **CodeQL** runs on pushes and pull requests for the same three branches, by manual dispatch, and weekly on `main`. **Dependabot** watches NuGet packages and GitHub Actions.
+- Pushing a release tag runs **Release**: `vX.Y.Z` (Stable, from `main`, becomes Latest), `vX.Y.Z-beta.N` (Beta, from `beta`) or `vX.Y.Z-experimental.N` (Experimental, from `experimental`), both prereleases that never become Latest. It checks that the tag's commit is on the channel's branch, builds the official Setup.exe with pinned Inno Setup, uploads it with its checksum as a draft, verifies both on GitHub and then publishes the [GitHub Release](https://github.com/Eliminater74/MetaQuestTrayTool/releases). Releases are the owner's decision; follow [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
 
-```powershell
-git tag v1.0.1
-git push origin v1.0.1
-```
+New work starts on `experimental`; see [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md).
 
 ---
 

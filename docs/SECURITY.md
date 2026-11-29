@@ -10,6 +10,16 @@ shipped in v1.1.37, v1.2.0-beta.1 and v1.2.1 accept the numeric `v1.2.2` tag and
 Installers are not Authenticode-signed; the digest proves the download matches what was
 uploaded to the release, not who uploaded it (REL-007).
 
+The channel-aware updater (Stable / Beta / Experimental, on the `experimental` branch until released) applies the
+same checks to every channel and adds more: it accepts only `vX.Y.Z`, `vX.Y.Z-beta.N` and `vX.Y.Z-experimental.N`
+tags whose GitHub prerelease flag matches the tag, requires exactly one x64 installer and its `.sha256.txt` from
+this repository's download path, requires that checksum file to name the installer and agree with GitHub's digest,
+re-checks the selected channel after the download and before launch (a channel change deletes ineligible
+downloads), never installs an older or equal version, never installs during a PCVR session or game profile, and
+backs up settings first. It sends no credentials and runs nothing but the verified Setup.exe. Beta and Experimental
+releases are GitHub prereleases and never Latest, so the updaters in v1.1.37 – v1.2.2, which read only Latest, never
+see them. Details: [UPDATE-SYSTEM.md](UPDATE-SYSTEM.md).
+
 v1.1.31+ builds also download into a private random temp directory, re-check the
 installer size and SHA-256 immediately before launch, and hold the verified installer handle
 open while starting Setup so a local process cannot replace the file between download and run.

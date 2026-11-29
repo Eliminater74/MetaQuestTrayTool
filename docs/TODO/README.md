@@ -12,6 +12,7 @@ Created during the independent engineering audit on **2026-11-25** (starting com
 | [01-AUDIT-FINDINGS.md](01-AUDIT-FINDINGS.md) | Baseline build/test state and every audit finding with root cause and commit |
 | [../research/HEADSET-PERFORMANCE-LEVELS.md](../research/HEADSET-PERFORMANCE-LEVELS.md) | Sourced CPU/GPU level and thermal research |
 | [../research/HARDWARE-ACCEPTANCE.md](../research/HARDWARE-ACCEPTANCE.md) | Physical acceptance checklist (none of it run by agents) |
+| [../BRANCHING-STRATEGY.md](../BRANCHING-STRATEGY.md) · [../RELEASE-CHANNELS.md](../RELEASE-CHANNELS.md) · [../RELEASE-CHECKLIST.md](../RELEASE-CHECKLIST.md) | Which branch to work on (`experimental`), how work is promoted (`beta`, `main`), version / tag formats, and the release procedure |
 
 ## Category files
 
@@ -95,3 +96,4 @@ Fields that do not apply may be omitted from short items; acceptance criteria an
 3. A successful `setprop` readback is not a clock or frame-rate measurement. Unavailable telemetry is never a zero.
 4. Experimental headset features stay opt-in, snapshot before write, restore on exit, and refuse on unknown models.
 5. Do not publish releases, move tags, or bump the version from a TODO item; release decisions belong to the developer (see REL items).
+6. New work lands on `experimental` (or a `feature/*` / `fix/*` branch from it), never directly on `beta` or `main`; promotions need the developer's authorization ([BRANCHING-STRATEGY.md](../BRANCHING-STRATEGY.md)). Say which branch an IN PROGRESS item is on.

@@ -24,23 +24,48 @@ SHA-256 digest before running it.
 
 ### 2. Run the build script
 
-From the repo root:
+`scripts\build-installer.ps1` is the one build and packaging script for every channel. Every installer is an
+optimized, self-contained win-x64 **Release** build; Stable, Beta and Experimental are distribution channels, not
+compiler configurations. The channel comes from the version (`X.Y.Z`, `X.Y.Z-beta.N`, `X.Y.Z-experimental.N`).
 
-```powershell
-.\scripts\build-installer.ps1
-```
+| Build | Command | Rules | Output |
+| --- | --- | --- | --- |
+| Official Stable | `.\scripts\build-installer.ps1 -Channel Stable -OfficialRelease` | Release workflow only: branch `main` (or a tag commit on `origin/main`), clean tree, version = `Directory.Build.props` | `publish\stable\`, `dist\stable\MetaQuestTrayTool-Setup-1.3.0.exe` |
+| Official Beta | `.\scripts\build-installer.ps1 -Channel Beta -OfficialRelease` | same, branch `beta` | `publish\beta\`, `dist\beta\MetaQuestTrayTool-Setup-1.3.0-beta.1.exe` |
+| Official Experimental | `.\scripts\build-installer.ps1 -Channel Experimental -OfficialRelease` | same, branch `experimental` | `publish\experimental\`, `dist\experimental\MetaQuestTrayTool-Setup-1.3.0-experimental.1.exe` |
+| Development | `.\scripts\build-installer.ps1` | any branch, uncommitted changes allowed | `publish\development\<channel>\`, `dist\development\MetaQuestTrayTool-Setup-<version>-dev.exe` |
+| Packaging test | `.\scripts\build-installer.ps1 -Version 1.3.0-beta.1 -OutputRoot artifacts\packaging-test` | development build of any supported version; `Directory.Build.props` is not changed | under the given folder |
+| Plan only | add `-PlanOnly` to any of the above | validates everything, prints the plan as JSON, builds nothing | — |
 
-Output:
+Each installer gets a `.sha256.txt` checksum next to it. Every build empties its own publish folder first, so files
+from different channels or builds never mix; the older `publish\win-x64\` and `dist\*.exe` files are not touched.
 
-- Published app: `publish\win-x64\`
-- Installer: `dist\MetaQuestTrayTool-Setup-<version>.exe`
-- Checksum: `dist\MetaQuestTrayTool-Setup-<version>.exe.sha256.txt`
+A **development build** reports `<version>+dev.<branch>.<commit>[.dirty]` as the product version of both executables
+(`-DevelopmentBuildLabel` names it differently; Explorer → Properties → Details shows it), Setup shows
+"(development build)" and a notice, the file name ends in `-dev.exe`, and builds from `experimental` also say
+"development build — not an official release" in About and on the Tray Tool page.
+
+The script checks, for every build: the version and channel (`scripts\Resolve-ReleaseChannel.ps1`), that `-Channel`
+matches the version, that the tray (also the session helper), the overlay companion and the bundled ADB are present,
+that both executables carry exactly the expected product and numeric file versions, that no `.pdb` or other
+development artifact is in the package, and that Setup's own file version is numeric `X.Y.Z.0`.
+
+### What Setup shows
+
+- Title and pages: `Meta Quest Tray Tool 1.3.0 (Stable)`, `… 1.3.0-beta.1 (Beta)`, `… 1.3.0-experimental.1 (Experimental)`.
+- The "What's new" page is generated for exactly that version by `scripts\New-ReleaseNotes.ps1` (the same text as
+  the GitHub release notes). Beta and Experimental builds start with a prerelease notice (it installs over the
+  existing app, keeps settings, does not change the update channel, how to return to Stable); development builds
+  start with a development-build notice.
+- All channels install as the same application: one AppId, one folder, one Start Menu entry, one uninstall entry.
+  Upgrading between channels keeps `%AppData%\MetaQuestTrayTool\` (settings, profiles, global configuration, ADB
+  settings, update preference), start-with-Windows and elevation choices, and the single-instance rules.
 
 Optional flags:
 
 ```powershell
-.\scripts\build-installer.ps1 -SkipPublish   # reuse last publish\
-.\scripts\build-installer.ps1 -Version 1.0.1 # override Directory.Build.props version
+.\scripts\build-installer.ps1 -SkipPublish   # reuse this build's publish folder (its versions are checked)
+.\scripts\build-installer.ps1 -DevelopmentBuildLabel dev.experimental.abc1234   # name the development build
 ```
 
 ### Manual steps (same as the script)
@@ -63,18 +88,14 @@ dotnet publish .\src\MetaQuestTrayTool\MetaQuestTrayTool.csproj `
 
 | Workflow | Trigger | Result |
 | --- | --- | --- |
-| **CI** (`.github/workflows/ci.yml`) | Push/PR to `main`, manual | Locked restore + build + tests + coverage gate + publish smoke test |
-| **CodeQL** (`.github/workflows/codeql.yml`) | Push/PR to `main`, weekly, manual | C# security analysis |
-| **Release** (`.github/workflows/release.yml`) | Push tag `v*` (for example `v1.2.2` or `v1.2.0-beta.1`), manual | Pinned Inno Setup + Setup.exe + SHA-256 sidecar + GitHub Release. A beta tag is published as the latest public release. The beta stays in the version number. A manual run can set **prerelease** to publish a GitHub pre-release that is not Latest. |
+| **CI** (`.github/workflows/ci.yml`) | Push/PR to `main`, `beta`, `experimental`; manual | Locked restore + build + tests + coverage gate + vulnerable-package check + version check + publish smoke test. Never publishes. |
+| **CodeQL** (`.github/workflows/codeql.yml`) | Push/PR to `main`, `beta`, `experimental`; weekly on `main`; manual | C# security analysis |
+| **Release** (`.github/workflows/release.yml`) | Push of an existing release tag; manual run with an existing tag | Validates the tag (`vX.Y.Z`, `vX.Y.Z-beta.N`, `vX.Y.Z-experimental.N`) and that its commit is on `main`, `beta` or `experimental` respectively, then builds the official Setup.exe + SHA-256 sidecar with pinned Inno Setup and publishes the GitHub Release. Stable becomes Latest; Beta and Experimental are prereleases and never Latest. Never creates tags or edits an existing release. |
 
-Tag a stable release:
-
-```powershell
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-A beta tag such as `v1.2.0-beta.1` uses the same workflow and is the latest public release unless a manual run sets **prerelease**. Windows file version and the installer version resource stay numeric (`1.2.0.0`). The displayed setup name keeps the suffix. The installer asset name keeps it too: `MetaQuestTrayTool-Setup-1.2.0-beta.1.exe`.
+Releases are the owner's decision; the procedure is [docs/RELEASE-CHECKLIST.md](../docs/RELEASE-CHECKLIST.md).
+Windows file versions and the installer version resource stay numeric (`1.3.0.0`) for every channel; the displayed
+Setup name and the asset name keep the label: `MetaQuestTrayTool-Setup-1.3.0-beta.1.exe`. Installers are not
+code-signed; the `.sha256.txt` sidecar proves integrity, not the publisher.
 
 ## Files
 
