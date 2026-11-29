@@ -1,5 +1,14 @@
 # Meta Quest Tray Tool
 
+<!-- release-channel-banner: main -->
+> **Stable channel — the recommended release.** This default branch holds the code of the current Stable release.
+> Download the [latest Stable release](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest); installed
+> copies are offered new Stable releases in-app. Beta and Experimental builds for testers come from the
+> [`beta`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/beta) and
+> [`experimental`](https://github.com/Eliminater74/MetaQuestTrayTool/tree/experimental) branches and are published as
+> GitHub prereleases, never as the Latest release.
+<!-- /release-channel-banner -->
+
 [![Latest release](https://img.shields.io/github/v/release/Eliminater74/MetaQuestTrayTool?label=Latest)](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Eliminater74/MetaQuestTrayTool/total?label=Downloads)](https://github.com/Eliminater74/MetaQuestTrayTool/releases)
 [![Stars](https://img.shields.io/github/stars/Eliminater74/MetaQuestTrayTool?label=Stars)](https://github.com/Eliminater74/MetaQuestTrayTool/stargazers)

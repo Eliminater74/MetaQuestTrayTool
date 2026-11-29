@@ -13,6 +13,16 @@
   #define PublishDir "..\publish\win-x64"
 #endif
 
+; scripts/build-installer.ps1 passes an absolute, per-channel output folder and a "What's new" page generated for
+; exactly this version (scripts/New-ReleaseNotes.ps1). The defaults below are for running ISCC by hand.
+#ifndef SetupOutputDir
+  #define SetupOutputDir "..\dist"
+#endif
+
+#ifndef WhatsNewFile
+  #define WhatsNewFile "..\installer\WHATSNEW.txt"
+#endif
+
 ; Release channel of this build: Stable, Beta or Experimental (scripts/build-installer.ps1 passes it from the version).
 #ifndef MyAppChannel
   #define MyAppChannel "Stable"
@@ -24,16 +34,20 @@
 #ifdef MyAppDevelopmentBuild
   #define MyAppOutputSuffix "-dev"
   #define MyAppBuildLabel " (development build)"
+  #define MyAppProductTextSuffix "+dev"
 #else
   #define MyAppOutputSuffix ""
   #define MyAppBuildLabel ""
+  #define MyAppProductTextSuffix ""
 #endif
 
-#if MyAppChannel == "Stable"
-  #define MyAppChannelLabel ""
-#else
-  #define MyAppChannelLabel " (" + MyAppChannel + ")"
+#if MyAppChannel != "Stable" && MyAppChannel != "Beta" && MyAppChannel != "Experimental"
+  #error MyAppChannel must be Stable, Beta or Experimental
 #endif
+
+; Every channel is named in Setup's title and pages: "Meta Quest Tray Tool 1.3.0-beta.1 (Beta)". All channels share
+; one AppId, one install folder and one uninstall entry, so a channel change is an ordinary upgrade, not a second app.
+#define MyAppChannelLabel " (" + MyAppChannel + ")"
 
 #define MyAppName "Meta Quest Tray Tool"
 #define MyAppPublisher "Eliminater74"
@@ -54,9 +68,9 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=..\installer\LICENSE.txt
-; Generated from CHANGELOG.md by scripts/build-installer.ps1 (see what's new before install).
-InfoBeforeFile=..\installer\WHATSNEW.txt
-OutputDir=..\dist
+; "What's new" for this exact version, with the prerelease or development-build notice first (see what's new before install).
+InfoBeforeFile={#WhatsNewFile}
+OutputDir={#SetupOutputDir}
 OutputBaseFilename=MetaQuestTrayTool-Setup-{#MyAppVersion}{#MyAppOutputSuffix}
 SetupIconFile=..\src\MetaQuestTrayTool\Resources\Icons\App.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
@@ -80,8 +94,10 @@ VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup
 VersionInfoProductName={#MyAppName}
 VersionInfoProductVersion={#MyAppFileVersion}
-; Text form keeps the prerelease label (1.3.0-beta.1); the numeric fields above cannot hold it.
-VersionInfoProductTextVersion={#MyAppVersion}{#MyAppChannelLabel}{#MyAppBuildLabel}
+; Text form keeps the prerelease label (1.3.0-beta.1, or 1.3.0-beta.1+dev for a development build), like the
+; executables' product version; the numeric fields above cannot hold it. Windows cuts this string at 50 characters,
+; so the channel name is shown in AppVerName instead.
+VersionInfoProductTextVersion={#MyAppVersion}{#MyAppProductTextSuffix}
 VersionInfoCopyright=Copyright (C) Eliminater74
 
 [Languages]

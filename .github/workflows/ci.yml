@@ -47,6 +47,19 @@ jobs:
             try { & ./scripts/Resolve-ReleaseChannel.ps1 -Tag $bad | Out-Null } catch { $rejected = $true }
             if (-not $rejected) { throw "Resolve-ReleaseChannel accepted the unsupported tag $bad." }
           }
+          # The shared installer build plans every channel into its own output folder (no build here).
+          foreach ($test in @(@{ V = '9.9.9'; F = 'stable' }, @{ V = '9.9.9-beta.1'; F = 'beta' }, @{ V = '9.9.9-experimental.1'; F = 'experimental' })) {
+            $plan = & ./scripts/build-installer.ps1 -Version $test.V -PlanOnly | ConvertFrom-Json
+            if ($plan.Kind -ne 'development' -or $plan.DistDir -notlike '*dist*development' -or $plan.PublishDir -notlike "*development*$($test.F)") {
+              throw "build-installer.ps1 planned $($test.V) into $($plan.PublishDir) / $($plan.DistDir)."
+            }
+          }
+
+      - name: Check the README names this branch
+        shell: pwsh
+        env:
+          TARGET_BRANCH: ${{ github.event_name == 'pull_request' && github.base_ref || github.ref_name }}
+        run: ./scripts/Test-BranchReadme.ps1 -Branch $env:TARGET_BRANCH
 
       - name: Build
         run: dotnet build MetaQuestTrayTool.sln -c Release --no-restore
