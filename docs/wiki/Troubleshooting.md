@@ -109,7 +109,18 @@ Some settings the tray writes stay in effect after it closes. They do not prove 
 
 **Advanced → Create support bundle** now includes `persistent-overrides.txt`, which lists exactly what is stored on this PC and what the tray still owns on the headset.
 
+## Monitors do not turn off (or turn back on) during PCVR
+
+Automatic monitor sleep (**Power Options → PCVR Display Management**) is off by default. When on, the log and **Power Options** status say what it is doing (`Monitor sleep: …` lines):
+
+- **"waiting for a confirmed PCVR session"** — the connection has not been confirmed as streaming (for example Meta DeviceCache shows auto-connect only, or SteamVR runs without Steam Link evidence), or its type is not selected. The monitors stay on by design.
+- **"desktop is in use"** — keyboard or mouse input happened as the delay ended; it waits for 10 s without input. Input injected by other programs (a VR desktop overlay moving the mouse) counts as input too.
+- **"did not report the displays off"** or **"turned back on without desktop input"** — another program or the display driver keeps the displays on (video players and some games do). The tray stops for that session instead of fighting it.
+- Windows turns all monitors off together; per-monitor control is not possible. USB display adapters and docks may behave differently.
+
+Moving the mouse or pressing a key always wakes them. If they stay dark after PCVR ends, do the same; the log says whether Windows confirmed the wake. Support bundles include `display-management.txt`.
+
 ## Is the tray causing a connection problem?
 
-Turn on **Troubleshooting Mode — Observe Only** from the tray menu, then connect as usual. The tray keeps logging but stops restarting OVRService, starting or stopping SteamVR, switching audio or OpenXR, applying profiles or headset settings, and closing overlays; the log says what it would have done. Thermal protection for CPU/GPU levels already set keeps running. The mode ends when the tray restarts.
+Turn on **Troubleshooting Mode — Observe Only** from the tray menu, then connect as usual. The tray keeps logging but stops restarting OVRService, starting or stopping SteamVR, switching audio or OpenXR, applying profiles or headset settings, closing overlays, and turning the monitors off; the log says what it would have done. Thermal protection for CPU/GPU levels already set keeps running. The mode ends when the tray restarts.
 

@@ -103,6 +103,8 @@ The sidebar shell opens on **Status** by default, then: **Game Settings**, **Tra
 
 Global defaults stay applied until a game with a personal profile launches.
 
+**Monitors off while you play (optional):** **Power Options → PCVR Display Management** turns your physical monitors off after a confirmed Meta Air Link, wired Meta Link or Steam Link session starts, like Windows Mixed Reality. Moving the mouse or pressing a key wakes them, and the tray leaves them on. Off by default; not yet confirmed on hardware. Details: [docs/investigations/2026-11-29-monitor-sleep-during-pcvr.md](docs/investigations/2026-11-29-monitor-sleep-during-pcvr.md).
+
 **Air Link shaking or judder?** Global defaults has an optional **Air Link Stability (Workaround)** preset. It is the combined encoding configuration that stopped the shaking on a tested Quest 3 Air Link system (H.264, sliced encoding On, encode width 2912, dynamic bitrate up to 150 Mbps, automatic bitrate, ASW off). Apply preset saves it, writes and verifies the Link registry, and offers an OVRService restart when no VR session is running; then reconnect Air Link. It is a workaround, not a guaranteed fix; to go back, choose another preset. Details: [docs/investigations/2026-11-29-air-link-stability-workaround.md](docs/investigations/2026-11-29-air-link-stability-workaround.md).
 
 ### 4. Per-game profiles (optional)

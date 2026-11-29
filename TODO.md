@@ -19,6 +19,8 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 - [ ] Start SteamVR from the elevated tray through the session helper and confirm a single, normal-user start (HW-028).
 - [ ] Install the next Setup by hand while the tray's ADB server is running; it must finish without the adb.exe access-denied prompt (REL-008).
 - [ ] Investigate `OculusDebugToolCLI` exiting with `0xC0000409` on Meta Horizon Link 210.0.0.99.541 when SS / ASW / FOV are applied (see the 1.2.1 known issues).
+- [x] Automatic monitor sleep during PCVR (PCVR Display Management), off by default, with automated tests (WIN-009; [implementation record](docs/investigations/2026-11-29-monitor-sleep-during-pcvr.md)). Not released.
+- [ ] Hardware acceptance for automatic monitor sleep: Air Link, Steam Link, wired Link, multiple monitors, USB display adapter, virtual displays, desktop view in the headset, exit and sleep/resume (HW-032).
 
 - [ ] Post-fix physical regression validation from issue #4 and the open issue #11 bitrate report: verify 960 fixed bitrate, DBR enabled + DBRMax 960, OVRService restart and stream effects, Mobile ASW, legacy HUD/capture support, headset recording/download, performance sampling, reset live ADB defaults, experimental rendering props, and wireless/text actions on physical hardware.
 

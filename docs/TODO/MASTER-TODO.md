@@ -6,12 +6,12 @@ Generated from the category files on 2026-11-25 and resynchronized after the Pha
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 200 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031; the Setup ADB fix added REL-008) |
+| Items tracked (category items + hardware validation requests) | 202 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031; the Setup ADB fix added REL-008; automatic monitor sleep added 2: WIN-009, HW-032) |
 | Completed | 6 (GPU-005, TST-003, TST-004, TST-005, EXIT-004, HW-031) |
-| Open (anything not COMPLETED) | 194 |
-| Open by priority | P0: 3 · P1: 45 · P2: 63 · P3: 57 · P4: 26 |
-| Implemented with host tests, awaiting hardware or in-app confirmation | 44 (statuses ending "· HW pending") plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
-| Needs physical hardware validation | 32 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, GPU-011, OVL-001); HW-030 is partially verified on the owner's Quest 3 |
+| Open (anything not COMPLETED) | 196 |
+| Open by priority | P0: 3 · P1: 45 · P2: 65 · P3: 57 · P4: 26 |
+| Implemented with host tests, awaiting hardware or in-app confirmation | 45 (statuses ending "· HW pending") plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
+| Needs physical hardware validation | 33 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, HW-032, GPU-011, OVL-001); HW-030 is partially verified on the owner's Quest 3 |
 | P0 items | WIN-001 and INST-001 (duplicate main windows, abandoned single-instance mutex): fixed with automated tests; HW-029 confirms them in the running app. EXIT-004 (Exit hang) was confirmed fixed in the installed v1.2.1 (HW-031). No other critical defect open. |
 | Latest public release | **v1.2.2** stable (2026-11-29; v1.2.1 the same day), numeric with no suffix; REL-002 items 1–5 done, the in-app update end-to-end (REL-003 / HW-015) still to run. |
 
@@ -120,6 +120,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | WIN-006 | DPC latency and storage stalls | P4 | RESEARCH REQUIRED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
 | WIN-007 | Resizable BAR, PCIe link, NVIDIA Reflex / AMD Anti-Lag | P4 | RESEARCH REQUIRED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
 | WIN-008 | Windows Update activity during sessions | P4 | PLANNED | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
+| WIN-009 | Automatic monitor sleep during PCVR (PCVR Display Management) | P2 | AUTOMATED TESTS PASSED · HW pending | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) |
 | AT-001 | Search space definition | P3 | PLANNED | [11-AUTOTUNE.md](11-AUTOTUNE.md) |
 | AT-002 | Snapshot and restore of the full search space | P2 | PLANNED | [11-AUTOTUNE.md](11-AUTOTUNE.md) |
 | AT-003 | Measurement harness | P3 | PLANNED | [11-AUTOTUNE.md](11-AUTOTUNE.md) |
@@ -246,6 +247,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-028 | Dash → SteamVR / Start SteamVR notifications and single start (HELPER-001, NOTE-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-029 | Single tray process and single main window in the running app (WIN-001, INST-001) | P0 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-030 | Air Link Stability (Workaround) preset: registry, ODT display, restart guard, persistence, Air Link result (ENC-006) | P1 | PARTIALLY VERIFIED (owner's Quest 3, 2026-11-29) · rest HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-032 | Automatic monitor sleep during PCVR: sleep, wake, no loop, multi-monitor / USB adapter / virtual displays, desktop view in headset (WIN-009) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-031 | Exit completes with the session helper running; helper started at an elevated start (EXIT-004, EXIT-005) | P0 | COMPLETED (owner's PC, installed v1.2.1, 2026-11-29) | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 
 ## PureFusion VR planning (PFVR-)

@@ -4,6 +4,7 @@
 | --- | --- |
 | [TODO/README.md](TODO/README.md) | **Development TODO system and roadmap** — start here for planned work, audit findings, priorities, and hardware validation requests |
 | [research/HEADSET-PERFORMANCE-LEVELS.md](research/HEADSET-PERFORMANCE-LEVELS.md) | Sourced CPU/GPU level, ADB pin/clear, and thermal research (2026-11-25) |
+| [investigations/2026-11-29-monitor-sleep-during-pcvr.md](investigations/2026-11-29-monitor-sleep-during-pcvr.md) | Automatic monitor sleep during PCVR: confirmed-session rules, Windows APIs, state model, power-request ownership, limits (WIN-009, HW-032) |
 | [investigations/2026-11-29-air-link-stability-workaround.md](investigations/2026-11-29-air-link-stability-workaround.md) | Air Link Stability (Workaround) preset: observed known-good registry state (`HEVC=0`, `NumSlices=5`), why ODT edits reverted, persistence and restart rules, limits |
 | [investigations/issue-12-link-freeze.md](investigations/issue-12-link-freeze.md) | Issue #12 freeze call-path audit; ADB reconnect and session-edge suspects; no proven compositor freeze |
 | [investigations/issue-4-device-cache-selection.md](investigations/issue-4-device-cache-selection.md) | v1.1.30 detection repair, regressions and remaining tester-validation limits |

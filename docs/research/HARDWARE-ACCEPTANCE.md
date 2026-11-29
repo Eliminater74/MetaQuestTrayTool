@@ -159,6 +159,36 @@ Failure: Exit takes longer than 15 s, a `did not finish within` line names a ste
 
 **Result, 2026-11-29, owner's PC, installed v1.2.1: pass (steps 1–3).** 12:20:20 `Started session helper in 2.2s (normal user, started via Explorer token (unelevated))`; 12:22:18 Exit → `[session helper pid …] Session helper exiting: the tray asked the helper to quit` → `Shutdown cleanup completed in 0.1s`; the tray restarted normally and started the helper again. No `did not finish within` line. Step 4 (SteamVR through the helper) is tracked under HW-028.
 
+## HW-032 — automatic monitor sleep during PCVR (P2)
+
+Feature: **Power Options → PCVR Display Management** (WIN-009; design and limits in
+[investigations/2026-11-29-monitor-sleep-during-pcvr.md](../investigations/2026-11-29-monitor-sleep-during-pcvr.md)).
+Record the monitors (model, connection: HDMI, DisplayPort, USB adapter or dock, OLED or not), GPU and driver, and
+which steps were run. Useful evidence: the `Monitor sleep:` log lines, the Power Options status line, `display-management.txt`
+in a support bundle, and `powercfg /requests` (elevated prompt) for the keep-awake request.
+
+| Step | Action | Expected | Failure |
+| --- | --- | --- | --- |
+| 1 | Turn the feature on, delay 15 seconds | Status: waiting for a confirmed PCVR session | Monitors change before any session |
+| 2 | Connect Meta Air Link | Log: confirmed session, sleep scheduled; `powercfg /requests` lists "Meta Quest Tray Tool: PCVR session active" under SYSTEM | Sleep scheduled for ADB, USB or SteamVR alone |
+| 3 | Wait for the delay with no desktop input | All physical monitors enter their normal power saving; log: "Windows reports the displays off" | Black screen but monitors still powered, or "did not report the displays off" |
+| 4 | Play in the headset for a few minutes | Rendering, audio and tracking normal | Stutter, audio drop, stream loss |
+| 5 | Move the physical mouse or press a key | Monitors wake normally; log: desktop input woke the displays | No wake |
+| 6 | Keep using the desktop for 30 s | Monitors stay on | Monitors turn off while in use (loop) |
+| 7 | Leave the desktop idle for the return-to-sleep time | Monitors sleep again; with return to sleep off, they stay on | Never sleeps again, or sleeps early |
+| 8 | Disconnect Air Link | Keep-awake request gone from `powercfg /requests`; if the monitors were asleep, they wake ("reports the displays on") | Request left behind; monitors stay dark with no log explanation |
+| 9 | Use the desktop normally | Normal Windows display behavior | Anything changed (timeout, resolution, refresh rate, topology) |
+| 10 | Repeat 2–9 with Steam Link | Same | SteamVR alone (no Steam Link stream) triggers sleep |
+| 11 | Repeat 2–9 with wired Meta Link where available | Same | — |
+| 12 | Multiple monitors | All sleep and wake together (no per-monitor control is claimed) | One stays lit, a monitor drops from the layout and does not return |
+| 13 | View the desktop from inside the headset while the monitors sleep (SteamVR desktop, Meta Link desktop) | Record whether the view updates, freezes or wakes the monitors | — (record the behavior) |
+| 14 | USB display adapter / dock and virtual displays (j5create, Meta virtual monitor, VD virtual display) | Record behavior per device | Device disappears and is not restored |
+| 15 | Exit the tray while the monitors sleep | Exit completes; log: keep-awake released, display wake requested (and whether Windows confirmed it) | Exit hangs; monitors stay dark with no log line |
+| 16 | Sleep and resume Windows during a session | No monitor request during suspend; after resume it is treated as desktop use (no immediate sleep) | Monitors turned off right after resume |
+| 17 | Turn the feature off and repeat a session | No `Monitor sleep:` actions, no power request, normal display behavior | Any display or power change |
+
+Nothing in HW-032 has been run yet.
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

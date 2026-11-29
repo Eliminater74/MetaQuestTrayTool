@@ -47,3 +47,8 @@ Every optimization must be evidence-based, measurable, reversible, hardware-appr
 ### WIN-008 · Windows Update activity during sessions
 - **Priority / Status:** P4 · PLANNED
 - **Description:** Detect active Windows Update downloads or installs (service state, delivery optimization activity) and warn. Never pause or disable updates.
+
+### WIN-009 · Automatic monitor sleep during PCVR ("PCVR Display Management")
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · HW pending (HW-032). Not released.
+- **Description:** Optional, off by default (Power Options → PCVR Display Management). After a confirmed Meta Air Link, wired Meta Link or Steam Link session and a configurable delay, the tray posts `SC_MONITORPOWER` (off) to its own hidden window and confirms the result through `GUID_CONSOLE_DISPLAY_STATE` reports. Desktop input that wakes the monitors is respected (optional return to sleep after 1–10 minutes without input); displays that come back on without input stop the feature for that session. An optional system-required power request (never display-required) keeps the PC awake during the session. Wake on session end or tray exit, verified the same way. Virtual Desktop and ALVR are not offered: no confirmed-stream signal. Observe Only suppresses it. Design, APIs and limits: [investigations/2026-11-29-monitor-sleep-during-pcvr.md](../investigations/2026-11-29-monitor-sleep-during-pcvr.md).
+- **Acceptance:** HW-032 on at least two monitor setups (including a USB display adapter) with Air Link and Steam Link: monitors sleep and wake normally, no wake/sleep loop, headset rendering, audio, tracking and desktop viewing unaffected, keep-awake request released (`powercfg /requests`).

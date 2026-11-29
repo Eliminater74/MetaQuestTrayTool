@@ -8,6 +8,9 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 
 ## [Unreleased]
 
+### Added
+- **PCVR Display Management — automatic monitor sleep during PCVR** (Power Options; off by default). After a confirmed Meta Air Link, wired Meta Link or Steam Link session and a delay you choose (immediately to 10 minutes, default 30 seconds), the tray asks Windows to put the physical monitors into their normal power-saving state, as Windows Mixed Reality does. The PC, headset, audio and streaming keep running. Moving the mouse or pressing a key wakes the monitors normally and the tray leaves them on; optionally they go back to sleep after 1–10 minutes without desktop input. If the monitors come back on without input (a video player or game keeping the display on), the tray stops for that session instead of fighting it. Optional: wake the monitors when PCVR disconnects, and keep the PC awake during the session with a Windows "system required" request that never keeps the displays on and is released when the session ends. Only confirmed streams count: a USB cable, ADB, SteamVR, Meta Horizon Link or OVRService running on their own do not. Virtual Desktop and ALVR are not offered yet because the tray cannot confirm their streams. Windows turns all monitors off together; the tray reports what Windows confirms rather than assuming it worked. Observe Only suppresses it. Not yet confirmed on hardware (HW-032).
+
 ## [1.2.2] - 2026-11-29
 
 **Stable maintenance release.** Installing by hand over an existing copy works again, and v1.2.1's Exit fix is now confirmed on hardware. The in-app updaters in v1.1.37, v1.2.0-beta.1 and v1.2.1 offer this version; settings and profiles are kept. Everything in [1.2.1] below still applies, including its known issues.
