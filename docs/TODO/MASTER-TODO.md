@@ -6,13 +6,13 @@ Generated from the category files on 2026-11-25 and resynchronized after the Pha
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 191 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13: LIFE-004…006, SVC-003, SES-003, OXR-005, HELPER-001, NOTE-001, PERSIST-001, HW-025…HW-028) |
+| Items tracked (category items + hardware validation requests) | 194 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029) |
 | Completed | 4 (GPU-005, TST-003, TST-004, TST-005) |
-| Open (anything not COMPLETED) | 187 |
-| Open by priority | P1: 41 · P2: 63 · P3: 57 · P4: 26 |
-| Implemented with host tests, awaiting hardware or in-app confirmation | 39 (statuses ending "· HW pending"; Phase 4 added 8) plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
-| Needs physical hardware validation | 30 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-028, GPU-011, OVL-001) |
-| P0 items | None open. No critical security, corruption, or safety defect remains open. Phase 2 found and fixed two P1 data/execution defects (AUD-031, AUD-032) and one P1 safety defect (AUD-027). Phase 3 fixed the November 26 PCVR reliability defects (P1, [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md)); their hardware acceptance (HW-019…HW-024) is open. |
+| Open (anything not COMPLETED) | 190 |
+| Open by priority | P0: 3 · P1: 41 · P2: 63 · P3: 57 · P4: 26 |
+| Implemented with host tests, awaiting hardware or in-app confirmation | 41 (statuses ending "· HW pending") plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
+| Needs physical hardware validation | 31 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-029, GPU-011, OVL-001) |
+| P0 items | WIN-001 and INST-001 (duplicate main windows, abandoned single-instance mutex): fixed with automated tests, release-blocking until HW-029 confirms them in the running app. No other critical defect open. |
 | Next public release | **v1.2.1** (numeric, no suffix); see REL-002 for the checklist. Not published. |
 
 Audit findings and fixes: [01-AUDIT-FINDINGS.md](01-AUDIT-FINDINGS.md).
@@ -210,6 +210,8 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HELPER-001 | Session-helper launch reliability, no duplicate start | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | NOTE-001 | Start notifications: severity and wording | P2 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | PERSIST-001 | Report overrides that stay in effect with the tray closed | P2 | AUTOMATED TESTS PASSED (report) · EVIDENCE NEEDED | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| WIN-001 | One main window per tray | P0 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
+| INST-001 | Primary-instance ownership and abandoned-mutex takeover | P0 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | HW-001 | Model strings and capability report for each headset variant | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-002 | Standard CPU/GPU levels 0–4 apply, read back, and clear after reboot | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-003 | Restore of an originally unset `debug.oculus.gpuLevel`: after apply 7 → restore, `getprop` is empty and VrApi shows dynamic levels | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
@@ -238,6 +240,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-026 | SteamVR over Meta Air Link and wired Link keeps the Meta provider (LIFE-006, PRV-008) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-027 | SteamVR on Windows without a headset stream does nothing automatic (SES-003) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-028 | Dash → SteamVR / Start SteamVR notifications and single start (HELPER-001, NOTE-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-029 | Single tray process and single main window in the running app (WIN-001, INST-001) | P0 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 
 ## PureFusion VR planning (PFVR-)
 
@@ -249,7 +252,7 @@ come first.
 
 ## Recommended next stage
 
-0. Community hardware runs for HW-019…HW-028 with the Phase 4 development build (PCVR session reliability after the November 26 incident; matrix in docs/research/HARDWARE-ACCEPTANCE.md) — the tray must be confirmed not to disturb Link, Air Link and Steam Link sessions before v1.2.1.
+0. HW-029 (one tray, one main window) first, then community hardware runs for HW-019…HW-028 with the development build (PCVR session reliability after the November 26 incident; matrix in docs/research/HARDWARE-ACCEPTANCE.md) — the tray must be confirmed not to disturb Link, Air Link and Steam Link sessions before v1.2.1.
 1. Community hardware runs for HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
 2. Prepare v1.2.1 per REL-002 (version bump, notes per REL-005, REL-003 end-to-end update) as a separate authorized task.
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).

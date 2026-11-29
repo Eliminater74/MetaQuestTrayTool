@@ -54,6 +54,8 @@ Host-side tests use simulated stores, parsers, and offscreen WPF rendering. **No
 | Persistent override report | `PersistentOverrideReportTests` | 7 |
 | Session effects for SteamVR-only sessions | `PcvrSessionModelTests` | 32 (+5) |
 | Audio for SteamVR-only sessions | `ProviderAudioPlannerTests` | 33 (+1) |
+| One window per tray window type (real HWND count) | `SingleWindowSlotTests` | 8 |
+| Primary-instance mutex across real processes | `SingleInstanceGuardTests` | 5 |
 
 Totals after the final review: 714 tests (481 at the Phase 2 baseline, +233). Release build line coverage 24.14 %, branch coverage 24.56 % (coverlet, `scripts/Test-Coverage.ps1`, floor 8 %). Baseline coverage was not re-measured at the start of Phase 2; the first audit reported 19.22 %.
 
@@ -91,6 +93,7 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 | HW-026 | P1 | SteamVR over Meta Air Link and over wired Link: provider stays Meta Air Link / Meta wired Link with runtime SteamVR; no provider change when SteamVR starts; Oculus audio kept (LIFE-006, PRV-008) | Quest + Link cable + Air Link + SteamVR |
 | HW-027 | P1 | SteamVR started on Windows without a headset stream, Quest on a charging cable: log says "no headset stream is confirmed"; no automatic ADB apply, overlay close, announcement, audio switch or OVRService action (SES-003) | PC with SteamVR + Quest on USB |
 | HW-028 | P2 | Dash → SteamVR and Start SteamVR from the tray: notification says "Started SteamVR as the normal user" (or "Warning:" when the fallback was used), no repeated phrases, OVRService sentence only during Meta Link; one SteamVR start only (HELPER-001, NOTE-001) | PC with Steam + SteamVR |
+| HW-029 | P0 | Single tray and single main window: with the installed tray closed, start the build, then launch it again several times, double-click and click the tray icon repeatedly while the first window opens; afterwards one main window exists (window-count script in research/HARDWARE-ACCEPTANCE.md) and the process list shows the tray, at most one session helper and the overlay companion only when enabled (WIN-001, INST-001) | Any Windows PC |
 
 ---
 

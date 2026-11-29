@@ -242,3 +242,20 @@ No watcher subscribes twice (timers are created once per service); observe-only 
 
 Started only from the Performance page toggle; attaches only when vrserver is already running (it never starts SteamVR; a sub-second race between the check and `OpenVR.Init` remains); acknowledges SteamVR's quit request and exits, so it does not hold SteamVR open; stopped on page unload, toggle and tray exit (quit line, then a bounded kill); never restarted automatically; loads SteamVR's own openvr_api.dll. It shows a dashboard overlay tab in SteamVR's dashboard and forwards frame timing; it is not involved in any recovery. No interference found. If vrserver crashes the companion keeps running until the tray stops it (harmless).
 
+## Process and window lifecycle (P0, 2026-11-28)
+
+Investigation: [../investigations/2026-11-28-duplicate-main-windows.md](../investigations/2026-11-28-duplicate-main-windows.md).
+
+### WIN-001 · One main window per tray
+- **Priority / Status:** P0 · AUTOMATED TESTS PASSED · HW pending (HW-029)
+- **Root cause:** window openers checked `w is null || !w.IsLoaded`; IsLoaded is false while a window is still being built, and building the main window pumps messages, so a click or second launch during it built another window and orphaned the first (ten hidden main windows found in the installed tray). An orphan's Closed handler could also clear the reference to the current window.
+- **Correction:** `Tray/SingleWindowSlot.cs` for the main, About, Profiles, Link, Audio, Power, Hot keys, Voice commands and notification history windows.
+- **Tests:** `SingleWindowSlotTests` (8, real windows and HWND count). **Commit:** `cd96c64`.
+
+### INST-001 · Primary-instance ownership and abandoned-mutex takeover
+- **Priority / Status:** P0 · AUTOMATED TESTS PASSED · HW pending (HW-029)
+- **Audit:** main tray one per machine (Global mutex taken before watchers start, shared by installed and development builds, elevated owner blocks unelevated launches); elevation hand-off without recursion; helper and overlay with their own mutexes; no restart loops.
+- **Defect:** an abandoned mutex (owner crashed, another handle open) refused every later start.
+- **Correction:** `Services/SingleInstanceGuard.cs`, used by `App.TryTakeSingleInstance`.
+- **Tests:** `SingleInstanceGuardTests` (5, real child processes). **Commit:** `38958fd`.
+

@@ -94,6 +94,20 @@ OVRService is stopped, start it from the tray (Oculus Service → Start) or Wind
 | SteamVR without a headset | HW-027 | Quest on a charging cable, no PCVR | Start SteamVR on the PC | Nothing automatic happens | `no headset stream is confirmed` | ADB apply, overlay close, announcement |
 | Start SteamVR notification | HW-028 | Tray running | Dash → SteamVR or Start SteamVR from the tray | "Started SteamVR as the normal user"; "Warning:" only if the fallback was used | `launch detail` line only with a warning | Error toast while SteamVR started; two SteamVR starts |
 
+## HW-029 — single tray and single main window (P0)
+
+Exit the installed tray first (it owns the machine-wide single-instance mutex). Start the build, then while its window
+is still opening: launch the exe three more times, double-click the tray icon, click it a few times. Close the window
+(it hides to the tray) and open it again from the tray twice. Then run the read-only check from the repository:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Get-TrayWindowCount.ps1
+```
+
+Expected: `Main tray processes: 1`, `Session helpers: 0` or `1`, `Main windows in tray process …: 1`
+(`MetaQuestTrayTool.Overlay` appears only if you enabled the overlay pipe). Failure: more than one tray process, more
+than one helper, or more than one main window, visible or hidden. The installed v1.2.0-beta.1 tray showed ten.
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.
