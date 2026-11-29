@@ -8,7 +8,9 @@ name: Release
 #   vX.Y.Z-experimental.N  Experimental  commit must be reachable from origin/experimental  prerelease, never Latest
 #
 # Branch pushes never publish anything (CI only validates them). This workflow never creates or moves a tag,
-# never edits or re-uploads an existing release, and refuses any other tag form. Pushing a tag or running it by
+# never edits or re-uploads an existing release, and refuses any other tag form. The release is created as a draft,
+# its assets are checked against the built files, and only then is it published, so no updater can see a release
+# with missing or wrong assets. Pushing a tag or running it by
 # hand is the owner's release decision (docs/RELEASE-CHECKLIST.md).
 #
 # Note: a tag push runs the release.yml stored in the tagged commit, and a manual run uses the release.yml of the
@@ -106,8 +108,9 @@ jobs:
             throw "Directory.Build.props AssemblyVersion/FileVersion must be $($info.FileVersion) for $($info.Version)."
           }
 
-          # The release notes come from CHANGELOG.md; a missing section fails here, before anything is built.
-          & ./scripts/Extract-Changelog.ps1 -Version $info.Version | Out-Null
+          # The release notes come from this version's CHANGELOG section; a missing section, or a prerelease section
+          # without "### Known issues", fails here, before anything is built.
+          & ./scripts/New-ReleaseNotes.ps1 -Version $info.Version -Format Markdown -Branch $info.Branch | Out-Null
 
           # Tags and releases are never reused: an existing release for this tag is never edited.
           gh release view $tag --repo $env:REPOSITORY --json tagName 2>$null | Out-Null
@@ -136,6 +139,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.validate.outputs.sha }}
+          # Full history and branches: build-installer.ps1 re-checks that the commit is on origin/<branch>.
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup .NET 8
@@ -189,10 +194,11 @@ jobs:
         shell: pwsh
 
       - name: Build official Setup.exe
-        run: .\scripts\build-installer.ps1 -Version $env:RELEASE_VERSION -OfficialRelease
+        # The one shared build script; it re-checks branch ancestry, a clean tree and the version itself.
+        run: .\scripts\build-installer.ps1 -Channel $env:RELEASE_CHANNEL -OfficialRelease
         shell: pwsh
         env:
-          RELEASE_VERSION: ${{ needs.validate.outputs.version }}
+          RELEASE_CHANNEL: ${{ needs.validate.outputs.channel }}
 
       - name: Verify installer, checksum and executable versions
         shell: pwsh
@@ -201,10 +207,13 @@ jobs:
         run: |
           $version = $env:RELEASE_VERSION
           $info = & ./scripts/Resolve-ReleaseChannel.ps1 -Version $version
-          $setup = "dist/$($info.InstallerName)"
-          $checksum = "dist/$($info.ChecksumName)"
+          $folder = $info.Channel.ToLowerInvariant()
+          $setup = "dist/$folder/$($info.InstallerName)"
+          $checksum = "dist/$folder/$($info.ChecksumName)"
           if (-not (Test-Path $setup)) { throw "Missing installer: $setup" }
           if (-not (Test-Path $checksum)) { throw "Missing installer checksum: $checksum" }
+          $others = @(Get-ChildItem "dist/$folder" -File | Where-Object { $_.Name -notin @($info.InstallerName, $info.ChecksumName) })
+          if ($others.Count -gt 0) { throw "dist/$folder contains other files: $($others.Name -join ', ')" }
           $size = (Get-Item $setup).Length
           if ($size -le 0) { throw "Installer is empty: $setup" }
           $actual = (Get-FileHash -Path $setup -Algorithm SHA256).Hash
@@ -212,7 +221,7 @@ jobs:
           if ($parts.Count -ne 2 -or $parts[0] -ne $actual -or $parts[1] -cne $info.InstallerName) {
             throw "Installer checksum file does not match $($info.InstallerName) ($actual)."
           }
-          foreach ($binary in 'publish/win-x64/MetaQuestTrayTool.exe', 'publish/win-x64/overlay/MetaQuestTrayTool.Overlay.exe') {
+          foreach ($binary in "publish/$folder/MetaQuestTrayTool.exe", "publish/$folder/overlay/MetaQuestTrayTool.Overlay.exe") {
             $product = (Get-Item $binary).VersionInfo.ProductVersion
             if ($product -cne $version) { throw "$binary product version '$product' is not the official '$version'." }
           }
@@ -226,32 +235,12 @@ jobs:
         run: |
           $version = $env:RELEASE_VERSION
           $info = & ./scripts/Resolve-ReleaseChannel.ps1 -Version $version
-          $section = & .\scripts\Extract-Changelog.ps1 -Version $version
-          $sha256 = ((Get-Content -Path "dist/$($info.ChecksumName)" -Raw).Trim() -split '\s+')[0]
+          $folder = $info.Channel.ToLowerInvariant()
+          $sha256 = ((Get-Content -Path "dist/$folder/$($info.ChecksumName)" -Raw).Trim() -split '\s+')[0]
           New-Item -ItemType Directory -Path release -Force | Out-Null
-          $sb = New-Object System.Text.StringBuilder
-          [void]$sb.AppendLine("## Meta Quest Tray Tool $version — $($info.Channel)")
-          [void]$sb.AppendLine()
-          if ($info.Prerelease) {
-            [void]$sb.AppendLine("> **$($info.Channel) prerelease — not for ordinary users.** Builds from the ``$($info.Branch)`` branch for testing. Only installs that chose the $($info.Channel)$(if ($info.Channel -eq 'Beta') { ' or Experimental' }) update channel are offered it in-app. It is never GitHub's Latest release; the current Stable release stays the recommended download.")
-            [void]$sb.AppendLine()
-          }
-          [void]$sb.AppendLine($section)
-          [void]$sb.AppendLine()
-          [void]$sb.AppendLine("---")
-          [void]$sb.AppendLine()
-          [void]$sb.AppendLine("**Windows Setup:** download ``$($info.InstallerName)``, run it, then launch from the Start Menu or system tray.")
-          [void]$sb.AppendLine()
-          [void]$sb.AppendLine("- Self-contained installer (includes .NET 8 — no separate runtime install)")
-          [void]$sb.AppendLine("- SHA-256: ``$sha256`` (also in ``$($info.ChecksumName)``). The installer is not code-signed; the checksum proves the file is the one attached here, not who published it.")
-          [void]$sb.AppendLine("- Settings persist in ``%AppData%\MetaQuestTrayTool\``")
-          [void]$sb.AppendLine("- Full history: [CHANGELOG.md](https://github.com/Eliminater74/MetaQuestTrayTool/blob/$($env:RELEASE_BRANCH)/CHANGELOG.md)")
-          [void]$sb.AppendLine()
-          [void]$sb.AppendLine("### Requirements")
-          [void]$sb.AppendLine("- Windows 10 / 11 (64-bit)")
-          [void]$sb.AppendLine("- Meta Quest PC app and/or SteamVR for the features you use")
-          Set-Content -Path release/release-notes.md -Value $sb.ToString().TrimEnd() -Encoding utf8
-          Copy-Item "dist/$($info.InstallerName)", "dist/$($info.ChecksumName)" release/
+          # Same generator as Setup's "What's new" page, for exactly this version's CHANGELOG section.
+          & ./scripts/New-ReleaseNotes.ps1 -Version $version -Format Markdown -Sha256 $sha256 -Branch $env:RELEASE_BRANCH -OutFile release/release-notes.md
+          Copy-Item "dist/$folder/$($info.InstallerName)", "dist/$folder/$($info.ChecksumName)" release/
           Get-Content release/release-notes.md
 
       - name: Upload release files
@@ -274,6 +263,7 @@ jobs:
       RELEASE_TAG: ${{ needs.validate.outputs.tag }}
       RELEASE_VERSION: ${{ needs.validate.outputs.version }}
       RELEASE_PRERELEASE: ${{ needs.validate.outputs.prerelease }}
+      RELEASE_MAKE_LATEST: ${{ needs.validate.outputs.make_latest }}
     steps:
       - name: Download release files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -293,13 +283,20 @@ jobs:
           if ($actual -ne $recorded) { throw "Installer changed between jobs: $actual vs $recorded." }
           gh release view $env:RELEASE_TAG --repo $env:REPOSITORY --json tagName 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) { throw "A release for $env:RELEASE_TAG appeared while this run was building. Nothing was changed." }
+          $drafts = gh api "repos/$env:REPOSITORY/releases?per_page=100" --jq "[.[] | select(.draft and .tag_name == \`"$env:RELEASE_TAG\`")] | length"
+          if ($LASTEXITCODE -ne 0) { throw "Could not list draft releases." }
+          if ([int]$drafts -gt 0) { throw "A draft release for $env:RELEASE_TAG already exists (an earlier run stopped before publishing). Review and delete it by hand, then run the workflow again." }
           $latest = gh api "repos/$env:REPOSITORY/releases/latest" --jq .tag_name 2>$null
           if ($LASTEXITCODE -ne 0) { $latest = '' }
           $global:LASTEXITCODE = 0
           "GitHub Latest before publishing: '$latest'"
           "latest=$latest" >> $env:GITHUB_OUTPUT
+          "sha256=$($actual.ToLowerInvariant())" >> $env:GITHUB_OUTPUT
 
-      - name: Create GitHub release
+      # Draft first: a draft is invisible to the public releases API, so no updater can see the release until both
+      # assets are uploaded and checked below.
+      - name: Create draft release with both assets
+        id: draft
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           tag_name: ${{ needs.validate.outputs.tag }}
@@ -309,11 +306,43 @@ jobs:
           files: |
             release/MetaQuestTrayTool-Setup-${{ needs.validate.outputs.version }}.exe
             release/MetaQuestTrayTool-Setup-${{ needs.validate.outputs.version }}.exe.sha256.txt
-          draft: false
+          draft: true
           prerelease: ${{ needs.validate.outputs.prerelease == 'true' }}
-          make_latest: ${{ needs.validate.outputs.make_latest }}
+          make_latest: false
           generate_release_notes: false
           fail_on_unmatched_files: true
+
+      - name: Verify the draft's assets, then publish it
+        shell: pwsh
+        env:
+          RELEASE_ID: ${{ steps.draft.outputs.id }}
+          LOCAL_SHA256: ${{ steps.before.outputs.sha256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RELEASE_ID -notmatch '^\d+$') { throw "The draft release id is missing." }
+          $draft = gh api "repos/$env:REPOSITORY/releases/$env:RELEASE_ID" | ConvertFrom-Json
+          if (-not $draft.draft) { throw "Release $env:RELEASE_ID is not a draft; refusing to change it." }
+          if ($draft.tag_name -cne $env:RELEASE_TAG) { throw "Draft tag is '$($draft.tag_name)', expected $env:RELEASE_TAG." }
+          $installerName = "MetaQuestTrayTool-Setup-$env:RELEASE_VERSION.exe"
+          $expected = @($installerName, "$installerName.sha256.txt")
+          $names = @($draft.assets | ForEach-Object name)
+          if ($names.Count -ne 2 -or (Compare-Object -ReferenceObject $expected -DifferenceObject $names -CaseSensitive)) {
+            throw "The draft must have exactly $($expected -join ' and '); it has: $($names -join ', ')."
+          }
+          foreach ($asset in $draft.assets) {
+            if ($asset.state -ne 'uploaded') { throw "$($asset.name) is not fully uploaded ($($asset.state))." }
+            $local = Get-Item "release/$($asset.name)"
+            if ([long]$asset.size -ne $local.Length) { throw "$($asset.name) size on GitHub ($($asset.size)) differs from the built file ($($local.Length))." }
+            $digest = (Get-FileHash $local.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($asset.digest -and $asset.digest -ne "sha256:$digest") { throw "$($asset.name) digest on GitHub ($($asset.digest)) differs from the built file (sha256:$digest)." }
+          }
+          $installer = $draft.assets | Where-Object name -ceq $installerName
+          if (-not $installer.digest) { throw "GitHub did not record a digest for $installerName; the installed updaters require it." }
+          if ($installer.digest -ne "sha256:$env:LOCAL_SHA256") { throw "Installer digest does not match the checksum file." }
+          # Publish: Stable becomes Latest, prereleases never do.
+          gh api -X PATCH "repos/$env:REPOSITORY/releases/$env:RELEASE_ID" -F draft=false -F "prerelease=$env:RELEASE_PRERELEASE" -f "make_latest=$env:RELEASE_MAKE_LATEST" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "Publishing the draft failed; it is still a draft and invisible to updaters." }
+          "Published draft $env:RELEASE_ID as $env:RELEASE_TAG (prerelease $env:RELEASE_PRERELEASE, make_latest $env:RELEASE_MAKE_LATEST)."
 
       - name: Verify prerelease flag and GitHub Latest
         shell: pwsh
@@ -323,7 +352,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $release = gh api "repos/$env:REPOSITORY/releases/tags/$env:RELEASE_TAG" | ConvertFrom-Json
           $expectedPrerelease = $env:RELEASE_PRERELEASE -eq 'true'
-          if ($release.draft) { throw "$env:RELEASE_TAG was created as a draft." }
+          if ($release.draft) { throw "$env:RELEASE_TAG is still a draft." }
           if ([bool]$release.prerelease -ne $expectedPrerelease) { throw "$env:RELEASE_TAG prerelease flag is $($release.prerelease), expected $expectedPrerelease." }
           $latest = gh api "repos/$env:REPOSITORY/releases/latest" --jq .tag_name
           if ($expectedPrerelease) {
@@ -333,4 +362,8 @@ jobs:
           } elseif ($latest -ne $env:RELEASE_TAG) {
             throw "Stable $env:RELEASE_TAG was published but GitHub Latest is '$latest'."
           }
-          "Published $env:RELEASE_TAG (prerelease $expectedPrerelease). GitHub Latest: $latest"
+          # The public, unauthenticated list the in-app updater reads must now show the release with both assets.
+          $public = Invoke-RestMethod "https://api.github.com/repos/$env:REPOSITORY/releases?per_page=30" -Headers @{ 'User-Agent' = 'MetaQuestTrayTool-release-check'; 'Accept' = 'application/vnd.github+json' }
+          $listed = @($public | Where-Object tag_name -ceq $env:RELEASE_TAG)
+          if ($listed.Count -ne 1 -or @($listed[0].assets).Count -ne 2) { throw "$env:RELEASE_TAG is not visible with both assets in the public release list." }
+          "Published $env:RELEASE_TAG (prerelease $expectedPrerelease). GitHub Latest: $latest. Visible to the updater's release list with both assets."
