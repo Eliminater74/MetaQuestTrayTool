@@ -14,7 +14,7 @@ namespace MetaQuestTrayTool;
 public partial class App : System.Windows.Application
 {
     public static string AppName => AppInfo.ProductName;
-    private const string MutexName = @"Global\MetaQuestTrayTool.SingleInstance";
+    private const string MutexName = SingleInstanceGuard.PrimaryMutexName;
     private const string ShowShellEventName = @"Local\MetaQuestTrayTool.ShowShell";
     private static readonly string InstancePidFile =
         System.IO.Path.Combine(AppPaths.AppDataDirectory, "instance.pid");
@@ -754,23 +754,15 @@ public partial class App : System.Windows.Application
         var attempts = restarting ? 100 : 1;
         for (var i = 0; i < attempts; i++)
         {
-            try
+            if (SingleInstanceGuard.TryAcquire(MutexName, out mutex))
             {
-                mutex?.Dispose();
-                mutex = new Mutex(true, MutexName, out var created);
-                if (created)
-                {
-                    WriteInstancePid();
-                    return true;
-                }
+                WriteInstancePid();
+                return true;
             }
-            catch (UnauthorizedAccessException)
+
+            if (!restarting)
             {
-                mutex = null;
-                if (!restarting)
-                {
-                    return false;
-                }
+                return false;
             }
 
             if (i + 1 < attempts)
