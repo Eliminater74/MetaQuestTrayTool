@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -6,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Windows;
 using MetaQuestTrayTool.Models;
+using MetaQuestTrayTool.Services.Updates;
 using IOPath = System.IO.Path;
 
 namespace MetaQuestTrayTool.Services;
@@ -24,33 +26,51 @@ public sealed class UpdateCheckResult
     public string? CurrentDisplayVersion { get; init; }
     public string? Error { get; init; }
 
-    public bool Succeeded => Error is null && LatestVersion is not null;
+    /// <summary>Channel selected when the check ran.</summary>
+    public ReleaseChannel SelectedChannel { get; init; } = ReleaseChannels.Default;
+
+    public InstalledBuild? Installed { get; init; }
+    public ReleaseDiscoveryResult? Discovery { get; init; }
+    public UpdateDecision? Decision { get; init; }
+
+    /// <summary>The release to offer, when there is one.</summary>
+    public ReleaseCandidate? Release => Decision?.Offer;
+
+    public bool Succeeded => Error is null && Decision is not null;
+
     public bool UpdateAvailable =>
         Succeeded
-        && InstallerDownloadUrl is not null
-        && UpdateService.IsNewerRelease(CurrentDisplayVersion ?? CurrentVersion.ToString(), TagName);
-    public bool IsUpToDate =>
-        Succeeded
-        && !UpdateService.IsNewerRelease(CurrentDisplayVersion ?? CurrentVersion.ToString(), TagName);
+        && Decision!.Kind == UpdateDecisionKind.UpdateAvailable
+        && Release is not null
+        && InstallerDownloadUrl is not null;
+
+    public bool IsUpToDate => Succeeded && !UpdateAvailable;
 }
 
 /// <summary>
-/// Checks GitHub's latest release and downloads that Setup.exe.
-/// A beta suffix is accepted when that release is the latest public release.
-/// An older numeric version is not offered.
+/// Channel-aware updater. Reads this repository's published releases (<see cref="GitHubReleaseClient"/>), offers
+/// the highest release eligible for the selected update channel that is newer than the installed build
+/// (<see cref="UpdateSelector"/>), and downloads and verifies its Setup.exe. Stable is the default; Beta adds Beta
+/// releases, Experimental adds both. Nothing is ever installed without the user's Yes, never during a PCVR session or
+/// a profiled game, and never as a downgrade. See docs/UPDATE-SYSTEM.md.
 /// </summary>
 public sealed class UpdateService
 {
     public const string Owner = "Eliminater74";
     public const string Repo = "MetaQuestTrayTool";
 
-    private static readonly Uri LatestReleaseApi =
-        new($"https://api.github.com/repos/{Owner}/{Repo}/releases/latest");
+    /// <summary>GitHub's Latest release, which the release workflow only ever sets to a Stable release.</summary>
+    public static readonly Uri StableReleasePage = new($"https://github.com/{Owner}/{Repo}/releases/latest");
+
+    public static readonly Uri AllReleasesPage = new($"https://github.com/{Owner}/{Repo}/releases");
 
     private readonly App _app;
     private readonly HttpClient _http;
+    private readonly GitHubReleaseClient _releases;
     private int _busy;
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Hash, long Size)> _verifiedDownloads = new(StringComparer.OrdinalIgnoreCase);
+    private readonly VerifiedDownloadRegistry _verifiedDownloads = new();
+    private readonly ConcurrentDictionary<string, byte> _declinedThisRun = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte> _deferredNoticeShown = new(StringComparer.Ordinal);
 
     public UpdateService(App app)
     {
@@ -63,170 +83,86 @@ public sealed class UpdateService
             new ProductInfoHeaderValue("MetaQuestTrayTool", AppInfo.Version));
         _http.DefaultRequestHeaders.Accept.Add(
             new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        _releases = new GitHubReleaseClient(_http, Owner, Repo);
     }
 
     public bool IsBusy => Interlocked.CompareExchange(ref _busy, 0, 0) != 0;
 
+    /// <summary>The running build's own identity (version and channel), independent of the selected channel.</summary>
+    public static InstalledBuild Installed => InstalledBuild.Current;
+
+    public ReleaseChannel SelectedChannel => _app.Settings.Current.Tray.SelectedUpdateChannel;
+
+    /// <summary>What the last completed check saw (for support bundles).</summary>
+    public UpdateCheckDiagnostics? LastCheck { get; private set; }
+
+    /// <summary>Last download / install step and its result (for support bundles).</summary>
+    public string? LastInstallStatus { get; private set; }
+
     public async Task<UpdateCheckResult> CheckLatestAsync(CancellationToken cancellationToken = default)
     {
-        var currentLabel = AppInfo.Version;
-        var current = ParseVersion(currentLabel) ?? new Version(0, 0, 0);
-        try
+        var installed = Installed;
+        var selected = SelectedChannel;
+        var current = installed.ComparableVersion?.BaseVersion ?? ParseVersion(installed.Label) ?? new Version(0, 0, 0);
+        var discovery = await _releases.DiscoverAsync(cancellationToken).ConfigureAwait(false);
+        if (!discovery.Succeeded)
         {
-            using var response = await _http.GetAsync(LatestReleaseApi, cancellationToken).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                return new UpdateCheckResult
-                {
-                    CurrentVersion = current,
-                    CurrentDisplayVersion = currentLabel,
-                    Error = $"GitHub returned {(int)response.StatusCode}: {Truncate(body)}"
-                };
-            }
-
-            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-            var root = doc.RootElement;
-            var tag = root.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() : null;
-            if (tag is null || !IsReleaseTag(tag))
-            {
-                return new UpdateCheckResult
-                {
-                    CurrentVersion = current,
-                    CurrentDisplayVersion = currentLabel,
-                    TagName = tag,
-                    Error = "Latest GitHub release has an invalid version tag (expected v1.2.0 or v1.2.0-beta.1)."
-                };
-            }
-
-            var latest = ParseVersion(tag);
-            if (latest is null)
-            {
-                return new UpdateCheckResult
-                {
-                    CurrentVersion = current,
-                    CurrentDisplayVersion = currentLabel,
-                    TagName = tag,
-                    Error = "Latest GitHub release has no usable version tag (expected v1.2.0 or v1.2.0-beta.1)."
-                };
-            }
-
-            string? htmlUrl = root.TryGetProperty("html_url", out var htmlEl) ? htmlEl.GetString() : null;
-            string? releaseNotes = root.TryGetProperty("body", out var bodyEl) ? bodyEl.GetString() : null;
-            string? fileName = null;
-            Uri? downloadUrl = null;
-            if (root.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var asset in assets.EnumerateArray())
-                {
-                    var name = asset.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
-                    var expectedName = InstallerFileNameForTag(tag);
-                    if (!string.Equals(name, expectedName, StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    var url = asset.TryGetProperty("browser_download_url", out var urlEl)
-                        ? urlEl.GetString()
-                        : null;
-                    if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var uri))
-                    {
-                        continue;
-                    }
-
-                    if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-                        || !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)
-                        || !uri.AbsolutePath.Contains($"/{Owner}/{Repo}/releases/download/{tag}/", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    fileName = name;
-                    downloadUrl = uri;
-                    var digest = asset.TryGetProperty("digest", out var digestEl)
-                        ? digestEl.GetString()
-                        : null;
-                    var size = asset.TryGetProperty("size", out var sizeEl) && sizeEl.TryGetInt64(out var assetSize)
-                        ? assetSize
-                        : (long?)null;
-                    if (!TryGetSha256(digest, out var sha256) || size is null or <= 0)
-                    {
-                        return new UpdateCheckResult
-                        {
-                            CurrentVersion = current,
-                    CurrentDisplayVersion = currentLabel,
-                            LatestVersion = latest,
-                            TagName = tag,
-                            ReleaseHtmlUrl = htmlUrl,
-                            ReleaseNotes = releaseNotes,
-                            Error = $"Release {tag} does not provide a usable installer digest or size."
-                        };
-                    }
-
-                    return new UpdateCheckResult
-                    {
-                        CurrentVersion = current,
-                    CurrentDisplayVersion = currentLabel,
-                        LatestVersion = latest,
-                        TagName = tag,
-                        ReleaseHtmlUrl = htmlUrl,
-                        ReleaseNotes = releaseNotes,
-                        InstallerFileName = fileName,
-                        InstallerDownloadUrl = downloadUrl,
-                        InstallerSha256 = sha256,
-                        InstallerSize = size
-                    };
-                }
-            }
-
-            if (downloadUrl is null)
-            {
-                return new UpdateCheckResult
-                {
-                    CurrentVersion = current,
-                    CurrentDisplayVersion = currentLabel,
-                    LatestVersion = latest,
-                    TagName = tag,
-                    ReleaseHtmlUrl = htmlUrl,
-                    ReleaseNotes = releaseNotes,
-                    Error = $"Release {tag} has no Setup.exe asset."
-                };
-            }
-
+            LastCheck = UpdateCheckDiagnostics.From(DateTimeOffset.UtcNow, installed, selected, discovery, null);
             return new UpdateCheckResult
             {
                 CurrentVersion = current,
-                    CurrentDisplayVersion = currentLabel,
-                LatestVersion = latest,
-                TagName = tag,
-                ReleaseHtmlUrl = htmlUrl,
-                ReleaseNotes = releaseNotes,
-                InstallerFileName = fileName,
-                InstallerDownloadUrl = downloadUrl
+                CurrentDisplayVersion = installed.Label,
+                SelectedChannel = selected,
+                Installed = installed,
+                Discovery = discovery,
+                Error = discovery.Error ?? "The update check failed."
             };
         }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return new UpdateCheckResult
-            {
-                CurrentVersion = current,
-                    CurrentDisplayVersion = currentLabel,
-                Error = ex.Message
-            };
-        }
+
+        var decision = UpdateSelector.Decide(installed, selected, discovery.Releases);
+        LastCheck = UpdateCheckDiagnostics.From(DateTimeOffset.UtcNow, installed, selected, discovery, decision);
+        return FromDecision(installed, selected, discovery, decision, current);
     }
 
+    internal static UpdateCheckResult FromDecision(
+        InstalledBuild installed,
+        ReleaseChannel selected,
+        ReleaseDiscoveryResult discovery,
+        UpdateDecision decision,
+        Version current)
+    {
+        var shown = decision.Offer ?? decision.NewestEligible;
+        return new UpdateCheckResult
+        {
+            CurrentVersion = current,
+            CurrentDisplayVersion = installed.Label,
+            SelectedChannel = selected,
+            Installed = installed,
+            Discovery = discovery,
+            Decision = decision,
+            LatestVersion = shown?.Version.BaseVersion,
+            TagName = shown?.Tag,
+            ReleaseHtmlUrl = shown?.HtmlUrl?.AbsoluteUri,
+            ReleaseNotes = shown?.Notes,
+            InstallerFileName = decision.Offer?.Installer.Name,
+            InstallerDownloadUrl = decision.Offer?.Installer.DownloadUrl,
+            InstallerSha256 = decision.Offer?.Installer.GitHubSha256,
+            InstallerSize = decision.Offer?.Installer.Size
+        };
+    }
+
+    /// <summary>
+    /// Downloads the offered installer and its checksum and verifies them. The channel is checked again afterwards:
+    /// if the user switched to a channel this release is not eligible for while it downloaded, the file is deleted.
+    /// </summary>
     public async Task<string> DownloadInstallerAsync(
         UpdateCheckResult update,
         IProgress<long>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        if (update.InstallerDownloadUrl is null || string.IsNullOrWhiteSpace(update.InstallerFileName))
+        ArgumentNullException.ThrowIfNull(update);
+        var release = update.Release;
+        if (release is null || update.InstallerDownloadUrl is null || string.IsNullOrWhiteSpace(update.InstallerFileName))
         {
             throw new InvalidOperationException("No installer download URL.");
         }
@@ -236,98 +172,124 @@ public sealed class UpdateService
             throw new InvalidOperationException("Installer metadata is not a trusted GitHub release asset.");
         }
 
-        var folder = InstallerIntegrity.CreatePrivateDirectory();
-        var path = IOPath.Combine(folder, update.InstallerFileName);
-
-        using var response = await _http.GetAsync(
-            update.InstallerDownloadUrl,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken).ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
-        if (update.InstallerSize is null or <= 0 or > 300_000_000)
+        if (!UpdateSelector.MayInstall(Installed, SelectedChannel, release.Version, out var before))
         {
-            throw new InvalidOperationException("Installer size is missing or exceeds the safety limit.");
+            throw new InvalidOperationException(before);
         }
 
-        var contentLength = response.Content.Headers.ContentLength;
-        if (contentLength is not null && contentLength != update.InstallerSize)
-        {
-            throw new InvalidOperationException("Installer size changed after the release was checked.");
-        }
-
-        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        await using var output = new FileStream(
-            path,
-            FileMode.CreateNew,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 81920,
-            useAsync: true);
-
-        var buffer = new byte[81920];
-        long total = 0;
-        int read;
+        SetInstallStatus($"Downloading {release.Installer.Name} ({release.Version.ToDisplayString()}).");
+        VerifiedInstaller verified;
         try
         {
-            while ((read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken).ConfigureAwait(false)) > 0)
-            {
-                total += read;
-                if (total > update.InstallerSize.Value)
-                {
-                    throw new InvalidOperationException("Downloaded installer is larger than the release metadata.");
-                }
-
-                await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                progress?.Report(total);
-            }
+            verified = await _releases.DownloadAsync(release, progress, cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            output.Dispose();
-            try
-            {
-                File.Delete(path);
-            }
-            catch
-            {
-                // best effort cleanup of an incomplete download
-            }
-
+            SetInstallStatus($"Download of {release.Tag} failed: {ex.Message}");
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            SetInstallStatus($"Download of {release.Tag} was cancelled; the partial file was removed.");
             throw;
         }
 
-        if (total != update.InstallerSize.Value)
+        if (!UpdateSelector.MayInstall(Installed, SelectedChannel, release.Version, out var after))
         {
-            output.Dispose();
-            File.Delete(path);
-            throw new InvalidOperationException("Downloaded installer size does not match GitHub metadata.");
+            GitHubReleaseClient.DeleteDownload(verified.Path);
+            SetInstallStatus($"Downloaded {release.Tag} was discarded: {after}");
+            throw new InvalidOperationException(after);
         }
 
-        await output.DisposeAsync();
-        await using var hashFile = new FileStream(
-            path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true);
-        var actualHash = Convert.ToHexString(
-            await SHA256.HashDataAsync(hashFile, cancellationToken)).ToLowerInvariant();
-        if (!string.Equals(actualHash, update.InstallerSha256, StringComparison.OrdinalIgnoreCase))
+        _verifiedDownloads.Add(verified);
+        SetInstallStatus($"Downloaded and verified {release.Installer.Name}: size {verified.Size} bytes, SHA-256 {verified.Sha256} matches the release checksum"
+                         + (release.Installer.GitHubSha256 is null ? "." : " and GitHub's digest.")
+                         + " This is an integrity check, not a publisher signature (the installer is not code-signed).");
+        return verified.Path;
+    }
+
+    /// <summary>
+    /// Called after the user changed the update channel. A download that is no longer eligible is deleted, so a
+    /// prerelease fetched under Beta or Experimental cannot be installed after switching back to Stable.
+    /// </summary>
+    public void OnUpdateChannelChanged(ReleaseChannel previous, ReleaseChannel current)
+    {
+        _declinedThisRun.Clear();
+        _deferredNoticeShown.Clear();
+        foreach (var installer in _verifiedDownloads.DiscardIneligible(current))
         {
-            await hashFile.DisposeAsync();
-            File.Delete(path);
-            throw new InvalidOperationException("Installer integrity check failed (SHA-256 does not match GitHub).");
+            _app.Log.Info($"Discarded the downloaded {installer.Release.Version.ToDisplayString()} installer: it is not eligible for the {ReleaseChannels.DisplayName(current)} channel.");
         }
 
-        _verifiedDownloads[IOPath.GetFullPath(path)] = (actualHash, total);
-        return path;
+        _app.Log.Info($"Update channel changed from {ReleaseChannels.DisplayName(previous)} to {ReleaseChannels.DisplayName(current)}. "
+                      + $"Installed build: {Installed.Describe()}. Nothing is installed until you accept an offered update.");
+    }
+
+    /// <summary>Current PCVR session / game profile state for <see cref="UpdateInstallGuard"/>.</summary>
+    private UpdateInstallContext GatherInstallContext()
+    {
+        var context = new UpdateInstallContext
+        {
+            GameProfileActive = _app.IsGameProfileActive,
+            GameProfileName = _app.ActiveProfileName
+        };
+        try
+        {
+            var caps = _app.LinkConnection.GetCapabilities();
+            return context with
+            {
+                PcvrSessionActive = caps.SessionActive,
+                SessionDescription = GlobalPresetApplier.DescribeSession(caps.Kind)
+            };
+        }
+        catch (Exception ex)
+        {
+            // Fail closed: when the session state cannot be read, treat it as active.
+            _app.Log.Warn("Update install guard could not read the PCVR session state: " + ex.Message);
+            return context with { PcvrSessionActive = true, SessionDescription = "session state unknown" };
+        }
     }
 
     /// <summary>
     /// Starts the Setup.exe, then fully exits this process so the installer can overwrite Program Files.
+    /// Refuses when the file was not verified by this session, when the release is no longer eligible for the
+    /// selected channel or not newer than the installed build, during a PCVR session or game profile, or when the
+    /// pre-update settings backup cannot be written.
     /// </summary>
-    public void LaunchInstallerAndExit(string installerPath)
+    /// <param name="installerPath">A path returned by <see cref="DownloadInstallerAsync"/> in this process.</param>
+    /// <param name="sessionState">Session state read off the UI thread just before; read here when not given.</param>
+    public void LaunchInstallerAndExit(string installerPath, UpdateInstallContext? sessionState = null)
     {
         installerPath = IOPath.GetFullPath(installerPath);
-        if (!_verifiedDownloads.TryGetValue(installerPath, out var receipt))
+        if (!_verifiedDownloads.TryGet(installerPath, out var receipt))
             throw new InvalidOperationException("Installer was not verified by this update session. Download it again.");
-        using var verifiedFile = InstallerIntegrity.VerifyAndLock(installerPath, receipt.Hash, receipt.Size);
+
+        if (!UpdateSelector.MayInstall(Installed, SelectedChannel, receipt.Release.Version, out var notEligible))
+        {
+            _verifiedDownloads.Discard(installerPath);
+            SetInstallStatus("Install refused: " + notEligible);
+            throw new InvalidOperationException(notEligible);
+        }
+
+        if (!UpdateInstallGuard.CanInstallNow(sessionState ?? GatherInstallContext(), out var blocked))
+        {
+            SetInstallStatus("Install deferred: " + blocked);
+            throw new InvalidOperationException(blocked);
+        }
+
+        string backup;
+        try
+        {
+            backup = _app.Settings.ExportPreUpdateBackup(receipt.Release.Version.ToString());
+        }
+        catch (Exception ex)
+        {
+            SetInstallStatus("Install refused: the settings backup could not be written: " + ex.Message);
+            throw new InvalidOperationException("Your settings could not be backed up before the update (" + ex.Message + "), so Setup was not started.", ex);
+        }
+
+        _app.Log.Info($"Settings and profiles backed up before the update: {backup}");
+        using var verifiedFile = InstallerIntegrity.VerifyAndLock(installerPath, receipt.Sha256, receipt.Size);
 
         // Installer-only. Session end must not call this. It stops our watcher, then
         // KillServerForUpdate terminates this app's packaged adb.exe so Setup can replace
@@ -363,6 +325,7 @@ public sealed class UpdateService
             // helper is best-effort so Setup can overwrite the exe
         }
 
+        SetInstallStatus($"Started Setup for {receipt.Release.Version.ToDisplayString()}.");
         _app.Log.Info($"Launching updater: {installerPath}");
         _app.Log.Info("Shutting down for in-place update — the installer will restart the tray when it finishes.");
         Process.Start(new ProcessStartInfo
@@ -387,27 +350,32 @@ public sealed class UpdateService
     {
         if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
         {
-            await _app.Dispatcher.InvokeAsync(() =>
+            if (!quietIfUpToDate)
             {
-                ShowMessage(
-                    owner,
-                    "An update check is already in progress.",
-                    App.AppName,
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-            });
+                await _app.Dispatcher.InvokeAsync(() =>
+                {
+                    ShowMessage(
+                        owner,
+                        "An update check or download is already in progress.",
+                        App.AppName,
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                });
+            }
+
             return;
         }
 
         try
         {
-            _app.Log.Info("Checking GitHub for updates…");
+            _app.Log.Info($"Checking GitHub for updates (channel {ReleaseChannels.DisplayName(SelectedChannel)})…");
             var result = await CheckLatestAsync().ConfigureAwait(false);
             if (result.Succeeded)
             {
                 MarkLastCheck();
             }
 
+            LogCheck(result, detailed: !quietIfUpToDate);
             await HandleCheckResultAsync(owner, result, quietIfUpToDate).ConfigureAwait(false);
         }
         finally
@@ -426,104 +394,191 @@ public sealed class UpdateService
     {
         var tray = _app.Settings.Current.Tray;
         var interval = UpdateCheckIntervalHelper.Describe(tray.AutoUpdateCheckInterval);
+        var channel = $"Update channel: {ReleaseChannels.DisplayName(tray.SelectedUpdateChannel)}.";
         if (tray.LastUpdateCheckUtc is null)
         {
-            return $"Auto-check: {interval}. Not checked yet.";
+            return $"{channel} Auto-check: {interval}. Not checked yet.";
         }
 
         var local = tray.LastUpdateCheckUtc.Value.ToLocalTime();
-        return $"Auto-check: {interval}. Last check: {local:g}.";
+        return $"{channel} Auto-check: {interval}. Last check: {local:g}.";
+    }
+
+    /// <summary>Update section of the support bundle.</summary>
+    public string DescribeForSupport()
+    {
+        var text = new System.Text.StringBuilder();
+        text.AppendLine("Updates");
+        text.AppendLine($"  Installed build: {Installed.Describe()}");
+        text.AppendLine($"  Installed build channel: {Installed.ChannelName}");
+        text.AppendLine($"  Selected update channel: {ReleaseChannels.DisplayName(SelectedChannel)}");
+        text.AppendLine($"  {DescribeSchedule()}");
+        if (LastCheck is { } check)
+        {
+            foreach (var line in check.Describe().Split(Environment.NewLine))
+            {
+                text.AppendLine("  " + line);
+            }
+        }
+        else
+        {
+            text.AppendLine("  No update check in this session.");
+        }
+
+        text.AppendLine($"  Last download / install: {LastInstallStatus ?? "none in this session"}");
+        return text.ToString().TrimEnd();
+    }
+
+    private void SetInstallStatus(string status)
+    {
+        LastInstallStatus = status;
+        _app.Log.Info("Update: " + status);
+    }
+
+    private void LogCheck(UpdateCheckResult result, bool detailed)
+    {
+        var check = LastCheck;
+        if (check is null)
+        {
+            return;
+        }
+
+        var line = check.DescribeOneLine();
+        if (result.Succeeded)
+        {
+            _app.Log.Info(line);
+        }
+        else
+        {
+            _app.Log.Warn(line);
+        }
+
+        if (detailed && check.RejectedSample.Count > 0)
+        {
+            _app.Log.Info("Releases skipped: " + string.Join("; ", check.RejectedSample.Select(item => $"{item.Tag ?? "(no tag)"} ({item.Reason})")));
+        }
     }
 
     private async Task HandleCheckResultAsync(Window? owner, UpdateCheckResult result, bool quietIfUpToDate)
     {
-        MessageBoxResult answer = MessageBoxResult.No;
+        var channel = ReleaseChannels.DisplayName(result.SelectedChannel);
+        if (!result.Succeeded)
+        {
+            if (!quietIfUpToDate)
+            {
+                await _app.Dispatcher.InvokeAsync(() => ShowMessage(
+                    owner,
+                    $"Could not check for updates.\n\n{result.Error}\n\nThis does not mean you are up to date.",
+                    App.AppName,
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Warning));
+            }
+
+            return;
+        }
+
+        var decision = result.Decision!;
+        var installed = result.Installed ?? Installed;
+        if (!result.UpdateAvailable)
+        {
+            if (quietIfUpToDate)
+            {
+                return;
+            }
+
+            await _app.Dispatcher.InvokeAsync(() =>
+            {
+                switch (decision.Kind)
+                {
+                    case UpdateDecisionKind.InstalledNewerThanChannel:
+                        var explain = UpdateSelector.DescribeNoDowngrade(installed, result.SelectedChannel, decision.NewestEligible?.Version);
+                        if (result.SelectedChannel == ReleaseChannel.Stable)
+                        {
+                            var open = ShowMessage(owner, explain + "\n\nOpen the official Stable release page?", App.AppName, MessageBoxButton.YesNo, MessageBoxImage.Information);
+                            if (open == MessageBoxResult.Yes)
+                            {
+                                try
+                                {
+                                    UrlLaunchService.Open(StableReleasePage.AbsoluteUri);
+                                }
+                                catch (Exception ex)
+                                {
+                                    _app.Log.Warn("Could not open the Stable release page: " + ex.Message);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            ShowMessage(owner, explain, App.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+                        }
+
+                        break;
+                    case UpdateDecisionKind.NoEligibleRelease:
+                        ShowMessage(owner, $"No {channel} release has been published yet. You are on {installed.Describe()}.", App.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+                        break;
+                    case UpdateDecisionKind.InstalledVersionUnrecognized:
+                        ShowMessage(owner, $"This build's version ({installed.Label}) is not a release version, so it cannot be compared with published releases. Install a release from {AllReleasesPage} to receive updates.", App.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+                        break;
+                    default:
+                        var newest = decision.NewestEligible?.Version.ToDisplayString() ?? "none";
+                        ShowMessage(owner, $"You are on the latest version for the {channel} channel.\n\nInstalled: {installed.Describe()}\nNewest {channel}-eligible release: {newest}", App.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+                        break;
+                }
+            });
+            return;
+        }
+
+        var release = result.Release!;
+        var offered = release.Version.ToDisplayString();
+        if (!UpdateSelector.MayInstall(Installed, SelectedChannel, release.Version, out var stale))
+        {
+            // The channel changed while the check ran.
+            _app.Log.Info($"Update {offered} not offered: {stale}");
+            if (!quietIfUpToDate)
+            {
+                await _app.Dispatcher.InvokeAsync(() => ShowMessage(owner, stale + "\n\nCheck for updates again to see what your current channel offers.", App.AppName, MessageBoxButton.OK, MessageBoxImage.Information));
+            }
+
+            return;
+        }
+
+        if (!UpdateInstallGuard.CanInstallNow(GatherInstallContext(), out var blocked))
+        {
+            _app.Log.Info($"Update {offered} available; not offered now: {blocked}");
+            if (!quietIfUpToDate)
+            {
+                await _app.Dispatcher.InvokeAsync(() => ShowMessage(owner, $"{offered} is available.\n\n{blocked}", App.AppName, MessageBoxButton.OK, MessageBoxImage.Information));
+            }
+            else if (_deferredNoticeShown.TryAdd(release.Tag, 0) && _app.Settings.Current.ShowNotifications)
+            {
+                await _app.Dispatcher.InvokeAsync(() => _app.TrayNotify("Update available", $"{offered} can be installed after your PCVR session or game ends."));
+            }
+
+            return;
+        }
+
+        if (quietIfUpToDate && _declinedThisRun.ContainsKey(release.Tag))
+        {
+            _app.Log.Info($"Update {offered} is still available (declined earlier while the tray has been running; Check now offers it again).");
+            return;
+        }
+
+        var answer = MessageBoxResult.No;
         await _app.Dispatcher.InvokeAsync(() =>
         {
-            if (!result.Succeeded)
-            {
-                _app.Log.Warn($"Update check failed: {result.Error}");
-                if (!quietIfUpToDate)
-                {
-                    ShowMessage(
-                        owner,
-                        $"Could not check for updates.\n\n{result.Error}",
-                        App.AppName,
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Warning);
-                }
-
-                return;
-            }
-
-            if (!result.UpdateAvailable)
-            {
-                var shown = string.IsNullOrWhiteSpace(result.CurrentDisplayVersion)
-                    ? result.CurrentVersion.ToString()
-                    : result.CurrentDisplayVersion;
-                _app.Log.Info($"Up to date ({shown}). Latest release: {result.TagName}.");
-                if (!quietIfUpToDate)
-                {
-                    ShowMessage(
-                        owner,
-                        $"You are on the latest version ({shown}).",
-                        App.AppName,
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Information);
-                }
-
-                return;
-            }
-
-            _app.Log.Info($"Update available: {result.CurrentVersion} → {result.LatestVersion} ({result.TagName}).");
+            _app.Log.Info($"Update available: {installed.Describe()} → {offered}.");
             if (_app.Settings.Current.ShowNotifications)
             {
-                _app.TrayNotify("Update available", $"{result.TagName} is ready to install.");
+                _app.TrayNotify("Update available", $"{offered} is ready to install.");
             }
 
-            var notes = FormatReleaseNotesForPrompt(result.ReleaseNotes);
-            var currentLabel = string.IsNullOrWhiteSpace(result.CurrentDisplayVersion)
-                ? result.CurrentVersion.ToString()
-                : result.CurrentDisplayVersion;
-            var prompt =
-                $"A newer version is available.\n\n" +
-                $"Current: {currentLabel}\n" +
-                $"Latest:  {result.TagName}\n\n";
-            if (IsPrereleaseTag(result.TagName))
-            {
-                prompt =
-                    "This update is a beta. It is the latest public release, and it is still community-test software. Experimental GPU level 7 and 144/207 Hz stay off unless you opt in. They are not hardware-accepted.\n\n"
-                    + prompt;
-            }
-            if (!string.IsNullOrWhiteSpace(notes))
-            {
-                prompt += "What's new:\n" + notes + "\n\n";
-            }
-            else if (!string.IsNullOrWhiteSpace(result.ReleaseHtmlUrl))
-            {
-                prompt += $"Release notes: {result.ReleaseHtmlUrl}\n\n";
-            }
-
-            prompt +=
-                "Download the Setup installer and install over this copy?\n" +
-                "Meta Quest Tray Tool will close so files can be replaced.\n\n" +
-                "Choose No to stay on your current version.";
-
-            answer = ShowMessage(
-                owner,
-                prompt,
-                App.AppName,
-                MessageBoxButton.YesNo,
-                MessageBoxImage.Question);
+            answer = ShowMessage(owner, BuildPrompt(installed, result, release), App.AppName, MessageBoxButton.YesNo, MessageBoxImage.Question);
         });
 
-        if (!result.UpdateAvailable || answer != MessageBoxResult.Yes)
+        if (answer != MessageBoxResult.Yes)
         {
-            if (result.UpdateAvailable && answer != MessageBoxResult.Yes)
-            {
-                _app.Log.Info("Update declined by user.");
-            }
-
+            _declinedThisRun.TryAdd(release.Tag, 0);
+            _app.Log.Info("Update declined by user.");
             return;
         }
 
@@ -540,7 +595,9 @@ public sealed class UpdateService
 
             var path = await DownloadInstallerAsync(result).ConfigureAwait(false);
             _app.Log.Info($"Download complete: {path}");
-            await _app.Dispatcher.InvokeAsync(() => LaunchInstallerAndExit(path));
+            // The session probe can take a moment, so read it here (off the UI thread) right before launching.
+            var sessionState = GatherInstallContext();
+            await _app.Dispatcher.InvokeAsync(() => LaunchInstallerAndExit(path, sessionState));
         }
         catch (Exception ex)
         {
@@ -549,12 +606,42 @@ public sealed class UpdateService
             {
                 ShowMessage(
                     owner,
-                    $"Could not download or start the installer.\n\n{ex.Message}",
+                    $"The update was not installed.\n\n{ex.Message}",
                     App.AppName,
                     MessageBoxButton.OK,
                     MessageBoxImage.Error);
             });
         }
+    }
+
+    internal static string BuildPrompt(InstalledBuild installed, UpdateCheckResult result, ReleaseCandidate release)
+    {
+        var prompt = new System.Text.StringBuilder();
+        prompt.Append("A newer version is available.\n\n");
+        prompt.Append($"Installed: {installed.Describe()}\n");
+        prompt.Append($"Available: {release.Version.ToDisplayString()}\n");
+        prompt.Append($"Your update channel: {ReleaseChannels.DisplayName(result.SelectedChannel)}\n\n");
+        if (release.Version.IsPrerelease)
+        {
+            prompt.Append($"This is a {ReleaseChannels.DisplayName(release.Channel)} build, not a Stable release. "
+                          + ReleaseChannels.Description(release.Channel) + "\n\n");
+        }
+
+        var notes = FormatReleaseNotesForPrompt(result.ReleaseNotes);
+        if (!string.IsNullOrWhiteSpace(notes))
+        {
+            prompt.Append("What's new:\n" + notes + "\n\n");
+        }
+        else if (!string.IsNullOrWhiteSpace(result.ReleaseHtmlUrl))
+        {
+            prompt.Append($"Release notes: {result.ReleaseHtmlUrl}\n\n");
+        }
+
+        prompt.Append("Download the Setup installer and install over this copy?\n"
+                      + "Your settings and profiles are backed up first. Meta Quest Tray Tool will close so files can be replaced.\n"
+                      + "The download is checked against the release's SHA-256 checksum; the installer is not code-signed.\n\n"
+                      + "Choose No to stay on your current version.");
+        return prompt.ToString();
     }
 
     private static MessageBoxResult ShowMessage(
@@ -624,6 +711,12 @@ public sealed class UpdateService
 
         return text[..(maxChars - 1)].TrimEnd() + "…";
     }
+
+    // ---- Legacy release rules -------------------------------------------------------------------------------
+    // The helpers below model the rules shipped in v1.2.0-beta.1 … v1.2.2 (GitHub Latest only, any suffix).
+    // NumericReleasePolicyTests and UpdateInstallerTrustTests use them to prove those installed updaters still
+    // reach new Stable releases. The channel-aware path uses ReleaseVersion / GitHubReleaseClient instead and
+    // calls IsTrustedInstallerAsset only as an extra check before a download.
 
     /// <summary>
     /// The download must be this repository's release asset for the checked tag, with the installer

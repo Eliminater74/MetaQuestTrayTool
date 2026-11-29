@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace MetaQuestTrayTool.Models;
 
 /// <summary>App behaviour settings from the old OTT "Tray Tool" tab.</summary>
@@ -25,6 +27,40 @@ public sealed class TrayToolSettings
 
     /// <summary>UTC time of the last successful GitHub release check.</summary>
     public DateTimeOffset? LastUpdateCheckUtc { get; set; }
+
+    /// <summary>
+    /// Update channel the user selected: Stable, Beta or Experimental. Stored as text so a value this build does not
+    /// know (a newer build, a hand edit, a number) cannot make settings.json unreadable; settings.json from v1.2.2
+    /// and earlier has no value, which means Stable. Read it through <see cref="SelectedUpdateChannel"/>. This is
+    /// the user's preference only; the installed build's own channel comes from its version.
+    /// </summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string? UpdateChannel { get; set; } = nameof(ReleaseChannel.Stable);
+
+    /// <summary>The selected channel; anything missing or unrecognized is Stable.</summary>
+    [JsonIgnore]
+    public ReleaseChannel SelectedUpdateChannel
+    {
+        get => ReleaseChannels.ParseOrDefault(UpdateChannel);
+        set => UpdateChannel = (ReleaseChannels.IsDefined(value) ? value : ReleaseChannels.Default).ToString();
+    }
+
+    /// <summary>
+    /// Rewrites a missing or unrecognized stored channel as Stable. Returns the original text when it had to be
+    /// replaced (for the log), or null when it was already valid.
+    /// </summary>
+    public string? NormalizeUpdateChannel()
+    {
+        if (ReleaseChannels.TryParse(UpdateChannel, out var channel))
+        {
+            UpdateChannel = channel.ToString();
+            return null;
+        }
+
+        var original = UpdateChannel ?? "(missing)";
+        UpdateChannel = ReleaseChannels.Default.ToString();
+        return original;
+    }
 
     public bool EnableHotKeys { get; set; }
     public AppTheme Theme { get; set; } = AppTheme.Black;

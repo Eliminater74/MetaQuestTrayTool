@@ -111,6 +111,13 @@ public sealed class SettingsService
     /// <summary>True when this load cleared a saved exclusive non-headset ADB disconnect.</summary>
     public bool RetiredExclusiveWirelessSweep { get; private set; }
 
+    /// <summary>
+    /// The stored update channel text when the last load had to replace it with Stable because it was not Stable,
+    /// Beta or Experimental (an explicit null reads as "(missing)"); null when it was valid. A settings.json from
+    /// v1.2.2 or earlier has no UpdateChannel property at all and simply gets the Stable default.
+    /// </summary>
+    public string? UnrecognizedUpdateChannel { get; private set; }
+
     public void Load()
     {
         lock (_saveLock)
@@ -245,6 +252,7 @@ public sealed class SettingsService
             {
                 App = AppInfo.ProductName,
                 Version = AppInfo.Version,
+                BuildChannel = Updates.InstalledBuild.Current.ChannelName,
                 ExportedAt = DateTimeOffset.Now,
                 Settings = Current
             };
@@ -252,6 +260,53 @@ public sealed class SettingsService
             File.WriteAllText(path, json);
         }
     }
+
+    internal const int PreUpdateBackupsKept = 5;
+
+    /// <summary>
+    /// Writes a settings and profiles backup (the same format as Export) to %AppData%\MetaQuestTrayTool\update-backups
+    /// before Setup runs, so a later build's migration can be undone with Import, and keeps the newest
+    /// <see cref="PreUpdateBackupsKept"/>. The rotating settings.json.bak files do not cover this: they turn over
+    /// within a few saves of the new build.
+    /// </summary>
+    public string ExportPreUpdateBackup(string targetVersion)
+    {
+        Directory.CreateDirectory(AppPaths.UpdateBackupsDirectory);
+        var safeTarget = new string((targetVersion ?? "unknown").Where(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-').Take(48).ToArray());
+        var name = $"settings-before-{safeTarget}-{DateTime.Now:yyyyMMdd-HHmmss}.json";
+        var path = Path.Combine(AppPaths.UpdateBackupsDirectory, name);
+        FlushPendingSave();
+        Export(path);
+        PruneBackups(AppPaths.UpdateBackupsDirectory, PreUpdateBackupsKept);
+        return path;
+    }
+
+    internal static void PruneBackups(string directory, int keep)
+    {
+        var files = new DirectoryInfo(directory)
+            .EnumerateFiles("settings-before-*.json")
+            .OrderByDescending(file => file.LastWriteTimeUtc)
+            .ThenByDescending(file => file.Name, StringComparer.Ordinal)
+            .Skip(Math.Max(keep, 1))
+            .ToList();
+        foreach (var file in files)
+        {
+            try
+            {
+                file.Delete();
+            }
+            catch
+            {
+                // an old backup that cannot be removed is harmless
+            }
+        }
+    }
+
+    /// <summary>The exact serialization written to settings.json.</summary>
+    internal static string SerializeSettings(AppSettings settings) => JsonSerializer.Serialize(settings, JsonOptions);
+
+    /// <summary>The exact deserialization used when settings.json is loaded at start.</summary>
+    internal static AppSettings? DeserializeSettings(string json) => JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
 
     /// <summary>Backups are a few hundred KB at most; anything far larger is not a settings file.</summary>
     internal const long MaxImportBytes = 5 * 1024 * 1024;
@@ -449,6 +504,7 @@ public sealed class SettingsService
         var disabled = new List<string>();
         var corrected = new List<string>();
         var keptLocal = new List<string>();
+        settings.Tray ??= new TrayToolSettings();
         var headset = settings.Headset ??= new HeadsetSettings();
         if (headset.ExperimentalGpuMaximumEnabled)
         {
@@ -554,6 +610,23 @@ public sealed class SettingsService
                 settings.AutomaticElevation = current.AutomaticElevation;
                 keptLocal.Add("automatic elevation");
             }
+
+            // The update channel is a per-PC choice and a prerelease opt-in needs the confirmation on the Tray Tool
+            // page, so a backup can neither opt this PC into Beta / Experimental nor silently move it off them.
+            var localChannel = (current.Tray ?? new TrayToolSettings()).SelectedUpdateChannel;
+            if (!string.Equals(settings.Tray.UpdateChannel, localChannel.ToString(), StringComparison.Ordinal))
+            {
+                if (ReleaseChannels.TryParse(settings.Tray.UpdateChannel, out var imported) && imported != localChannel)
+                {
+                    keptLocal.Add($"update channel ({ReleaseChannels.DisplayName(localChannel)}; the backup had {ReleaseChannels.DisplayName(imported)})");
+                }
+
+                settings.Tray.SelectedUpdateChannel = localChannel;
+            }
+        }
+        else if (settings.Tray.NormalizeUpdateChannel() is { } unknownChannel)
+        {
+            corrected.Add($"Tray.UpdateChannel '{Shorten(unknownChannel)}' is not Stable, Beta or Experimental and was reset to Stable");
         }
 
         return new SettingsImportReview
@@ -570,6 +643,9 @@ public sealed class SettingsService
             Corrected = corrected
         };
     }
+
+    private static string Shorten(string text) =>
+        new string(text.Where(ch => !char.IsControl(ch)).Take(40).ToArray());
 
     private static void QuarantineCommandSet(CustomCommandSet set, string label, List<string> corrected)
     {
@@ -656,7 +732,7 @@ public sealed class SettingsService
         _profileStore.Save(Current.Profiles);
 
         Current.LastSavedUtc = DateTimeOffset.UtcNow;
-        var json = JsonSerializer.Serialize(Current, JsonOptions);
+        var json = SerializeSettings(Current);
         var path = AppPaths.SettingsFile;
         RotateBackups(path, path + ".bak", path + ".bak2");
         WriteDurable(path, json);
@@ -755,7 +831,7 @@ public sealed class SettingsService
             }
 
             legacyProfiles ??= TryReadLegacyProfiles(json);
-            settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+            settings = DeserializeSettings(json);
             return settings is not null;
         }
         catch
@@ -884,6 +960,8 @@ public sealed class SettingsService
     private void EnsureGlobalDefaults()
     {
         Current.Tray ??= new TrayToolSettings();
+        // settings.json from v1.2.2 and earlier has no channel (Stable); an unknown value also becomes Stable.
+        UnrecognizedUpdateChannel = Current.Tray.NormalizeUpdateChannel();
         Current.Voice ??= new VoiceSettings();
         Current.Service ??= new ServiceStartupSettings();
         Current.DefaultGameSettings ??= new GameSettings();

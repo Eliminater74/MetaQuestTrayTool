@@ -206,7 +206,7 @@ public static class GlobalPresetApplier
         return string.Join(Environment.NewLine, lines);
     }
 
-    private static string DescribeSession(VrConnectionKind kind) => kind switch
+    internal static string DescribeSession(VrConnectionKind kind) => kind switch
     {
         VrConnectionKind.MetaAirLink => "Meta Air Link",
         VrConnectionKind.MetaWiredLink => "Meta Quest Link (cable)",

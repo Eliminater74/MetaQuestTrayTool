@@ -50,6 +50,9 @@ public static class AppPaths
     public static string BenchmarkHistoryFile { get; } = IOPath.Combine(AppDataDirectory, "benchmark-history.json");
     public static string ComparisonHistoryFile { get; } = IOPath.Combine(AppDataDirectory, "comparison-history.json");
 
+    /// <summary>Settings backups written just before an in-app update starts Setup.</summary>
+    public static string UpdateBackupsDirectory { get; } = IOPath.Combine(AppDataDirectory, "update-backups");
+
     public static void EnsureAppDataDirectory()
     {
         System.IO.Directory.CreateDirectory(AppDataDirectory);
