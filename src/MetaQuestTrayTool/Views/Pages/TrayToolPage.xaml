@@ -68,6 +68,23 @@
                   ToolTip="How often to re-check GitHub while the tray is running (in addition to Check on start / Check now)."
                   SelectionChanged="UpdateInterval_Changed"/>
       </StackPanel>
+      <StackPanel x:Name="UpdateChannelSection" Margin="28,0,0,8">
+        <WrapPanel>
+          <TextBlock Text="Update channel:" VerticalAlignment="Center" Margin="0,0,8,0"
+                     Foreground="{DynamicResource AppMutedBrush}"/>
+          <ComboBox x:Name="UpdateChannelBox" MinWidth="200" MaxWidth="280" Padding="6"
+                    AutomationProperties.Name="Update channel"
+                    ToolTip="Which releases Check for updates offers. Stable (Recommended) offers official releases only; Beta adds upcoming releases; Experimental adds development builds. Changing the channel installs nothing and never downgrades this build."
+                    SelectionChanged="UpdateChannel_Changed"/>
+        </WrapPanel>
+        <TextBlock x:Name="UpdateChannelDescription" Margin="0,6,0,0" TextWrapping="Wrap"
+                   Foreground="{DynamicResource AppMutedBrush}"
+                   AutomationProperties.Name="Update channel description"/>
+        <TextBlock x:Name="InstalledBuildText" Margin="0,6,0,0" TextWrapping="Wrap"
+                   AutomationProperties.Name="Installed version and channel"/>
+        <TextBlock x:Name="SelectedChannelText" Margin="0,2,0,0" TextWrapping="Wrap"
+                   AutomationProperties.Name="Selected update channel"/>
+      </StackPanel>
       <CheckBox x:Name="NotificationsBox" Content="Show tray notifications"
                 ToolTip="Desktop notices for profile apply/restore, audio switch, updates, and Dash→SteamVR. Spoken headset announcements stay separate."
                 Checked="Persist_Changed" Unchecked="Persist_Changed"/>

@@ -198,6 +198,12 @@ public partial class App : System.Windows.Application
         SensitiveIdentifiers.RegisterHeadsetSerial(Settings.Current.Headset.TrustedSerial);
         ThemeService.Apply(Settings.Current.Tray.Theme);
         Log.Info($"{AppName} {GetVersion()} started.");
+        Log.Info($"Installed build: {Services.Updates.InstalledBuild.Current.Describe()}. "
+                 + $"Selected update channel: {ReleaseChannels.DisplayName(Settings.Current.Tray.SelectedUpdateChannel)}.");
+        if (Settings.UnrecognizedUpdateChannel is { } unknownChannel)
+        {
+            Log.Warn($"The saved update channel '{unknownChannel}' is not Stable, Beta or Experimental; using Stable.");
+        }
         SessionFlightRecorder.State(
             "app",
             "started",

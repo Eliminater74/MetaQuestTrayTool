@@ -14,6 +14,8 @@ public static class SystemInfoService
         var link = app.LinkConnection.Probe(includeEnumHmd: includeEnumHmd);
         var text = new StringBuilder();
         text.AppendLine($"{AppInfo.ProductName} {AppInfo.Version}");
+        text.AppendLine($"Installed build: {Updates.InstalledBuild.Current.Describe()}");
+        text.AppendLine($"Selected update channel: {ReleaseChannels.DisplayName(app.Settings.Current.Tray.SelectedUpdateChannel)}");
         text.AppendLine($"By {AppInfo.Author}");
         text.AppendLine($"Elevated: {app.StartupRegistration.IsProcessElevated}");
         text.AppendLine(app.OpenXr.Describe());

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using MetaQuestTrayTool.Models;
 using MetaQuestTrayTool.Services;
+using MetaQuestTrayTool.Services.Updates;
 using MetaQuestTrayTool.Views;
 
 namespace MetaQuestTrayTool.Views.Pages;
@@ -27,6 +28,16 @@ public partial class TrayToolPage : System.Windows.Controls.UserControl, IShellP
                 Tag = interval
             });
         }
+
+        foreach (var channel in ReleaseChannels.All)
+        {
+            UpdateChannelBox.Items.Add(new ComboBoxItem
+            {
+                Content = ReleaseChannels.OptionLabel(channel),
+                Tag = channel,
+                ToolTip = ReleaseChannels.Description(channel)
+            });
+        }
     }
 
     public void Refresh()
@@ -45,6 +56,7 @@ public partial class TrayToolPage : System.Windows.Controls.UserControl, IShellP
         VoiceBox.IsChecked = app.Voice.Enabled;
         UpdatesBox.IsChecked = app.Tray.CheckForUpdatesOnStart;
         SelectUpdateInterval(app.Tray.AutoUpdateCheckInterval);
+        ShowUpdateChannel(app.Tray.SelectedUpdateChannel);
         NotificationsBox.IsChecked = app.ShowNotifications;
         ModernNoticesBox.IsChecked = app.Notices.ModernFlyouts;
         NoticeTransparencyBox.IsChecked = app.Notices.Transparency;
@@ -222,6 +234,86 @@ public partial class TrayToolPage : System.Windows.Controls.UserControl, IShellP
 
         UpdateIntervalBox.SelectedIndex = (int)UpdateCheckInterval.Weekly;
     }
+
+    private void ShowUpdateChannel(ReleaseChannel channel)
+    {
+        var wasLoading = _loading;
+        _loading = true;
+        foreach (ComboBoxItem item in UpdateChannelBox.Items)
+        {
+            if (item.Tag is ReleaseChannel value && value == channel)
+            {
+                UpdateChannelBox.SelectedItem = item;
+                break;
+            }
+        }
+
+        _loading = wasLoading;
+        UpdateChannelDescription.Text = ReleaseChannels.Description(channel);
+        InstalledBuildText.Text = UpdateChannelPresenter.InstalledText(InstalledBuild.Current);
+        SelectedChannelText.Text = UpdateChannelPresenter.SelectedText(channel);
+    }
+
+    private void UpdateChannel_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || !IsLoaded)
+        {
+            return;
+        }
+
+        if (UpdateChannelBox.SelectedItem is not ComboBoxItem { Tag: ReleaseChannel chosen })
+        {
+            return;
+        }
+
+        var tray = App.Instance.Settings.Current.Tray;
+        var previous = tray.SelectedUpdateChannel;
+        if (chosen == previous)
+        {
+            return;
+        }
+
+        var owner = Window.GetWindow(this);
+        if (ReleaseChannels.IsPrerelease(chosen) && (int)chosen > (int)previous)
+        {
+            // Opting into more prerelease builds always needs an explicit Yes; the default answer is No.
+            var confirm = ShowDialog(owner, UpdateChannelPresenter.ConfirmOptIn(chosen), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (confirm != MessageBoxResult.Yes)
+            {
+                App.Instance.Log.Info($"Update channel stays {ReleaseChannels.DisplayName(previous)} (switch to {ReleaseChannels.DisplayName(chosen)} cancelled).");
+                ShowUpdateChannel(previous);
+                return;
+            }
+        }
+
+        tray.SelectedUpdateChannel = chosen;
+        App.Instance.Settings.Save();
+        App.Instance.Updates.OnUpdateChannelChanged(previous, chosen);
+        ShowUpdateChannel(chosen);
+        StatusText.Text = App.Instance.Updates.DescribeSchedule();
+
+        if (UpdateChannelPresenter.SwitchNotice(InstalledBuild.Current, chosen) is { } notice)
+        {
+            var open = ShowDialog(owner, notice + "\n\nOpen the official Stable release page?", MessageBoxButton.YesNo, MessageBoxImage.Information, MessageBoxResult.No);
+            if (open == MessageBoxResult.Yes)
+            {
+                try
+                {
+                    UrlLaunchService.Open(UpdateService.StableReleasePage.AbsoluteUri);
+                }
+                catch (Exception ex)
+                {
+                    App.Instance.Log.Warn("Could not open the Stable release page: " + ex.Message);
+                    StatusText.Text = ex.Message;
+                }
+            }
+        }
+    }
+
+    private static MessageBoxResult ShowDialog(Window? owner, string text, MessageBoxButton buttons, MessageBoxImage icon, MessageBoxResult defaultResult) =>
+        owner is null
+            ? System.Windows.MessageBox.Show(text, App.AppName, buttons, icon, defaultResult)
+            : System.Windows.MessageBox.Show(owner, text, App.AppName, buttons, icon, defaultResult);
 
     private void UpdateInterval_Changed(object sender, SelectionChangedEventArgs e)
     {

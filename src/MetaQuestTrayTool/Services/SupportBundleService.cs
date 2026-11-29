@@ -82,7 +82,9 @@ public sealed class SupportBundleService
             ["session-trace.txt"] = BuildSessionTrace(),
             ["persistent-overrides.txt"] = BuildPersistentOverrides(),
             // State and recent events only: no keyboard or mouse data, no coordinates, no identifiers.
-            ["display-management.txt"] = _app.MonitorSleep?.BuildDiagnostics() ?? "PCVR Display Management was not started."
+            ["display-management.txt"] = _app.MonitorSleep?.BuildDiagnostics() ?? "PCVR Display Management was not started.",
+            // Installed build and channel, selected channel, last check result and skipped-release reasons. No tokens.
+            ["updates.txt"] = _app.Updates.DescribeForSupport()
         };
         var headset = _app.Settings.Current.Headset;
         entries["performance-diagnostics.txt"] = SupportBundleService.SanitizeForSupport(DiagnosticReportBuilder.Build(
@@ -140,6 +142,9 @@ public sealed class SupportBundleService
         text.AppendLine($"Power auto switch: {settings.Power.AutoSwitchEnabled}");
         text.AppendLine($"Hotkeys enabled: {settings.HotKeys.Enabled}");
         text.AppendLine($"Voice enabled: {settings.Voice.Enabled}");
+        text.AppendLine($"Update channel: {ReleaseChannels.DisplayName(settings.Tray?.SelectedUpdateChannel ?? ReleaseChannels.Default)}");
+        text.AppendLine($"Check for updates on start: {settings.Tray?.CheckForUpdatesOnStart ?? true}");
+        text.AppendLine($"Update check interval: {settings.Tray?.AutoUpdateCheckInterval ?? UpdateCheckInterval.Weekly}");
         return text.ToString().TrimEnd();
     }
 
@@ -175,6 +180,8 @@ public sealed class SupportBundleService
 
         var text = new StringBuilder();
         text.AppendLine($"{AppInfo.ProductName} {AppInfo.Version}");
+        text.AppendLine($"Installed build: {Updates.InstalledBuild.Current.Describe()}");
+        text.AppendLine($"Selected update channel: {ReleaseChannels.DisplayName(_app.Settings.Current.Tray.SelectedUpdateChannel)}");
         text.AppendLine($"Created: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
         text.AppendLine($"Elevated: {_app.StartupRegistration.IsProcessElevated}");
         text.AppendLine($"App data: {AppPaths.AppDataDirectory}");
