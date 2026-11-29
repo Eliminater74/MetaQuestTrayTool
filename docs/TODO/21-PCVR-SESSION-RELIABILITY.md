@@ -135,6 +135,18 @@ has been run on a headset.
 - **Correction:** `[session helper pid N]` / `[second instance pid N]` on every line, with the exit reason.
 - **Tests:** `ShutdownCoordinationTests`. **Commit:** `ae72772`.
 
+### EXIT-004 · Tray ↔ session-helper pipe deadlock (Exit hang)
+- **Priority / Status:** P0 · AUTOMATED TESTS PASSED · HW pending (HW-031)
+- **Report (2026-11-29):** the owner ran the development build from `bin`; Exit stopped after "Application shutting down." and the tray had to be ended in Task Manager. The log's previous clean exit spent exactly 4.0 s in the same stretch (two 2 s helper connect timeouts with no helper listening); the hung run had a live helper.
+- **Root cause (confirmed by a deterministic reproduction):** the helper pipe is created with buffer sizes 0, so a write completes only when the other end reads. Both ends created `new StreamWriter(…, Encoding.UTF8) { AutoFlush = true }` before reading; setting `AutoFlush` flushes, which writes the UTF-8 BOM, so each end waited for the other forever. The tray's pipe was also opened synchronously, where `ReadLineAsync(token)` cannot cancel a blocking read. The pattern exists in v1.1.37 and v1.2.0-beta.1: the startup `PING` deadlocked on a background thread every elevated start (no "session helper" line is ever logged), the single-instance helper of those builds then refused other connections, so launches fell back after a connect timeout and Exit did not hang. HELPER-001 (`10e8809`) let the helper serve 4 instances, so Exit's `PID` / `QUIT` could connect and then deadlocked on the UI thread.
+- **Correction:** shared BOM-free `SessionHelperHost.PipeEncoding`; no `AutoFlush` and no writer disposal on either end; complete lines written and flushed with cancellation (`WriteLineAsync` + `FlushAsync`, helper replies within 5 s); tray pipe opened with `PipeOptions.Asynchronous` so connect, write and read limits all hold. Launches from an elevated tray now actually run through the helper as the normal user (HW-028).
+- **Tests:** `ExitHangTests`: the real `SessionHelperHost.HandleClient` and `SessionHelperClient.Send` over an unbuffered pipe complete `PID` and `PING` (fails against the old writer pattern in a mutation check); the reply carries no BOM; a peer that accepts and never answers, and a peer that writes a BOM first, cannot hold the client past its limits; a missing helper is reported within the connect limit.
+
+### EXIT-005 · Shutdown watchdog
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending (HW-031)
+- **Correction:** `ShutdownWatchdog` (background thread) gives each `OnExit` step a budget: SteamVR recovery drain 30 s, watchers 15 s, profile restore 30 s, CPU/GPU levels 20 s, HDR 10 s, session helper 15 s, watchers/input 15 s, owned sessions/overlay 15 s, Meta exit 45 s, power plan 15 s, tray icon/settings 15 s, and 20 s for the process to end after cleanup. An overrun logs the stuck step and ends the process; the restores run first and the abandoned single-instance mutex is taken over on the next start (INST-001). Steps over 3 s are logged.
+- **Tests:** `ExitHangTests` (fires once on overrun and names the step, stays quiet when steps finish, logs slow steps, every `OnExit` step is announced and the helper quit runs after the restores).
+
 ### LOG-001 · Redact identifiers wherever they appear
 - **Priority / Status:** P1 · AUTOMATED TESTS PASSED
 - **Root cause:** serials inside fingerprints and banners passed the label-only rule; the trace file was raw.

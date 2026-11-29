@@ -634,21 +634,30 @@ public partial class App : System.Windows.Application
         var exitClock = System.Diagnostics.Stopwatch.StartNew();
         Log.Info($"Meta Quest Tray Tool exiting (code {e.ApplicationExitCode}): shutdown requested — stopping automatic work, then restoring what the tray owns.");
 
+        // Every step below is bounded on its own, but one unbounded wait was enough for a user to have to force-close
+        // the tray. The watchdog logs a stuck step and ends the process; budgets are well above each step's own limits.
+        var watchdog = new ShutdownWatchdog(
+            message => Log.Warn(message),
+            () => System.Diagnostics.Process.GetCurrentProcess().Kill());
+
         // 1. Block new automatic work before restoring anything: no SteamVR arming, recovery or stops, no session
         //    events, no resume restarts. A running OVRService link-drop recovery is cancelled and awaited (bounded):
         //    it restores the service itself, and the process must not end while it does.
+        watchdog.Step("stop SteamVR exit recovery", TimeSpan.FromSeconds(30));
         var drain = _dashToSteamVr?.ShutdownAndDrain(TimeSpan.FromSeconds(20));
         if (!string.IsNullOrWhiteSpace(drain))
         {
             Log.Info(drain);
         }
 
+        watchdog.Step("stop session watchers", TimeSpan.FromSeconds(15));
         _linkSessionWatcher?.Dispose();
         _steamLinkAssist?.Dispose();
         _updateWatcher?.Dispose();
         _powerWatcher?.Dispose();
         _processWatcher?.Dispose();
         Log.Info($"Shutdown: automatic work stopped after {exitClock.Elapsed.TotalSeconds:0.0}s; cleanup in progress (profiles, CPU/GPU pins, HDR, audio, companions, Meta exit).");
+        watchdog.Step("restore PCVR profile settings", TimeSpan.FromSeconds(30));
         try
         {
             var profileRestore = PcvrProfiles.Restore(new HeadsetPcvrProfileActions(this));
@@ -662,14 +671,18 @@ public partial class App : System.Windows.Application
             Log.Warn("Profile GPU restore during shutdown failed: " + ex.Message);
         }
 
+        watchdog.Step("restore CPU/GPU levels", TimeSpan.FromSeconds(20));
         if (Headset.PerformanceSession is PerformanceOverrideGuard shuttingDown)
         {
             var thermal = shuttingDown.RestoreOwnedAndStop("Application shutting down.", TimeSpan.FromSeconds(8));
             Log.Info(thermal.Summary);
         }
 
+        watchdog.Step("restore Windows HDR", TimeSpan.FromSeconds(10));
         TryRestoreWindowsHdr();
+        watchdog.Step("stop the session helper", TimeSpan.FromSeconds(15));
         SessionHelperClient.RequestQuit();
+        watchdog.Step("stop watchers, hotkeys, voice and announcer", TimeSpan.FromSeconds(15));
         try
         {
             _showShellCts?.Cancel();
@@ -691,6 +704,7 @@ public partial class App : System.Windows.Application
         Voice.Dispose();
         ExperimentalMsfsVr.Dispose();
         HeadsetAnnouncer.Dispose();
+        watchdog.Step("stop owned sessions and the overlay companion", TimeSpan.FromSeconds(15));
         try
         {
             _tray?.CancelOwnedSessions();
@@ -701,6 +715,8 @@ public partial class App : System.Windows.Application
             Log.Warn("Owned session cleanup during shutdown failed: " + ex.Message);
         }
 
+        // Client close (4 s graceful, then forced), OVRService stop (12 s) and server close (4 s) when enabled.
+        watchdog.Step("Meta exit", TimeSpan.FromSeconds(45));
         var client = Oculus.ResolveClientExePath();
         var server = Oculus.RuntimeServerPath;
         if (string.IsNullOrWhiteSpace(server) || !File.Exists(server))
@@ -719,11 +735,13 @@ public partial class App : System.Windows.Application
             () => Oculus.Stop(TimeSpan.FromSeconds(12)));
         Log.Info(meta.Summary);
 
+        watchdog.Step("restore the power plan", TimeSpan.FromSeconds(15));
         if (Settings.Current.Power is { AutoSwitchEnabled: true, ApplyOn: PowerPlanTrigger.ToolStartExit })
         {
             Log.Info(Power.RestoreFallbackPlan(Settings.Current.Power));
         }
 
+        watchdog.Step("remove the tray icon and save settings", TimeSpan.FromSeconds(15));
         _tray?.Dispose();
         Settings.FlushPendingSave();
         try
@@ -738,6 +756,10 @@ public partial class App : System.Windows.Application
         _singleInstanceMutex?.Dispose();
         TryDeleteInstancePid();
         Log.Info($"Shutdown cleanup completed in {exitClock.Elapsed.TotalSeconds:0.0}s; the tray process exits now.");
+
+        // Not disposed: if something (for example a foreground thread) keeps the process alive after cleanup, the
+        // watchdog ends it. Its own thread is a background thread and does not delay a normal exit.
+        watchdog.Step("process exit after cleanup", TimeSpan.FromSeconds(20));
         base.OnExit(e);
     }
 

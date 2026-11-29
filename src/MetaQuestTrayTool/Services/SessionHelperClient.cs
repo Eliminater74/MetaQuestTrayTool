@@ -357,12 +357,23 @@ public static class SessionHelperClient
         return result.Outcome == HelperSendOutcome.Ok;
     }
 
-    private static HelperSendResult Send(string command, TimeSpan replyTimeout)
+    private static HelperSendResult Send(string command, TimeSpan replyTimeout) =>
+        Send(SessionHelperHost.PipeName, command, PipeConnectTimeout, replyTimeout);
+
+    /// <summary>
+    /// One request/reply exchange, bounded by <paramref name="connectTimeout"/> and <paramref name="replyTimeout"/>.
+    /// Two defects made this wait forever, and tray exit calls it on the UI thread:
+    /// both ends wrote a UTF-8 BOM to the unbuffered pipe as soon as their writers were created, so each waited for the
+    /// other to read (a deadlock on every exchange with a running helper); and the pipe was opened synchronously, where
+    /// .NET runs ReadAsync as a blocking ReadFile that a cancellation token cannot interrupt. The pipe is now opened for
+    /// overlapped I/O, writers emit no BOM and flush explicitly, and every write and read is cancelled at its limit.
+    /// </summary>
+    internal static HelperSendResult Send(string pipeName, string command, TimeSpan connectTimeout, TimeSpan replyTimeout)
     {
         NamedPipeClientStream client;
         try
         {
-            client = new NamedPipeClientStream(".", SessionHelperHost.PipeName, PipeDirection.InOut, PipeOptions.None);
+            client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         }
         catch (Exception ex)
         {
@@ -373,26 +384,34 @@ public static class SessionHelperClient
         {
             try
             {
-                client.Connect((int)PipeConnectTimeout.TotalMilliseconds);
+                client.Connect((int)connectTimeout.TotalMilliseconds);
             }
             catch (TimeoutException)
             {
                 return new HelperSendResult(HelperSendOutcome.NotDelivered,
-                    $"no connection to the session helper within {PipeConnectTimeout.TotalSeconds:0}s (not running, starting, or busy)");
+                    $"no connection to the session helper within {connectTimeout.TotalSeconds:0}s (not running, starting, or busy)");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 return new HelperSendResult(HelperSendOutcome.NotDelivered, "session helper connection refused: " + ex.Message);
             }
 
-            TrySetPipeTimeouts(client, replyTimeout);
             try
             {
-                using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
+                // BOM-free, not AutoFlush and not disposed (see SessionHelperHost.PipeEncoding): the helper pipe is
+                // unbuffered, so an implicit write at construction or disposal would wait for the helper without a limit.
+                var writer = new StreamWriter(client, SessionHelperHost.PipeEncoding, leaveOpen: true);
                 using var reader = new StreamReader(client, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
                 try
                 {
-                    writer.WriteLine(command);
+                    using var writeCts = new CancellationTokenSource(replyTimeout);
+                    writer.WriteLineAsync(command.AsMemory(), writeCts.Token).GetAwaiter().GetResult();
+                    writer.FlushAsync(writeCts.Token).GetAwaiter().GetResult();
+                }
+                catch (OperationCanceledException)
+                {
+                    return new HelperSendResult(HelperSendOutcome.NotDelivered,
+                        $"the session helper did not accept the request within {replyTimeout.TotalSeconds:0}s");
                 }
                 catch (Exception ex) when (ex is IOException or ObjectDisposedException)
                 {
@@ -413,19 +432,6 @@ public static class SessionHelperClient
             {
                 return new HelperSendResult(HelperSendOutcome.Unconfirmed, "session helper connection closed before it answered: " + ex.Message);
             }
-        }
-    }
-
-    private static void TrySetPipeTimeouts(NamedPipeClientStream client, TimeSpan timeout)
-    {
-        try
-        {
-            client.ReadTimeout = (int)timeout.TotalMilliseconds;
-            client.WriteTimeout = (int)timeout.TotalMilliseconds;
-        }
-        catch
-        {
-            // Some pipe configurations do not support stream timeouts.
         }
     }
 

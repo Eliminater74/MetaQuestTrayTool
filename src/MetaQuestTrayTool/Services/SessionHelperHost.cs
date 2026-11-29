@@ -20,6 +20,14 @@ public static class SessionHelperHost
     public const string Switch = "--session-helper";
     internal const string ParentPidSwitch = "--session-helper-parent-pid";
     public const string PipeName = "MetaQuestTrayTool.SessionHelper";
+
+    /// <summary>
+    /// UTF-8 without a byte-order mark, for both ends of the helper pipe. The pipe has no buffer (sizes 0), so a write
+    /// completes only when the other end reads. With <c>Encoding.UTF8</c> and <c>AutoFlush = true</c> each side wrote
+    /// a BOM the moment its writer was created, before reading, and both waited for the other forever. Writers also
+    /// flush explicitly, after a complete line. Readers still use <c>Encoding.UTF8</c>, which skips a BOM if one comes.
+    /// </summary>
+    internal static readonly UTF8Encoding PipeEncoding = new(encoderShouldEmitUTF8Identifier: false);
     private const string MutexName = @"Local\MetaQuestTrayTool.SessionHelper";
     internal static string HelperStateFile { get; } =
         Path.Combine(AppPaths.AppDataDirectory, "session-helper.json");
@@ -141,14 +149,15 @@ public static class SessionHelperHost
         }
     }
 
-    private static void HandleClient(System.Windows.Application app, NamedPipeServerStream server, CancellationToken token)
+    internal static void HandleClient(System.Windows.Application? app, NamedPipeServerStream server, CancellationToken token)
     {
         using (server)
         {
             try
             {
                 using var reader = new StreamReader(server, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
-                using var writer = new StreamWriter(server, Encoding.UTF8, leaveOpen: true) { AutoFlush = true };
+                // Not AutoFlush and not disposed: either would write to the unbuffered pipe outside Reply's time limit.
+                var writer = new StreamWriter(server, PipeEncoding, leaveOpen: true);
                 using var readCts = CancellationTokenSource.CreateLinkedTokenSource(token);
                 readCts.CancelAfter(RequestReadTimeout);
                 var line = reader.ReadLineAsync(readCts.Token).AsTask().GetAwaiter().GetResult();
@@ -159,25 +168,38 @@ public static class SessionHelperHost
 
                 if (line.Equals("QUIT", StringComparison.OrdinalIgnoreCase))
                 {
-                    writer.WriteLine("OK shutting down");
+                    Reply(writer, "OK shutting down", token);
                     ExitReason = "the tray asked the helper to quit";
-                    RequestShutdown(app);
+                    if (app is not null)
+                    {
+                        RequestShutdown(app);
+                    }
+
                     return;
                 }
 
                 if (line.Equals("PID", StringComparison.OrdinalIgnoreCase))
                 {
-                    writer.WriteLine("OK " + Environment.ProcessId);
+                    Reply(writer, "OK " + Environment.ProcessId, token);
                     return;
                 }
 
-                writer.WriteLine(Handle(line));
+                Reply(writer, Handle(line), token);
             }
             catch
             {
                 // Client went away, timed out, or the helper is exiting.
             }
         }
+    }
+
+    /// <summary>One complete line, then an explicit flush, both cancelled if the tray stops reading.</summary>
+    private static void Reply(StreamWriter writer, string text, CancellationToken token)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        cts.CancelAfter(RequestReadTimeout);
+        writer.WriteLineAsync(text.AsMemory(), cts.Token).GetAwaiter().GetResult();
+        writer.FlushAsync(cts.Token).GetAwaiter().GetResult();
     }
 
     private static void WatchParent(System.Windows.Application app, int parentPid, CancellationToken token)
