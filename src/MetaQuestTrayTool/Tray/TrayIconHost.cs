@@ -17,14 +17,17 @@ public sealed class TrayIconHost : IDisposable
     private bool _syncingStartup;
     private bool _syncingMenu;
     private Icon? _icon;
-    private MainShellWindow? _shell;
-    private AboutWindow? _about;
-    private ProfilesWindow? _profiles;
-    private LinkSettingsWindow? _linkSettings;
-    private AudioSettingsWindow? _audioSettings;
-    private PowerSettingsWindow? _powerSettings;
-    private HotKeysWindow? _hotKeys;
-    private VoiceCommandsWindow? _voiceCommands;
+    // One instance per window type (WIN-001): see SingleWindowSlot for why IsLoaded checks created duplicates.
+    private readonly SingleWindowSlot<MainShellWindow> _shellSlot = new();
+    private readonly SingleWindowSlot<AboutWindow> _aboutSlot = new();
+    private readonly SingleWindowSlot<ProfilesWindow> _profilesSlot = new();
+    private readonly SingleWindowSlot<LinkSettingsWindow> _linkSettingsSlot = new();
+    private readonly SingleWindowSlot<AudioSettingsWindow> _audioSettingsSlot = new();
+    private readonly SingleWindowSlot<PowerSettingsWindow> _powerSettingsSlot = new();
+    private readonly SingleWindowSlot<HotKeysWindow> _hotKeysSlot = new();
+    private readonly SingleWindowSlot<VoiceCommandsWindow> _voiceCommandsSlot = new();
+
+    private MainShellWindow? _shell => _shellSlot.Current;
     private int _dynamicRefreshInFlight;
     private NotificationPresenter? _notices;
     private QuickControlWindow? _quick;
@@ -704,7 +707,7 @@ public sealed class TrayIconHost : IDisposable
         }
 
         _shell?.RefreshActivePage();
-        _profiles?.Reload();
+        _profilesSlot.Current?.Reload();
     }
 
     private ToolStripMenuItem BuildProfilesMenu()
@@ -757,15 +760,7 @@ public sealed class TrayIconHost : IDisposable
 
     private void ShowProfiles()
     {
-        if (_profiles is null || !_profiles.IsLoaded)
-        {
-            _profiles = new ProfilesWindow();
-            _profiles.Closed += (_, _) => _profiles = null;
-        }
-
-        _profiles.Show();
-        _profiles.Activate();
-        _profiles.WindowState = WindowState.Normal;
+        _profilesSlot.ShowOrActivate(() => new ProfilesWindow());
     }
 
     private ToolStripMenuItem BuildLinkMenu()
@@ -977,15 +972,7 @@ public sealed class TrayIconHost : IDisposable
 
     private void ShowLinkSettings()
     {
-        if (_linkSettings is null || !_linkSettings.IsLoaded)
-        {
-            _linkSettings = new LinkSettingsWindow();
-            _linkSettings.Closed += (_, _) => _linkSettings = null;
-        }
-
-        _linkSettings.Show();
-        _linkSettings.Activate();
-        _linkSettings.WindowState = WindowState.Normal;
+        _linkSettingsSlot.ShowOrActivate(() => new LinkSettingsWindow());
     }
 
     private ToolStripMenuItem BuildOpenXrMenu()
@@ -1114,15 +1101,7 @@ public sealed class TrayIconHost : IDisposable
 
     private void ShowAudioSettings()
     {
-        if (_audioSettings is null || !_audioSettings.IsLoaded)
-        {
-            _audioSettings = new AudioSettingsWindow();
-            _audioSettings.Closed += (_, _) => _audioSettings = null;
-        }
-
-        _audioSettings.Show();
-        _audioSettings.Activate();
-        _audioSettings.WindowState = WindowState.Normal;
+        _audioSettingsSlot.ShowOrActivate(() => new AudioSettingsWindow());
     }
 
     private ToolStripMenuItem BuildPowerMenu()
@@ -1190,15 +1169,7 @@ public sealed class TrayIconHost : IDisposable
 
     private void ShowPowerSettings()
     {
-        if (_powerSettings is null || !_powerSettings.IsLoaded)
-        {
-            _powerSettings = new PowerSettingsWindow();
-            _powerSettings.Closed += (_, _) => _powerSettings = null;
-        }
-
-        _powerSettings.Show();
-        _powerSettings.Activate();
-        _powerSettings.WindowState = WindowState.Normal;
+        _powerSettingsSlot.ShowOrActivate(() => new PowerSettingsWindow());
     }
 
     private ToolStripMenuItem BuildHeadsetMenu()
@@ -1558,28 +1529,12 @@ public sealed class TrayIconHost : IDisposable
 
     private void ShowHotKeysSettings()
     {
-        if (_hotKeys is null || !_hotKeys.IsLoaded)
-        {
-            _hotKeys = new HotKeysWindow();
-            _hotKeys.Closed += (_, _) => _hotKeys = null;
-        }
-
-        _hotKeys.Show();
-        _hotKeys.Activate();
-        _hotKeys.WindowState = WindowState.Normal;
+        _hotKeysSlot.ShowOrActivate(() => new HotKeysWindow());
     }
 
     private void ShowVoiceCommands()
     {
-        if (_voiceCommands is null || !_voiceCommands.IsLoaded)
-        {
-            _voiceCommands = new VoiceCommandsWindow();
-            _voiceCommands.Closed += (_, _) => _voiceCommands = null;
-        }
-
-        _voiceCommands.Show();
-        _voiceCommands.Activate();
-        _voiceCommands.WindowState = WindowState.Normal;
+        _voiceCommandsSlot.ShowOrActivate(() => new VoiceCommandsWindow());
     }
 
     private void ToggleHotKeys(bool enabled)
@@ -1778,17 +1733,13 @@ public sealed class TrayIconHost : IDisposable
     {
         try
         {
-            if (_shell is null || !_shell.IsLoaded)
-            {
-                _shell = new MainShellWindow();
-                _shell.Closed += (_, _) => _shell = null;
-            }
-
-            _shell.Show();
-            _shell.Activate();
-            _shell.WindowState = WindowState.Normal;
-            _shell.ShowPage("Status");
-            _shell.RefreshActivePage();
+            _shellSlot.ShowOrActivate(
+                () => new MainShellWindow(),
+                shell =>
+                {
+                    shell.ShowPage("Status");
+                    shell.RefreshActivePage();
+                });
         }
         catch (Exception ex)
         {
@@ -1798,14 +1749,7 @@ public sealed class TrayIconHost : IDisposable
 
     private void ShowAbout()
     {
-        if (_about is null || !_about.IsLoaded)
-        {
-            _about = new AboutWindow();
-            _about.Closed += (_, _) => _about = null;
-        }
-
-        _about.Show();
-        _about.Activate();
+        _aboutSlot.ShowOrActivate(() => new AboutWindow());
     }
 
     private static ToolStripItem? FindItem(ToolStripItemCollection items, string name)

@@ -101,11 +101,10 @@ public sealed class NotificationPresenter : IDisposable
         }
     }
 
-    public void ShowHistory()
-    {
-        var window = new NoticeHistoryWindow(_center);
-        window.Show();
-    }
+    private readonly SingleWindowSlot<NoticeHistoryWindow> _historySlot = new();
+
+    /// <summary>One history window (WIN-001): opening it again activates the existing one.</summary>
+    public void ShowHistory() => _historySlot.ShowOrActivate(() => new NoticeHistoryWindow(_center));
 
     public void Dispose()
     {
