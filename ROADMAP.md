@@ -6,15 +6,15 @@ Living plan for Meta Quest Tray Tool. Update this when a phase lands or the orde
 
 Inspired by [Oculus Tray Tool](https://techtipsvr.com/oculus-tray-tool/) (ApollyonVR), but this is a new C# app — not a decompiled port.
 
-**Latest stable release:** [v1.2.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) (2026-11-29), numeric with no suffix. The in-app updaters in v1.1.37 and v1.2.0-beta.1 both install it (docs/TODO/20-RELEASE-READINESS.md, REL-002). Previous: v1.2.0-beta.1 (public beta) and v1.1.37 (stable).
+**Latest stable release:** [v1.2.2](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) (2026-11-29), numeric with no suffix. The in-app updaters in v1.1.37, v1.2.0-beta.1 and v1.2.1 install it (docs/TODO/20-RELEASE-READINESS.md, REL-002). Previous: v1.2.1 (stable), v1.2.0-beta.1 (public beta), v1.1.37 (stable).
 
-**Before v1.2.1:** the PCVR session reliability fixes from the November 26 incident (SteamVR exit handling, OVRService recovery, Steam Link / Air Link transitions, provider-aware audio, shutdown, log privacy, Observe Only mode) are implemented and covered by tests, but need community hardware confirmation (HW-019…HW-024; see docs/TODO/21-PCVR-SESSION-RELIABILITY.md and docs/investigations/2026-11-26-pcvr-session-transition.md). Long-term PureFusion VR planning lives in docs/TODO/PUREFUSION-VR/ (planning only).
+**Shipped, awaiting hardware confirmation:** the PCVR session reliability fixes from the November 26 incident (SteamVR exit handling, OVRService recovery, Steam Link / Air Link transitions, provider-aware audio, shutdown, log privacy, Observe Only mode) are in v1.2.1 and later with automated tests, but need community hardware confirmation (HW-019…HW-029; see docs/TODO/21-PCVR-SESSION-RELIABILITY.md and docs/investigations/2026-11-26-pcvr-session-transition.md). Long-term PureFusion VR planning lives in docs/TODO/PUREFUSION-VR/ (planning only).
 
 **Previous stable installer:** [v1.1.37](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.1.37).
 
 ---
 
-## Current source checkout (latest stable release v1.2.1)
+## Current source checkout (latest stable release v1.2.2)
 
 Steam-first PCVR tray for Meta Quest Link + SteamVR OpenXR:
 

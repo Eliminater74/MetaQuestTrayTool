@@ -3,10 +3,10 @@
 ## Updates
 
 The in-app updater accepts only the exact `MetaQuestTrayTool-Setup-{version}.exe` asset from
-the project's HTTPS GitHub release URL, so the v1.2.1 asset is `MetaQuestTrayTool-Setup-1.2.1.exe`
+the project's HTTPS GitHub release URL, so the v1.2.2 asset is `MetaQuestTrayTool-Setup-1.2.2.exe`
 (a beta suffix, when a tag has one, stays in the name). Before it launches an installer, it
 validates the release tag, download size, and GitHub-published SHA-256 digest. The checkers
-shipped in v1.1.37 and v1.2.0-beta.1 both accept the numeric `v1.2.1` tag and its installer name.
+shipped in v1.1.37, v1.2.0-beta.1 and v1.2.1 accept the numeric `v1.2.2` tag and its installer name.
 Installers are not Authenticode-signed; the digest proves the download matches what was
 uploaded to the release, not who uploaded it (REL-007).
 

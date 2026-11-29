@@ -2,6 +2,14 @@
 
 Releases are the developer's decision.
 
+## v1.2.2 release (2026-11-29, developer-authorized)
+
+| Item | Value |
+| --- | --- |
+| Version | `Version 1.2.2`, `AssemblyVersion` / `FileVersion` `1.2.2.0`; tag `v1.2.2`; asset `MetaQuestTrayTool-Setup-1.2.2.exe` plus its `.sha256.txt` sidecar |
+| Content | REL-008 (Setup closes every `adb.exe`), watchdog slow-step logging at information level, HW-031 recorded |
+| Updaters | v1.1.37, v1.2.0-beta.1 and v1.2.1 accept the numeric tag and asset name; 1.2.2 is newer than each |
+
 ## v1.2.1 release (2026-11-29, developer-authorized)
 
 | Item | Value |
@@ -72,7 +80,7 @@ Releases are the developer's decision.
 - **Possible improvement (not implemented):** publish a detached signature or a hash in a second channel the attacker would also need to control, and verify it before launch.
 
 ### REL-008 · Setup closes every adb.exe before install / uninstall
-- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · shipped in v1.2.2 · HW pending
 - **Report (2026-11-29):** installing v1.2.1 by hand over an existing copy stopped with "DeleteFile failed; code 5. Access is denied." on `C:\Program Files\Meta Quest Tray Tool\platform-tools\adb.exe`.
 - **Root cause:** the tray leaves its ADB server running after sessions and at exit (v1.1.37 design). Setup closed only the tray: the original fix (`3aad55c`, Aug 12: `adb kill-server` plus `taskkill /IM adb.exe /F` in `PrepareToInstall` and uninstall) was removed in `ca6b72a` (v1.1.20) so Setup would not end other tools' ADB, and nothing replaced it. In-app updates were unaffected: `AdbService.KillServerForUpdate` ends the tray's own `adb.exe` before starting Setup.
 - **Correction (developer decision):** `CloseAllAdb()` force-closes **every** `adb.exe` (`taskkill /IM adb.exe /F`, then 500 ms) after the tray is closed in `PrepareToInstall` and in uninstall; `adb.exe` is back in `CloseApplicationsFilter` as a backstop. Other tools' ADB servers end too and restart when next used. No `adb kill-server` step: Inno's `Exec` cannot time out, and a wedged server could stall Setup.

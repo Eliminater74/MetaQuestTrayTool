@@ -6,11 +6,11 @@
 
 ### Download
 
-[![Download v1.2.1](https://img.shields.io/badge/Download-v1.2.1_Stable-2ea44f?style=for-the-badge)](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.1/MetaQuestTrayTool-Setup-1.2.1.exe)
+[![Download v1.2.2](https://img.shields.io/badge/Download-v1.2.2_Stable-2ea44f?style=for-the-badge)](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.2/MetaQuestTrayTool-Setup-1.2.2.exe)
 
-**v1.2.1** is the latest stable release. [Installer](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.1/MetaQuestTrayTool-Setup-1.2.1.exe) · [SHA-256](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.1/MetaQuestTrayTool-Setup-1.2.1.exe.sha256.txt) · [Release page](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.2.1)
+**v1.2.2** is the latest stable release. [Installer](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.2/MetaQuestTrayTool-Setup-1.2.2.exe) · [SHA-256](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.2/MetaQuestTrayTool-Setup-1.2.2.exe.sha256.txt) · [Release page](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.2.2)
 
-**Updating:** v1.1.37 and v1.2.0-beta.1 both offer v1.2.1 under **Check for updates**, and settings and profiles are kept. It adds the optional **Air Link Stability (Workaround)** preset, fixes an Exit hang, and calms Steam Link ↔ Air Link handling; see [CHANGELOG.md](CHANGELOG.md). Experimental GPU level 7, 144/207 Hz and the SteamVR overlay companion stay off unless you opt in and are not hardware-accepted. No page edits ALVR or posts Pyrowave.
+**Updating:** v1.1.37, v1.2.0-beta.1 and v1.2.1 all offer v1.2.2 under **Check for updates**, and settings and profiles are kept. v1.2.2 makes Setup close any running `adb.exe` so installing by hand over an existing copy works; v1.2.1 added the optional **Air Link Stability (Workaround)** preset, fixed an Exit hang, and calmed Steam Link ↔ Air Link handling. See [CHANGELOG.md](CHANGELOG.md). Experimental GPU level 7, 144/207 Hz and the SteamVR overlay companion stay off unless you opt in and are not hardware-accepted. No page edits ALVR or posts Pyrowave.
 
 Windows tray utility for Meta Quest / Oculus Link and SteamVR OpenXR, by **Eliminater74**. This is a **new C# project**, not a continuation of the unfinished conversion of [Oculus Tray Tool](https://techtipsvr.com/oculus-tray-tool/).
 
@@ -57,15 +57,16 @@ All stills captured **25 Aug 2026** on **v1.1.18** (Pure Black theme). Full list
 
 ## Download
 
-**v1.2.1** is the latest stable release; [releases/latest](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) opens it.
+**v1.2.2** is the latest stable release; [releases/latest](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) opens it.
 
 | Release | What it is | Installer |
 | --- | --- | --- |
-| [v1.2.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.2.1) | Latest stable release. | [MetaQuestTrayTool-Setup-1.2.1.exe](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.1/MetaQuestTrayTool-Setup-1.2.1.exe) · [SHA-256](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.1/MetaQuestTrayTool-Setup-1.2.1.exe.sha256.txt) |
+| [v1.2.2](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.2.2) | Latest stable release. | [MetaQuestTrayTool-Setup-1.2.2.exe](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.2/MetaQuestTrayTool-Setup-1.2.2.exe) · [SHA-256](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.2/MetaQuestTrayTool-Setup-1.2.2.exe.sha256.txt) |
+| [v1.2.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.2.1) | Previous stable release. | [MetaQuestTrayTool-Setup-1.2.1.exe](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.1/MetaQuestTrayTool-Setup-1.2.1.exe) |
 | [v1.2.0-beta.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.2.0-beta.1) | Previous public beta. | [MetaQuestTrayTool-Setup-1.2.0-beta.1.exe](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.0-beta.1/MetaQuestTrayTool-Setup-1.2.0-beta.1.exe) |
 | [v1.1.37](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.1.37) | Previous stable installer. | [MetaQuestTrayTool-Setup-1.1.37.exe](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.1.37/MetaQuestTrayTool-Setup-1.1.37.exe) |
 
-**Updating from v1.1.37 or v1.2.0-beta.1:** both updaters accept the `v1.2.1` tag and its `MetaQuestTrayTool-Setup-1.2.1.exe` asset, so **Check for updates** offers it in-app. Settings, profiles and backups are kept. An older version is never offered over a newer one.
+**Updating from v1.1.37, v1.2.0-beta.1 or v1.2.1:** their updaters accept the `v1.2.2` tag and its `MetaQuestTrayTool-Setup-1.2.2.exe` asset, so **Check for updates** offers it in-app. Settings, profiles and backups are kept. An older version is never offered over a newer one.
 
 **Downgrading:** builds before 1.2.1 cannot read settings that use the new **H.264 (explicit)** or sliced encoding **On** choices (for example the Air Link Stability preset). Choose another preset first.
 
@@ -81,7 +82,7 @@ The **Downloads** badge uses GitHub’s public asset `download_count`. It only c
 
 ### 1. Install and first launch
 
-1. Download and run the [v1.2.1 installer](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.1/MetaQuestTrayTool-Setup-1.2.1.exe), the latest stable release. Existing v1.1.37 and v1.2.0-beta.1 installs can also update in-app.
+1. Download and run the [v1.2.2 installer](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.2/MetaQuestTrayTool-Setup-1.2.2.exe), the latest stable release. Existing v1.1.37, v1.2.0-beta.1 and v1.2.1 installs can also update in-app. Setup closes any running `adb.exe` (including other tools' ADB servers) so it can replace the bundled one.
 2. Launch **Meta Quest Tray Tool** from the Start Menu (or let it start with Windows if you enabled that during setup).
 3. The app lives in the **notification area** (system tray). If you do not see the headset icon, click the **^** overflow chevron near the clock.
 4. On first run, approve **Administrator mode** when prompted if you want OpenXR switching, OVRService control, and profile apply to work in-headset without UAC. You can also use **Restart as Administrator** from the tray menu later.
@@ -181,9 +182,9 @@ These are **two different PCVR pipes**. This tray can push far more over **Quest
 
 ## What works now
 
-### v1.2.1 stable release
+### v1.2.2 stable release
 
-**[v1.2.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest)** is the latest stable release. See **[CHANGELOG.md](CHANGELOG.md)** for every release. Headset ADB stays idle until a confirmed PCVR session or an explicit headset action. The tray does not poll ADB in the background, does not disconnect phones, TVs, or emulators, and does not kill the shared ADB server when a Link session ends. **Check ADB now** on the Headset page is the one-time probe. Quest Link encode width includes 4128. Video codec is Default, H.264 (remove HEVC override), H.264 (explicit, `HEVC=0`) or H.265/HEVC (`HEVC=1`); sliced encoding is Default, Disabled (`NumSlices=1`) or On (`NumSlices=5`). The explicit H.264 and On values are what Oculus Debug Tool wrote on Meta Horizon Link 210.0.0.99.541. Global defaults offers the optional **Air Link Stability (Workaround)** preset. Tray Tool can open Meta Horizon Link once at startup, and can turn Windows HDR off while the tray is running and restore only the displays it changed; both are off by default. Experimental GPU level 7 and 144/207 Hz stay off unless you opt in, and they are not hardware-accepted. No page edits ALVR or posts Pyrowave.
+**[v1.2.2](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest)** is the latest stable release. See **[CHANGELOG.md](CHANGELOG.md)** for every release. Headset ADB stays idle until a confirmed PCVR session or an explicit headset action. The tray does not poll ADB in the background, does not disconnect phones, TVs, or emulators, and does not kill the shared ADB server when a Link session ends. **Check ADB now** on the Headset page is the one-time probe. Quest Link encode width includes 4128. Video codec is Default, H.264 (remove HEVC override), H.264 (explicit, `HEVC=0`) or H.265/HEVC (`HEVC=1`); sliced encoding is Default, Disabled (`NumSlices=1`) or On (`NumSlices=5`). The explicit H.264 and On values are what Oculus Debug Tool wrote on Meta Horizon Link 210.0.0.99.541. Global defaults offers the optional **Air Link Stability (Workaround)** preset. Tray Tool can open Meta Horizon Link once at startup, and can turn Windows HDR off while the tray is running and restore only the displays it changed; both are off by default. Experimental GPU level 7 and 144/207 Hz stay off unless you opt in, and they are not hardware-accepted. No page edits ALVR or posts Pyrowave.
 
 ### Shell & tray
 

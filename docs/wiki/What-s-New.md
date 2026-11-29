@@ -1,12 +1,17 @@
 # What's new
 
-This page catches the wiki up from the older v1.1.18-era guide to the latest stable release, **v1.2.1**. v1.1.37 and v1.2.0-beta.1 installs update to it in-app.
+This page catches the wiki up from the older v1.1.18-era guide to the latest stable release, **v1.2.2**. v1.1.37, v1.2.0-beta.1 and v1.2.1 installs update to it in-app.
 
-Download: [v1.2.1 installer](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.1/MetaQuestTrayTool-Setup-1.2.1.exe)
+Download: [v1.2.2 installer](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.2.2/MetaQuestTrayTool-Setup-1.2.2.exe)
 
 Full history: [CHANGELOG.md](https://github.com/Eliminater74/MetaQuestTrayTool/blob/main/CHANGELOG.md)
 
-## Latest stable release: v1.2.1
+## Latest stable release: v1.2.2
+
+- Setup closes any running `adb.exe` before it installs or uninstalls, so installing by hand over an existing copy no longer stops with an access-denied error on `platform-tools\adb.exe`. Other tools' ADB servers are closed too and restart when next used.
+- The v1.2.1 Exit fix is confirmed on hardware.
+
+## v1.2.1
 
 - **Air Link Stability (Workaround)** global preset (Global defaults → Global preset) for Air Link shaking or judder: H.264, sliced encoding On, encode width 2912, dynamic bitrate up to 150 Mbps, automatic bitrate, ASW off. It writes and verifies the Link registry and offers an OVRService restart when no VR session is running; then reconnect Air Link. It eliminated the shaking on the owner's Quest 3 system; it is a workaround, not a guaranteed fix. Choose another preset to go back.
 - Quest Link codec and sliced encoding gain **H.264 (explicit, HEVC = 0)** and **On (NumSlices = 5)**.

@@ -53,8 +53,8 @@ dotnet publish .\src\MetaQuestTrayTool\MetaQuestTrayTool.csproj `
   -o .\publish\win-x64
 
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
-  /DMyAppVersion=1.2.1 `
-  /DMyAppFileVersion=1.2.1.0 `
+  /DMyAppVersion=1.2.2 `
+  /DMyAppFileVersion=1.2.2.0 `
   /DPublishDir=..\publish\win-x64 `
   .\installer\MetaQuestTrayTool.iss
 ```
@@ -65,7 +65,7 @@ dotnet publish .\src\MetaQuestTrayTool\MetaQuestTrayTool.csproj `
 | --- | --- | --- |
 | **CI** (`.github/workflows/ci.yml`) | Push/PR to `main`, manual | Locked restore + build + tests + coverage gate + publish smoke test |
 | **CodeQL** (`.github/workflows/codeql.yml`) | Push/PR to `main`, weekly, manual | C# security analysis |
-| **Release** (`.github/workflows/release.yml`) | Push tag `v*` (for example `v1.2.1` or `v1.2.0-beta.1`), manual | Pinned Inno Setup + Setup.exe + SHA-256 sidecar + GitHub Release. A beta tag is published as the latest public release. The beta stays in the version number. A manual run can set **prerelease** to publish a GitHub pre-release that is not Latest. |
+| **Release** (`.github/workflows/release.yml`) | Push tag `v*` (for example `v1.2.2` or `v1.2.0-beta.1`), manual | Pinned Inno Setup + Setup.exe + SHA-256 sidecar + GitHub Release. A beta tag is published as the latest public release. The beta stays in the version number. A manual run can set **prerelease** to publish a GitHub pre-release that is not Latest. |
 
 Tag a stable release:
 

@@ -8,6 +8,10 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-11-29
+
+**Stable maintenance release.** Installing by hand over an existing copy works again, and v1.2.1's Exit fix is now confirmed on hardware. The in-app updaters in v1.1.37, v1.2.0-beta.1 and v1.2.1 offer this version; settings and profiles are kept. Everything in [1.2.1] below still applies, including its known issues.
+
 ### Fixed
 - **Setup no longer stops with "DeleteFile failed; code 5" on `platform-tools\adb.exe`.** The tray leaves its ADB server running after sessions and at exit, and since v1.1.20 Setup no longer closed it, so installing over an existing copy by hand failed until that `adb.exe` was ended. Setup now closes every running `adb.exe` before it installs or uninstalls, as it did before v1.1.20. That includes ADB servers started by other tools (SideQuest, Android Studio, another platform-tools copy); they start a new server the next time they use ADB. In-app updates were not affected: the updater already ended the tray's own `adb.exe` before starting Setup.
 - A slow but finished exit step is now logged as information instead of a warning. The short-lived copy that hands over to the elevated tray at every start spends about 4 seconds there and logged a warning each time.

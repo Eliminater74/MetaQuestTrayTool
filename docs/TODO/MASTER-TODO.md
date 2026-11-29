@@ -13,7 +13,7 @@ Generated from the category files on 2026-11-25 and resynchronized after the Pha
 | Implemented with host tests, awaiting hardware or in-app confirmation | 44 (statuses ending "· HW pending") plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
 | Needs physical hardware validation | 32 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, GPU-011, OVL-001); HW-030 is partially verified on the owner's Quest 3 |
 | P0 items | WIN-001 and INST-001 (duplicate main windows, abandoned single-instance mutex): fixed with automated tests; HW-029 confirms them in the running app. EXIT-004 (Exit hang) was confirmed fixed in the installed v1.2.1 (HW-031). No other critical defect open. |
-| Latest public release | **v1.2.1** stable (2026-11-29), numeric with no suffix; REL-002 items 1–5 done, the in-app update end-to-end (REL-003 / HW-015) still to run. |
+| Latest public release | **v1.2.2** stable (2026-11-29; v1.2.1 the same day), numeric with no suffix; REL-002 items 1–5 done, the in-app update end-to-end (REL-003 / HW-015) still to run. |
 
 Audit findings and fixes: [01-AUDIT-FINDINGS.md](01-AUDIT-FINDINGS.md).
 
@@ -185,7 +185,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | REL-005 | Release notes discipline | P2 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-006 | Prerelease channel setting | P4 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-007 | Installer integrity versus authenticity | P2 | DOCUMENTED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
-| REL-008 | Setup closes every adb.exe before install / uninstall | P1 | AUTOMATED TESTS PASSED · HW pending | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-008 | Setup closes every adb.exe before install / uninstall | P1 | AUTOMATED TESTS PASSED · shipped in v1.2.2 · HW pending | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | LIFE-001 | Arm SteamVR exit handling only for SteamVR over a live Meta stream | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | LIFE-002 | Bounded post-recovery latch, no battle with Steam | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
 | LIFE-003 | Own stops are not exits; no arming during a recovery; recovery circuit | P1 | AUTOMATED TESTS PASSED · HW pending | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) |
@@ -260,6 +260,6 @@ come first.
 
 0. HW-029 (one tray, one main window) first, then community hardware runs for HW-019…HW-028 with the development build (PCVR session reliability after the November 26 incident; matrix in docs/research/HARDWARE-ACCEPTANCE.md) — the tray must be confirmed not to disturb Link, Air Link and Steam Link sessions before v1.2.1.
 1. Community hardware runs for HW-030 (Air Link Stability workaround preset, on the reporting system first), HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
-2. v1.2.1 is published; run REL-003 / HW-015 (install v1.2.0-beta.1, update in-app to v1.2.1) and record the result.
+2. v1.2.2 is published; run REL-003 / HW-015 (install v1.2.0-beta.1 or v1.2.1, update in-app to v1.2.2) and REL-008's manual install over a running ADB server, and record the results.
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).
 

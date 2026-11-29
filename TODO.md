@@ -4,7 +4,7 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 
 **Development planning lives in [docs/TODO/README.md](docs/TODO/README.md)**: audit findings, the ordered roadmap, every planned item with priority, status, and acceptance criteria, and hardware validation requests. This file stays the per-release checklist and shipped history.
 
-**Latest stable release:** [v1.2.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) (2026-11-29). The in-app updaters in v1.1.37 and v1.2.0-beta.1 both install it (docs/TODO/20-RELEASE-READINESS.md, REL-002).
+**Latest stable release:** [v1.2.2](https://github.com/Eliminater74/MetaQuestTrayTool/releases/latest) (2026-11-29). The in-app updaters in v1.1.37, v1.2.0-beta.1 and v1.2.1 install it (docs/TODO/20-RELEASE-READINESS.md, REL-002).
 
 **After v1.2.1:** the PCVR session reliability fixes from the November 26 incident (SteamVR exit handling, OVRService recovery, Steam Link / Air Link transitions, provider-aware audio, shutdown, log privacy, Observe Only mode) shipped with automated tests and still need community hardware confirmation (HW-019…HW-029, HW-031; see docs/TODO/21-PCVR-SESSION-RELIABILITY.md and docs/investigations/2026-11-26-pcvr-session-transition.md). Long-term PureFusion VR planning lives in docs/TODO/PUREFUSION-VR/ (planning only).
 
@@ -37,6 +37,13 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 ---
 
 ## Shipped checklist (history)
+
+### v1.2.2
+
+- [x] Setup closes every running `adb.exe` before install and uninstall again, so installing by hand over an existing copy no longer stops on `platform-tools\adb.exe` (REL-008).
+- [x] v1.2.1 Exit fix confirmed on the owner's PC (HW-031); slow exit steps logged as information.
+- [x] Version 1.2.2 (`AssemblyVersion` / `FileVersion` 1.2.2.0), changelog, Setup notes and documentation.
+- [x] Full Debug and Release suites, Release installer, tag **v1.2.2**, GitHub release marked Latest and not prerelease.
 
 ### v1.2.1
 

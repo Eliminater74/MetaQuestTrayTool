@@ -20,7 +20,7 @@
 | [GitHub Wiki](https://github.com/Eliminater74/MetaQuestTrayTool/wiki) | Published wiki |
 | [../ROADMAP.md](../ROADMAP.md) | Current product summary, done phases, later / non-goals |
 | [../TODO.md](../TODO.md) | Remaining work + shipped checklist |
-| [../REDDIT.md](../REDDIT.md) | Reddit announcement draft. The current download is v1.2.1 (stable). |
+| [../REDDIT.md](../REDDIT.md) | Reddit announcement draft. The current download is v1.2.2 (stable). |
 | [../installer/README.md](../installer/README.md) | Build the Windows Setup.exe |
 
 Settings and profiles live in `%AppData%\MetaQuestTrayTool\` (`settings.json`, `profiles.json`, activity log).
