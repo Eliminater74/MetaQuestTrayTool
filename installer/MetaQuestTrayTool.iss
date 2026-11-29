@@ -49,7 +49,8 @@ PrivilegesRequiredOverridesAllowed=dialog
 MinVersion=10.0
 CloseApplications=yes
 ; The companion keeps MetaQuestTrayTool.Overlay.exe locked while SteamVR is open.
-CloseApplicationsFilter=MetaQuestTrayTool.exe,MetaQuestTrayTool.Overlay.exe
+; adb.exe is closed in [Code] first; listing it here is a backstop for a server started in between.
+CloseApplicationsFilter=MetaQuestTrayTool.exe,MetaQuestTrayTool.Overlay.exe,adb.exe
 RestartApplications=no
 AllowNoIcons=yes
 VersionInfoVersion={#MyAppFileVersion}
@@ -88,13 +89,28 @@ begin
   Result := True;
 end;
 
+// Close every running adb.exe so platform-tools\adb.exe can be replaced or removed. The tray leaves its ADB server
+// running after sessions and at exit, which locked that file ("DeleteFile failed; code 5"). This deliberately includes
+// ADB servers started by other tools (SideQuest, Android Studio, another platform-tools copy); they start a new server
+// the next time they use ADB. No graceful ADB shutdown command first: Exec cannot time out, and a wedged ADB server
+// could leave Setup waiting forever.
+procedure CloseAllAdb();
+var
+  ResultCode: Integer;
+begin
+  Exec('taskkill.exe', '/IM adb.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // Let Windows release the file handles of the ended processes before files are replaced.
+  Sleep(500);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
   Result := '';
-  // Stop the tray before replacing installed files. Shared ADB sessions are not touched.
+  // Stop the tray (and its session helper, the same exe), then every adb.exe, before replacing installed files.
   Exec('taskkill.exe', '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  CloseAllAdb();
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -106,5 +122,6 @@ begin
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'MetaQuestTrayTool');
     Exec('schtasks.exe', '/Delete /TN "MetaQuestTrayTool" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     Exec('taskkill.exe', '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    CloseAllAdb();
   end;
 end;

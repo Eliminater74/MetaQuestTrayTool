@@ -636,9 +636,12 @@ public partial class App : System.Windows.Application
 
         // Every step below is bounded on its own, but one unbounded wait was enough for a user to have to force-close
         // the tray. The watchdog logs a stuck step and ends the process; budgets are well above each step's own limits.
+        // Slow-but-finished steps are informational: the non-elevated copy that hands over to the elevated tray at every
+        // start spends ~4 s in the session-helper step (two 2 s connect attempts while no helper exists yet).
         var watchdog = new ShutdownWatchdog(
             message => Log.Warn(message),
-            () => System.Diagnostics.Process.GetCurrentProcess().Kill());
+            () => System.Diagnostics.Process.GetCurrentProcess().Kill(),
+            logSlowStep: message => Log.Info(message));
 
         // 1. Block new automatic work before restoring anything: no SteamVR arming, recovery or stops, no session
         //    events, no resume restarts. A running OVRService link-drop recovery is cancelled and awaited (bounded):

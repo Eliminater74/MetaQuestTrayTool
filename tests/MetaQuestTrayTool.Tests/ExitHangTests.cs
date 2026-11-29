@@ -236,6 +236,35 @@ public class ExitHangTests
     }
 
     [Fact]
+    public void SlowStepsGoToTheInformationalLoggerAndOverrunsToTheWarningLogger()
+    {
+        var warnings = new List<string>();
+        var info = new List<string>();
+        using var terminated = new ManualResetEventSlim(false);
+        using var watchdog = new ShutdownWatchdog(
+            message => { lock (warnings) warnings.Add(message); },
+            () => terminated.Set(),
+            pollInterval: TimeSpan.FromMilliseconds(10),
+            slowStepThreshold: TimeSpan.FromMilliseconds(50),
+            logSlowStep: message => { lock (info) info.Add(message); });
+
+        watchdog.Step("stop the session helper", TimeSpan.FromSeconds(30));
+        Thread.Sleep(120);
+        watchdog.Step("Meta exit", TimeSpan.FromMilliseconds(100));
+
+        Assert.True(terminated.Wait(TimeSpan.FromSeconds(5)));
+        lock (info)
+        {
+            Assert.StartsWith("Shutdown step 'stop the session helper' took", Assert.Single(info));
+        }
+
+        lock (warnings)
+        {
+            Assert.Contains("'Meta exit' did not finish", Assert.Single(warnings));
+        }
+    }
+
+    [Fact]
     public void ExitPathAnnouncesEveryCleanupStepToTheWatchdog()
     {
         var source = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "MetaQuestTrayTool", "App.xaml.cs"));

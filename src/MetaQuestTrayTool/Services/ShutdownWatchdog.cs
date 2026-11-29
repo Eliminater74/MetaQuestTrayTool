@@ -14,6 +14,7 @@ internal sealed class ShutdownWatchdog : IDisposable
 
     private readonly object _gate = new();
     private readonly Action<string> _log;
+    private readonly Action<string> _logSlowStep;
     private readonly Action _terminate;
     private readonly TimeSpan _pollInterval;
     private readonly TimeSpan _slowStepThreshold;
@@ -25,9 +26,19 @@ internal sealed class ShutdownWatchdog : IDisposable
     private TimeSpan _deadline;
     private bool _fired;
 
-    public ShutdownWatchdog(Action<string> log, Action terminate, TimeSpan? pollInterval = null, TimeSpan? slowStepThreshold = null)
+    /// <param name="log">Receives the overrun message (a warning: the process is about to end).</param>
+    /// <param name="logSlowStep">
+    /// Receives "step took N s" lines for steps that finished but were slow (informational). Defaults to <paramref name="log"/>.
+    /// </param>
+    public ShutdownWatchdog(
+        Action<string> log,
+        Action terminate,
+        TimeSpan? pollInterval = null,
+        TimeSpan? slowStepThreshold = null,
+        Action<string>? logSlowStep = null)
     {
         _log = log;
+        _logSlowStep = logSlowStep ?? log;
         _terminate = terminate;
         _pollInterval = pollInterval ?? TimeSpan.FromMilliseconds(250);
         _slowStepThreshold = slowStepThreshold ?? SlowStepThreshold;
@@ -79,7 +90,7 @@ internal sealed class ShutdownWatchdog : IDisposable
 
         if (slow is not null)
         {
-            _log(slow);
+            _logSlowStep(slow);
         }
     }
 

@@ -8,6 +8,7 @@ Users double-click **`MetaQuestTrayTool-Setup-x.y.z.exe`** and get a normal Wind
 - Bundled Google **platform-tools** ADB
 - App icon, Start Menu shortcut, optional Desktop icon
 - Stops a running tray instance before upgrade/uninstall
+- Closes **every** running `adb.exe` before upgrade/uninstall, so `platform-tools\adb.exe` can be replaced; other tools' ADB servers (SideQuest, Android Studio) are closed too and restart when next used (`InstallerScriptTests` guard this)
 - Leaves `%AppData%\MetaQuestTrayTool` settings/profiles alone on uninstall
 
 ## Build the Setup.exe (maintainer)

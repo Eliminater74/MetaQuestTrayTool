@@ -8,6 +8,13 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 
 ## [Unreleased]
 
+### Fixed
+- **Setup no longer stops with "DeleteFile failed; code 5" on `platform-tools\adb.exe`.** The tray leaves its ADB server running after sessions and at exit, and since v1.1.20 Setup no longer closed it, so installing over an existing copy by hand failed until that `adb.exe` was ended. Setup now closes every running `adb.exe` before it installs or uninstalls, as it did before v1.1.20. That includes ADB servers started by other tools (SideQuest, Android Studio, another platform-tools copy); they start a new server the next time they use ADB. In-app updates were not affected: the updater already ended the tray's own `adb.exe` before starting Setup.
+- A slow but finished exit step is now logged as information instead of a warning. The short-lived copy that hands over to the elevated tray at every start spends about 4 seconds there and logged a warning each time.
+
+### Verification
+- The v1.2.1 Exit fix was confirmed with the installed v1.2.1: the session helper started ("Started session helper in 2.2s"), Exit asked it to quit and finished in 0.1 seconds, and the tray started again normally.
+
 ## [1.2.1] - 2026-11-29
 
 **Stable release.** The version is numeric with no beta suffix, so the in-app updaters in both v1.1.37 and v1.2.0-beta.1 find and install it. Settings, profiles and backups in `%AppData%\MetaQuestTrayTool\` are kept. Items marked "Not yet confirmed" are covered by automated tests but still need community hardware confirmation; experimental features stay opt-in.

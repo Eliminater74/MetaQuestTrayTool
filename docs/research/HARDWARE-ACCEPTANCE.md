@@ -157,6 +157,8 @@ The exit at the end of that run hung (EXIT-004); the registry values were unaffe
 
 Failure: Exit takes longer than 15 s, a `did not finish within` line names a step (report it), a process remains, or SteamVR starts twice.
 
+**Result, 2026-11-29, owner's PC, installed v1.2.1: pass (steps 1–3).** 12:20:20 `Started session helper in 2.2s (normal user, started via Explorer token (unelevated))`; 12:22:18 Exit → `[session helper pid …] Session helper exiting: the tray asked the helper to quit` → `Shutdown cleanup completed in 0.1s`; the tray restarted normally and started the helper again. No `did not finish within` line. Step 4 (SteamVR through the helper) is tracked under HW-028.
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

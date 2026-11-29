@@ -15,7 +15,9 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 ## Remaining / later
 
 - [ ] Remaining hardware acceptance for the Air Link Stability preset: ODT's display of `HEVC=0` / `NumSlices=5`, restart refusal during a session, tray/Windows restart persistence, Steam Link, profile and Fix all steps, and a second Air Link system (HW-030; the owner's Quest 3 passed apply, restart, read-back and Air Link).
-- [ ] Confirm Exit with the session helper running and a helper-started SteamVR in the running app (HW-031, HW-028).
+- [x] Exit with the session helper running confirmed in the installed v1.2.1 (HW-031, 2026-11-29).
+- [ ] Start SteamVR from the elevated tray through the session helper and confirm a single, normal-user start (HW-028).
+- [ ] Install the next Setup by hand while the tray's ADB server is running; it must finish without the adb.exe access-denied prompt (REL-008).
 - [ ] Investigate `OculusDebugToolCLI` exiting with `0xC0000409` on Meta Horizon Link 210.0.0.99.541 when SS / ASW / FOV are applied (see the 1.2.1 known issues).
 
 - [ ] Post-fix physical regression validation from issue #4 and the open issue #11 bitrate report: verify 960 fixed bitrate, DBR enabled + DBRMax 960, OVRService restart and stream effects, Mobile ASW, legacy HUD/capture support, headset recording/download, performance sampling, reset live ADB defaults, experimental rendering props, and wireless/text actions on physical hardware.

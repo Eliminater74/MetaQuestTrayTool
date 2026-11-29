@@ -71,3 +71,11 @@ Releases are the developer's decision.
 - **Limitation:** the digest and the file come from the same GitHub release, so this proves the download matches what was uploaded, not who uploaded it. A compromised GitHub account or release could ship a matching hash. Installers are not Authenticode-signed (SEC-005, blocked on budget); the updater does not claim a signature.
 - **Possible improvement (not implemented):** publish a detached signature or a hash in a second channel the attacker would also need to control, and verify it before launch.
 
+### REL-008 · Setup closes every adb.exe before install / uninstall
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending
+- **Report (2026-11-29):** installing v1.2.1 by hand over an existing copy stopped with "DeleteFile failed; code 5. Access is denied." on `C:\Program Files\Meta Quest Tray Tool\platform-tools\adb.exe`.
+- **Root cause:** the tray leaves its ADB server running after sessions and at exit (v1.1.37 design). Setup closed only the tray: the original fix (`3aad55c`, Aug 12: `adb kill-server` plus `taskkill /IM adb.exe /F` in `PrepareToInstall` and uninstall) was removed in `ca6b72a` (v1.1.20) so Setup would not end other tools' ADB, and nothing replaced it. In-app updates were unaffected: `AdbService.KillServerForUpdate` ends the tray's own `adb.exe` before starting Setup.
+- **Correction (developer decision):** `CloseAllAdb()` force-closes **every** `adb.exe` (`taskkill /IM adb.exe /F`, then 500 ms) after the tray is closed in `PrepareToInstall` and in uninstall; `adb.exe` is back in `CloseApplicationsFilter` as a backstop. Other tools' ADB servers end too and restart when next used. No `adb kill-server` step: Inno's `Exec` cannot time out, and a wedged server could stall Setup.
+- **Tests:** `InstallerScriptTests` read the script: every adb.exe is force-closed, install closes the tray then ADB, uninstall closes ADB, the Restart Manager filter lists the tray, the overlay and adb.exe, and Setup never waits on an ADB command. The script compiles with ISCC.
+- **Acceptance:** with the tray's ADB server running (connect a headset, exit the tray), run the next Setup by hand: it completes without the access-denied prompt.
+
