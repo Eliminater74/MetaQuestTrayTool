@@ -301,6 +301,7 @@ See [ROADMAP.md](ROADMAP.md) and [TODO.md](TODO.md) for history and remaining ho
 | [docs/media/README.md](docs/media/README.md) | Screenshots and demo video |
 | [docs/SECURITY.md](docs/SECURITY.md) | Update verification and local-data safety notes |
 | [docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md) | Stable / Beta / Experimental channels, version and tag rules, GitHub Latest |
+| [docs/channels/](docs/channels/) | Per-channel pages: [Stable](docs/channels/STABLE.md), [Beta](docs/channels/BETA.md), [Experimental](docs/channels/EXPERIMENTAL.md) |
 | [docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md) | `experimental` → `beta` → `main`, promotion and hotfix procedure |
 | [docs/UPDATE-SYSTEM.md](docs/UPDATE-SYSTEM.md) | In-app updater: eligibility, verification, install safeguards |
 | [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md) | Release procedure (owner-authorized publishing only) |
@@ -340,9 +341,9 @@ Output: `dist\development\MetaQuestTrayTool-Setup-<version>-dev.exe` plus its `.
 
 ### GitHub Actions
 
-- Every push and pull request on `main`, `beta` and `experimental` runs **CI** (locked restore, build, tests, coverage gate, vulnerable-package check, version check and publish smoke test). Branch pushes never publish releases.
+- Every push and pull request on `main`, `beta` and `experimental` runs **CI** (locked restore, build, tests, coverage gate, vulnerable-package check, version and README banner checks, and publish smoke test). Branch pushes never publish releases.
 - **CodeQL** runs on pushes and pull requests for the same three branches, by manual dispatch, and weekly on `main`. **Dependabot** watches NuGet packages and GitHub Actions.
-- Pushing a release tag runs **Release**: `vX.Y.Z` (Stable, from `main`, becomes Latest), `vX.Y.Z-beta.N` (Beta, from `beta`) or `vX.Y.Z-experimental.N` (Experimental, from `experimental`), both prereleases that never become Latest. It checks that the tag's commit is on the channel's branch, builds the official Setup.exe with pinned Inno Setup, verifies checksums and publishes a [GitHub Release](https://github.com/Eliminater74/MetaQuestTrayTool/releases). Releases are the owner's decision; follow [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
+- Pushing a release tag runs **Release**: `vX.Y.Z` (Stable, from `main`, becomes Latest), `vX.Y.Z-beta.N` (Beta, from `beta`) or `vX.Y.Z-experimental.N` (Experimental, from `experimental`), both prereleases that never become Latest. It checks that the tag's commit is on the channel's branch, builds the official Setup.exe with pinned Inno Setup, uploads it with its checksum as a draft, verifies both on GitHub and then publishes the [GitHub Release](https://github.com/Eliminater74/MetaQuestTrayTool/releases). Releases are the owner's decision; follow [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md).
 
 New work starts on `experimental`; see [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md).
 
