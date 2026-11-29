@@ -1,9 +1,11 @@
 name: CodeQL
+# All three permanent branches are scanned on every push and pull request. GitHub runs the weekly schedule on
+# the default branch (main) only.
 on:
   push:
-    branches: [main]
+    branches: [main, beta, experimental]
   pull_request:
-    branches: [main]
+    branches: [main, beta, experimental]
   schedule:
     - cron: '23 7 * * 1'
   workflow_dispatch:
