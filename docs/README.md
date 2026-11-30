@@ -15,6 +15,7 @@
 | [../CHANGELOG.md](../CHANGELOG.md) | What's new per release (also shown in Setup and the in-app updater) |
 | [media/README.md](media/README.md) | Screenshots and demo video |
 | [SECURITY.md](SECURITY.md) | Update verification, local-data privacy, and device/process safety |
+| [PRIVILEGED-BRIDGE.md](PRIVILEGED-BRIDGE.md) | **Privileged IPC bridge** (SEC-010, Experimental): unelevated clients and the elevated tray, privilege classification, protocol, allowlist, threat model, security review, HW-034 |
 | [RELEASE-CHANNELS.md](RELEASE-CHANNELS.md) | **Release channels** — Stable / Beta / Experimental, version and tag rules, version ordering, GitHub Latest, eligibility |
 | [BRANCHING-STRATEGY.md](BRANCHING-STRATEGY.md) | **Branches** — `main` (Stable), `beta`, `experimental`; promotion, hotfix propagation, recovery, protection recommendations |
 | [UPDATE-SYSTEM.md](UPDATE-SYSTEM.md) | **In-app updater** — channel setting, release discovery, verification, install safeguards, older updaters, downgrades |
@@ -32,4 +33,4 @@
 
 Settings and profiles live in `%AppData%\MetaQuestTrayTool\` (`settings.json`, `profiles.json`, activity log).
 
-**Mid-session note:** an elevated tray cannot be clicked from SteamVR — use HotKeys, voice, and automation. See [VOICE-AND-HOTKEYS.md](VOICE-AND-HOTKEYS.md).
+**Mid-session note:** an elevated tray cannot be clicked from SteamVR — use HotKeys, voice, and automation. See [VOICE-AND-HOTKEYS.md](VOICE-AND-HOTKEYS.md). On `experimental`, the unelevated Bridge Control window ([PRIVILEGED-BRIDGE.md](PRIVILEGED-BRIDGE.md)) is the first step toward menus SteamVR can click; it is not hardware-tested yet (HW-034).

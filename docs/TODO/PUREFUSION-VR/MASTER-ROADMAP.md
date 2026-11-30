@@ -64,3 +64,7 @@ Cross-cutting from Milestone 1 on: PFVR-020 (security and entitlements), PFVR-02
 - Observe-only troubleshooting and identifier redaction — inputs for PCVR Doctor (PFVR-016).
 
 None of this is accepted on hardware yet (HW-019…HW-024).
+
+## Delivered after Phase 3 toward Milestones 3 and 6 (on `experimental`, unreleased)
+
+- Privileged IPC bridge between unelevated clients and the elevated tray, with the unelevated Bridge Control window (SEC-010, [PRIVILEGED-BRIDGE.md](../../PRIVILEGED-BRIDGE.md)) — the backend a SteamVR (PFVR-006) or Meta (PFVR-011) menu will call. No menu, renderer or headset component exists; HW-034 (including SteamVR desktop and Meta Dash interaction) has not been run. No PFVR item changes status.

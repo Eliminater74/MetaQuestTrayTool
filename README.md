@@ -216,6 +216,7 @@ These are **two different PCVR pipes**. This tray can push far more over **Quest
 - Hover tooltips; close-to-tray; start minimized; hide from Alt+Tab; single-instance
 - **Hands-free Administrator mode** (on by default): one Windows approval, then elevated at logon so OpenXR / OVRService / profiles never need UAC in-headset. **SteamVR cannot click that elevated tray** (Air Link → SteamVR included) — use HotKeys, voice, and automation mid-session
 - Settings in `%AppData%\MetaQuestTrayTool\settings.json` (profiles in `profiles.json`) — durable flush + `.bak`/`.bak2` so a power cut does not wipe your options
+- **Unelevated control (Experimental, unreleased, on this branch):** Service & Startup → *Unelevated control* lets the tray's own unelevated programs read its status through a secured local pipe — the foundation for VR menus that SteamVR can click. First client: **Bridge Control** (*Open Bridge Control (unelevated)*). Read-only by default; *Allow changes* adds only the OpenXR runtime and a confirmed OVRService restart, refused during PCVR sessions, game profiles and Observe Only. The tray's own windows still run elevated. Not hardware-tested yet ([docs/PRIVILEGED-BRIDGE.md](docs/PRIVILEGED-BRIDGE.md))
 
 ### Status & SteamVR awareness
 
@@ -300,6 +301,7 @@ See [ROADMAP.md](ROADMAP.md) and [TODO.md](TODO.md) for history and remaining ho
 | [docs/VOICE-AND-HOTKEYS.md](docs/VOICE-AND-HOTKEYS.md) | Hotkey shortcuts and voice phrase reference |
 | [docs/media/README.md](docs/media/README.md) | Screenshots and demo video |
 | [docs/SECURITY.md](docs/SECURITY.md) | Update verification and local-data safety notes |
+| [docs/PRIVILEGED-BRIDGE.md](docs/PRIVILEGED-BRIDGE.md) | Privileged IPC bridge and Bridge Control (Experimental): architecture, allowlist, threat model, review |
 | [docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md) | Stable / Beta / Experimental channels, version and tag rules, GitHub Latest |
 | [docs/channels/](docs/channels/) | Per-channel pages: [Stable](docs/channels/STABLE.md), [Beta](docs/channels/BETA.md), [Experimental](docs/channels/EXPERIMENTAL.md) |
 | [docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md) | `experimental` → `beta` → `main`, promotion and hotfix procedure |

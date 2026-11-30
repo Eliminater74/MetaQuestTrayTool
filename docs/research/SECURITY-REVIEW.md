@@ -24,6 +24,12 @@ GPU level 7 is refused when battery temperature is missing or at or above 45 °C
 
 Remaining limit: a process that can read this tray's memory can recover the token. The pipe is local isolation, not a remote authentication protocol. Physical SteamVR acceptance was not performed.
 
+## Privileged bridge (SEC-010, 2026-11-30)
+
+The privileged IPC bridge (`MetaQuestTrayTool.PrivilegedBridge.v1`, Experimental, on `experimental` only) is the first interface that lets unelevated programs ask the elevated tray to act. It is reviewed in full in [../PRIVILEGED-BRIDGE.md](../PRIVILEGED-BRIDGE.md#security-review-2026-11-30): explicit SDDL with NETWORK denied and no instance-creation right for clients, `PIPE_REJECT_REMOTE_CLIENTS`, first-instance flag and pre-created instances, a Medium no-write-up/no-read-up label set explicitly (the creation descriptor is not relied on, as for the overlay pipe above), client identity from the identification-level token, endpoint verification by clients, a two-change allowlist behind an off-by-default opt-in, Observe Only and session guards. Findings: B-1 High (HKCU-derived SteamVR OpenXR path written to HKLM; fixed for the bridge, desktop paths tracked as SEC-011), B-2 to B-5 fixed, B-6 (this overlay pipe sends its token without checking the server; SEC-012), B-7 documented limits (same-user Medium programs are authorized by design).
+
+Remaining limit: Windows has no boundary between programs of one user at one integrity level, so the bridge is not a defence against same-user malware; its protection is the narrow allowlist. Real other-user, other-session and SteamVR / Meta Dash checks are HW-034 and have not been run.
+
 ## Provider files
 
 The generic numeric editor and its running-server override are gone. ALVR can change preferred FPS, an existing ConstantMbps number from 5 to 1000, and an existing resolution leaf, only while the caller says the server is not running. It does not switch a variant or create a missing object. Enum objects and unknown paths are refused. Unknown JSON is preserved. `WriteWithBackup` refuses a path containing `..` and keeps a `.bak`. A backup restore also refuses a running server. A session that looks like Pyrowave is not edited by the ALVR editor. No ALVR HTTP endpoint is called.

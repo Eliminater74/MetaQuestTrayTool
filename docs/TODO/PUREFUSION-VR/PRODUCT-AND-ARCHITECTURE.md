@@ -62,6 +62,9 @@ isolation, as `MetaQuestTrayTool.Overlay` already does for OpenVR); explicit com
 dashboard suspension while hidden; desktop capture and telemetry only on demand; modular installation; capability
 negotiation per runtime; native libraries loaded only by the module that needs them; independent provider adapters.
 
+**Privilege boundary (implemented foundation, 2026-11-30, on `experimental`):** VR menus must run unelevated, because SteamVR's desktop and overlay input cannot drive elevated windows. The privileged IPC bridge (SEC-010,
+[../../PRIVILEGED-BRIDGE.md](../../PRIVILEGED-BRIDGE.md)) gives any unelevated module a runtime-independent client (`MetaQuestTrayTool.Bridge`, no WPF / OpenVR / Meta dependency) to the elevated tray: capability discovery with reasons, live status, typed results with read-back, and a small allowlist of changes. New privileged actions for the dashboard are added there, reviewed against its threat model; the desktop UI itself has not been migrated (see its migration steps).
+
 ### Rendering technology (evaluation, no choice made)
 
 | Option | Strengths | Costs / risks |

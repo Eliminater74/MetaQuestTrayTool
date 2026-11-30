@@ -8,6 +8,16 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 
 ## [Unreleased]
 
+### Added
+- **Unelevated control through a privileged bridge (Experimental foundation for VR menus).** Service & Startup → *Unelevated control*. The elevated tray now answers status requests from its own unelevated programs over a secured local pipe, so SteamVR's desktop view and other unelevated tools can interact with them (Windows blocks unelevated input to elevated windows). First client: **Bridge Control** (*Open Bridge Control (unelevated)*), which shows the tray's status, what it allows and why, OVRService and OpenXR state, and a rejection self-test.
+  - Read-only by default. *Allow changes from unelevated clients* (off by default, never taken from an imported backup) enables exactly two changes: the OpenXR runtime (Meta or SteamVR, read back from the registry) and a confirmed OVRService restart (at most one a minute).
+  - Changes are refused during any PCVR session (except selecting the runtime that is rendering), while a game profile is active, in Observe Only, and when the tray is not elevated. Only programs running as you, in your Windows session, from the tray's folder are accepted; remote, sandboxed and other users' programs are refused.
+  - No new elevated process, service or UAC prompt: the bridge runs inside the tray you already started. The tray's own windows still run elevated. Not hardware-tested yet (HW-034). Design and limits: docs/PRIVILEGED-BRIDGE.md.
+- Support bundles include a *Privileged bridge* section (state, refusals and outcomes; no identities or payloads).
+
+### Security
+- The tray now connects to its own session helper with identification-level impersonation, so a program that answers on the helper's pipe name can never act with the elevated tray's token.
+
 ### Fixed
 - Release workflow: the publish job's check for a leftover draft could not run on GitHub's Linux runner (a quoted filter reached `gh` with escaped quotes). The first publish run of v1.3.0-experimental.1 stopped there before creating anything; v1.3.0-experimental.1 was then published by the fixed workflow from the same tagged commit.
 - Messages about Experimental builds say "an Experimental build" (they said "a Experimental build").

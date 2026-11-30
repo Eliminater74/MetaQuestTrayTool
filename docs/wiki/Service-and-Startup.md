@@ -49,7 +49,17 @@ If Meta will not open after Manual: the service is probably stopped. Start OVRSe
 
 The elevated tray starts a **session helper** at your normal user token (`--session-helper`) so programs it launches (SteamVR, Steam games, Horizon Link, Debug Tool, browsers) do not run as Administrator. If **Steam is already elevated**, SteamVR / steam:// skip the helper so they match that Steam instance. A Windows Service cannot do this (Session 0).
 
-SteamVR cannot click that tray — use HotKeys / voice.
+SteamVR cannot click that tray — use HotKeys / voice. (Experimental builds also have **Bridge Control**, below.)
+
+## Unelevated control (Experimental)
+
+On the Experimental branch, **Unelevated control** lets the tray's own unelevated programs ask it for status through a secured local pipe (the privileged bridge). Windows blocks unelevated input to elevated windows, which is why SteamVR cannot click the tray; an unelevated window can be clicked. It is the groundwork for VR menus.
+
+- **Serve status to unelevated clients** (on): status, what is allowed and why, OVRService and OpenXR state, stored Link values. Read-only.
+- **Allow changes from unelevated clients** (off): adds the OpenXR runtime (Meta / SteamVR, read back from the registry) and a confirmed OVRService restart (at most one a minute). Refused during a VR session, a game profile or Observe Only, and when the tray is not elevated. A settings backup never turns this on.
+- **Open Bridge Control (unelevated)** opens the demonstration window as your normal user (through the session helper). It never starts the tray and never asks for elevation. *Run rejection self-test* shows the tray refusing invalid requests.
+
+Only programs running as you, in your Windows session, from the tray's folder are accepted. The tray's own windows still run elevated. Not hardware-tested yet. Details: [PRIVILEGED-BRIDGE.md](https://github.com/Eliminater74/MetaQuestTrayTool/blob/experimental/docs/PRIVILEGED-BRIDGE.md).
 
 ## Related
 

@@ -227,6 +227,41 @@ everything that runs the app — have not been run. Steps 1–3, 7, 10 and 11 ca
 first real Experimental-to-Experimental update needs v1.3.0-experimental.2. Development installers for all three channels were built and
 inspected locally on 2026-11-29 (REL-012); none was installed.
 
+## HW-034 — privileged bridge and unelevated control (P2)
+
+Feature: the privileged IPC bridge (SEC-010) and its unelevated **Bridge Control** window; design, threat model and
+the exact allowlist in [PRIVILEGED-BRIDGE.md](../PRIVILEGED-BRIDGE.md). Use a development build or a later
+Experimental build with the default per-machine install. Steps 1–5, 9–13 and 16–17 need no headset; 6–8 change real
+settings and are run only when the owner chooses to; 14–15 need a headset and a PCVR session. Useful evidence: Task
+Manager → Details with the **Elevated** and **UAC virtualization**/integrity columns (or Process Explorer's
+*Integrity* column), the `Privileged bridge` lines in `app.log`, the *Privileged bridge* section of `summary.txt` in a
+support bundle, and Bridge Control's *Requests* box.
+
+| Step | Action | Expected | Failure |
+| --- | --- | --- | --- |
+| 1 | Start the tray normally (hands-free elevation), open Service & Startup → **Open Bridge Control (unelevated)** | Bridge Control's *This window* says "not elevated", Medium integrity; Task Manager shows `MetaQuestTrayTool.exe --bridge-client` with Elevated = No | The window is elevated or High integrity |
+| 2 | Look at the tray process | The tray (no `--bridge-client`) is Elevated = Yes / High; `app.log` has "Privileged bridge ready … elevated" | Tray not elevated, or no bridge line |
+| 3 | In Bridge Control | "Connected — elevated backend verified (endpoint owned by Administrators)"; backend shows the tray's version, PID, High integrity | Untrusted, Refused or Unavailable while the tray runs |
+| 4 | Read the operation list | All read operations available; `ApplyApprovedSetting` and `RestartRuntimeService` show "changes turned off" (default) with a reason | Changes available without opting in; missing reasons |
+| 5 | Press **Refresh** and **Run rejection self-test** | Status, OVRService and OpenXR lines match the desktop pages; self-test "8 of 8 refusals as expected"; nothing changed (`app.log` has no change line) | A probe not refused; any setting or service changed |
+| 6 | *(owner's choice, no VR session, no game)* Tick **Allow changes**, press **OpenXR → SteamVR…** (or Meta) and confirm | `Success (verified by the tray)`, `read back: SteamVR`; `app.log`: "OpenXR switched through the privileged bridge"; the tray menu and Status page show the new runtime | "Success" without a read-back; desktop shows the old runtime |
+| 7 | Check the change | `HKLM\SOFTWARE\Khronos\OpenXR\1\ActiveRuntime` (regedit) names the selected runtime's JSON; switch back the same way and confirm the read-back again | Registry differs from the reported read-back |
+| 8 | User-context check | With the same Windows account: Quest Link page still shows the same stored Link values as Bridge Control's *Stored Link values (HKCU)*. If a second Windows account exists, sign in to it with the tray elevated by the **first** account's credentials and open Bridge Control there: it must be **Refused** ("different Windows user"), never show the other account's values | Values of another account shown; a client of another account accepted |
+| 9 | Exit the tray from its menu while Bridge Control is open | Bridge Control turns to "Backend unavailable" within one poll and keeps responding (buttons, Close); it does not restart the tray and shows no UAC prompt | Window freezes; a tray or UAC prompt appears |
+| 10 | Start the tray with `--no-elevate` (or decline the UAC prompt) and open Bridge Control from a normal shell: `MetaQuestTrayTool.exe --bridge-client` | "Connected, but the tray is not elevated"; changes "needs an elevated tray"; pressing OpenXR → … says "not sent"; no UAC prompt at any point | A UAC prompt; a change attempted |
+| 11 | Start `MetaQuestTrayTool.exe --bridge-client` a second time | Only one Bridge Control window; a second tray instance is not started | Two windows, or a second tray |
+| 12 | With Bridge Control open, end the tray process in Task Manager, then start the tray again | Disconnected/Unavailable, then Connected again within about 60 s without pressing anything (or immediately with Refresh) | Never reconnects; repeated errors faster than every 5 s in `app.log` |
+| 13 | Exit the tray normally | `app.log`: "Privileged bridge stopped." before the restore steps, "Shutdown cleanup completed"; no `MetaQuestTrayTool` process left except a still-open Bridge Control | Exit hangs on the bridge; a hidden process remains |
+| 14 | Put the headset on, start SteamVR (Air Link → SteamVR or Steam Link), open the SteamVR desktop view and use the laser on Bridge Control: click **Refresh** and scroll | Clicks and scrolling work (unelevated window); compare with the elevated tray's main window, which SteamVR cannot drive | Bridge Control cannot be clicked either (then UIPI is not the only cause) |
+| 15 | Repeat step 14 in **Meta Dash** (Quest Link desktop view), separately | Record whether Bridge Control and the elevated main window can be clicked in Meta Dash | — (record the result; Meta Dash is not assumed to behave like SteamVR) |
+| 16 | Turn on **Observe Only** (tray menu) with changes allowed, try OpenXR → … in Bridge Control | `BlockedObserveOnly`, nothing changed | Any change |
+| 17 | During a live PCVR session (Air Link or Steam Link) with changes allowed | **Restart OVRService…** → `BlockedActivePcvr`; OpenXR → the runtime that is not rendering → `BlockedActivePcvr`; the session continues undisturbed | OVRService restarts; the stream drops |
+| 18 | Install the next Experimental (or a newer development) build over this one with Bridge Control closed, then open it again | The tray restarts with the bridge ("Privileged bridge ready"); Service & Startup keeps the *Unelevated control* choices; Bridge Control connects and verifies the elevated backend | Bridge missing after the update; choices reset; changes turned on by the update |
+
+Also record: Windows build, whether the account is an administrator with UAC on (default) or a standard user, and
+the tray build. Nothing in HW-034 has been run yet; automated tests (194, `PrivilegedBridge*`) cover the protocol,
+policy and the real-pipe behaviour that one Windows account at one integrity level can exercise.
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

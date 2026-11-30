@@ -25,8 +25,8 @@ during Steam Link sessions).
   `IsDashboardVisible`).
 - **Requirements:** out-of-process companion that owns all OpenVR calls (never the WPF tray — AUD-034 already made
   the overlay companion refuse to start SteamVR); renders 2D panels into D3D11 textures; redraws only on input or
-  data change; zero GPU submissions while the dashboard is hidden; talks to the tray over the existing authenticated
-  pipe; library and launch actions executed by the tray, not by the companion.
+  data change; zero GPU submissions while the dashboard is hidden; talks to the tray through the privileged bridge
+  (SEC-010, `BridgeClient`; the overlay telemetry pipe is not meant for actions); library and launch actions executed by the tray, not by the companion.
 - **Dependencies:** PFVR-002, PFVR-004, PFVR-009. **Interfaces:** OpenVR `IVROverlay`, `IVRSystem` (poses),
   `IVRInput`; tray pipe protocol (extend the overlay companion's authenticated pipe, `Services/Advanced/OverlayCommands.cs`). **Compatibility:** SteamVR over Meta Link, Steam Link,
   Virtual Desktop (SteamVR mode); not the Meta runtime (see PFVR-011).

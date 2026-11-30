@@ -29,6 +29,9 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 - [x] First Experimental release [v1.3.0-experimental.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.3.0-experimental.1) published 2026-11-29 (prerelease; GitHub Latest stays v1.2.2).
 - [ ] Carry the release-workflow fix `c19072e` to `beta` and `main` (REL-014, owner authorization).
 - [ ] Real-world updater validation with installs (HW-033); the first Experimental-to-Experimental update needs v1.3.0-experimental.2.
+- [x] Privileged IPC bridge and the unelevated Bridge Control window, read-only by default, with automated tests (SEC-010; [PRIVILEGED-BRIDGE.md](docs/PRIVILEGED-BRIDGE.md)). On `experimental`, not released; the tray's own UI still runs elevated.
+- [ ] Hardware and Windows acceptance of the bridge: unelevated client, SteamVR desktop and Meta Dash interaction, real OpenXR change with read-back, other-account refusal, lifecycle (HW-034).
+- [ ] Decide how the desktop and automatic OpenXR switches should treat SteamVR runtime paths that come from HKCU (SEC-011), and verify the overlay companion's pipe server before sending its token (SEC-012).
 - [ ] Update-channel acceptance once an authorized prerelease exists (HW-033).
 
 - [ ] Post-fix physical regression validation from issue #4 and the open issue #11 bitrate report: verify 960 fixed bitrate, DBR enabled + DBRMax 960, OVRService restart and stream effects, Mobile ASW, legacy HUD/capture support, headset recording/download, performance sampling, reset live ADB defaults, experimental rendering props, and wireless/text actions on physical hardware.
@@ -36,7 +39,7 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 - [ ] Physical Quest 3 reproduction of issue #12 (Meta Link freeze after minutes) using v1.1.35 session-trace.log / support ZIP. Confirm whether a freeze lines up with ADB reconnect `ApplyGlobalBaseline`, profile restore, or a quiet observer.
 - [ ] Physical Quest validation for v1.1.34/v1.1.35 high Link bitrate and DBRMax startup preservation, recording/download finalization, performance-sample parsing, active stream bitrate adoption, OVRService restart effects, Read Live, active Meta Link detection with resident Virtual Desktop processes, Link, screenshot, headset-announcement, reset-defaults, experimental-rendering, USB ADB, wireless ADB, voice command, default hotkey, and tray/page command flows.
 - [ ] Authenticode code signing for Setup.exe (+ published exe) in the Release workflow — reduces SmartScreen friction; wait until budget allows (OV cert + timestamp; prefer cloud signing / Actions secrets, not a key in the repo)
-- [ ] Optional dedicated elevated helper process (tray can already start elevated via scheduled task)
+- [ ] Optional dedicated elevated helper process (tray can already start elevated via scheduled task). SEC-010 hosts the privileged bridge in the elevated tray instead; a headless elevated backend is part of the remaining UI migration (docs/PRIVILEGED-BRIDGE.md#migration-status)
 - [ ] Hotkey profiles per game (global only today)
 - [ ] More built-in presets as people request process names
 - [ ] Later experimental VrRuntime Lab: research accepted values before exposing swap interval, dynamic-resolution scaling, colorspace, layer filters, force SpaceWarp, GFR, and higher conditional CPU/GPU levels. Keep normal CPU/GPU dropdowns at safer 0–4 until prerequisites and runtime evidence are verified.
