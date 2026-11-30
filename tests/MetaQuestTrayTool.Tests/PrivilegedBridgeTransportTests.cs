@@ -221,6 +221,37 @@ public class PrivilegedBridgeTransportTests
         Assert.True(snapshot.Rejections.ContainsKey("closed-before-preamble"));
     }
 
+    /// <summary>
+    /// The race behind an intermittent failure of the test above under load: a client can open a newly created
+    /// instance before the server waits on it. If it then refuses the endpoint and closes, the wait fails with
+    /// ERROR_NO_DATA instead of completing, and the server must still see it as a client that closed before its
+    /// preamble (counted, never accepted).
+    /// </summary>
+    [Fact]
+    public async Task AClientThatLeavesBeforeTheServerWaitsIsRecognized()
+    {
+        var pipe = BridgeTestSupport.UniquePipeName();
+        var user = WindowsIdentity.GetCurrent().User!;
+        var instances = BridgePipeSecurity.CreateServerInstances(pipe, BridgePipeSecurity.BuildSddl(BridgeEndpointLayout.UnelevatedBackend, user), 1);
+        try
+        {
+            using (var early = OpenAsBridgeClient(pipe))
+            {
+                Assert.False(early.IsInvalid);
+            }
+
+            var failure = await Record.ExceptionAsync(() => instances[0].WaitForConnectionAsync());
+
+            Assert.True(BridgeServer.IsClosedBeforeAccept(failure!), failure?.ToString() ?? "the wait completed");
+            Assert.False(BridgeServer.IsClosedBeforeAccept(new IOException("broken pipe", unchecked((int)0x8007006D))));
+            Assert.False(BridgeServer.IsClosedBeforeAccept(new InvalidOperationException()));
+        }
+        finally
+        {
+            instances.ForEach(instance => instance.Dispose());
+        }
+    }
+
     [Fact]
     public async Task TheBackendRefusesAClientItsImageFilterRejects()
     {

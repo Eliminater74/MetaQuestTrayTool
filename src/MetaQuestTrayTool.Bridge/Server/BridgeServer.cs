@@ -194,6 +194,13 @@ public sealed class BridgeServer : IAsyncDisposable
             {
                 // Typically a client that connected and closed before the wait completed (ERROR_NO_DATA). Reset the
                 // instance and wait a moment, so a persistent failure can never become a busy loop.
+                if (IsClosedBeforeAccept(ex))
+                {
+                    // It opened a fresh instance and left before this loop waited on it (a client that refused the
+                    // endpoint, under load): the same refusal as a client that closes before its preamble.
+                    Reject("closed-before-preamble");
+                }
+
                 if (++failures > MaxConsecutiveAcceptFailures || !TryReset(instance, stop))
                 {
                     if (!stop.IsCancellationRequested)
@@ -256,6 +263,12 @@ public sealed class BridgeServer : IAsyncDisposable
     {
         return !stop.IsCancellationRequested && BridgePipeSecurity.TryResetServerInstance(instance);
     }
+
+    /// <summary>
+    /// ConnectNamedPipe's ERROR_NO_DATA: a client connected to a newly created instance and closed its handle before
+    /// the server waited on it. (After a reset, clients cannot connect until the server waits again.)
+    /// </summary>
+    internal static bool IsClosedBeforeAccept(Exception ex) => ex is IOException { HResult: unchecked((int)0x800700E8) };
 
     private void Retire(string reason)
     {
