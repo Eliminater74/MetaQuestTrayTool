@@ -133,7 +133,9 @@ public sealed class OculusRuntimeService
         {
             var psi = new ProcessStartInfo
             {
-                FileName = "sc.exe",
+                // Full System32 path (SEC-013): an elevated tray must never resolve a bare name through its current
+                // directory, which CreateProcess searches before System32.
+                FileName = Path.Combine(Environment.SystemDirectory, "sc.exe"),
                 Arguments = $"config {ServiceName} start= {scArg}",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,

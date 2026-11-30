@@ -165,7 +165,8 @@ public sealed class PowerPlanService
         {
             StartInfo = new ProcessStartInfo
             {
-                FileName = "powercfg.exe",
+                // Full System32 path (SEC-013): never resolved through the current directory.
+                FileName = System.IO.Path.Combine(Environment.SystemDirectory, "powercfg.exe"),
                 Arguments = arguments,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
