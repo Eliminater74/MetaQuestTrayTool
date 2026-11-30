@@ -9,8 +9,12 @@ public static class BridgeProtocol
     /// <summary>Endpoint of the tray backend. The name is not a secret and is not trusted: see BridgeEndpointVerifier.</summary>
     public const string PipeName = "MetaQuestTrayTool.PrivilegedBridge.v1";
 
-    /// <summary>Version this build speaks. A request outside [<see cref="MinimumSupportedVersion"/>, this] is refused.</summary>
-    public const int CurrentVersion = 1;
+    /// <summary>
+    /// Version this build speaks. A request outside [<see cref="MinimumSupportedVersion"/>, this] is refused.
+    /// 2 added StartRuntimeService, StopRuntimeService and the OvrServiceStartup / PreventDashLaunch / CoreChannel
+    /// settings; version 1 clients keep working unchanged.
+    /// </summary>
+    public const int CurrentVersion = 2;
 
     public const int MinimumSupportedVersion = 1;
 

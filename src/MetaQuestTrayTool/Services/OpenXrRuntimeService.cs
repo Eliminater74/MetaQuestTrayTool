@@ -4,6 +4,9 @@ using MetaQuestTrayTool.Models;
 
 namespace MetaQuestTrayTool.Services;
 
+/// <summary>A switch's result and whether HKLM was written at all (false when refused or not found).</summary>
+public sealed record OpenXrSetOutcome(ProfileStepResult Step, bool Wrote);
+
 /// <summary>A candidate manifest and where its path came from.</summary>
 public readonly record struct RuntimeCandidate(string Path, RuntimeManifestSource Source);
 
@@ -139,11 +142,14 @@ public sealed class OpenXrRuntimeService
     /// <see cref="OpenXrRuntimeTrustPolicy"/> right here, immediately before the write; a refused manifest is never
     /// written, and nothing is written when the 64-bit view has no acceptable manifest.
     /// </summary>
-    public ProfileStepResult SetResult(OpenXrRuntimeKind kind)
+    public ProfileStepResult SetResult(OpenXrRuntimeKind kind) => SetWithOutcome(kind).Step;
+
+    /// <summary><see cref="SetResult(OpenXrRuntimeKind)"/>, also saying whether anything was written.</summary>
+    public OpenXrSetOutcome SetWithOutcome(OpenXrRuntimeKind kind)
     {
         if (kind is OpenXrRuntimeKind.Inherit)
         {
-            return new("OpenXR", ProfileStepStatus.Skipped, "OpenXR inherit - no registry change.");
+            return new(new("OpenXR", ProfileStepStatus.Skipped, "OpenXR inherit - no registry change."), false);
         }
 
         var resolution64 = Resolve(kind, RegistryView.Registry64);
@@ -151,11 +157,11 @@ public sealed class OpenXrRuntimeService
         {
             var refused = resolution64.Inspected.Any(i => i.Verdict == RuntimeTrustVerdict.Refused);
             SessionFlightRecorder.Mutation("openxr", "ActiveRuntime.Refused", $"kind={kind} {resolution64.RefusalSummary}", nameof(OpenXrRuntimeService));
-            return new("OpenXR", ProfileStepStatus.Failed, refused
+            return new(new("OpenXR", ProfileStepStatus.Failed, refused
                 ? $"OpenXR was not changed: the {Label(kind)} runtime did not pass the tray's safety checks — {resolution64.RefusalSummary} {RemedyFor(kind)}"
                 : kind == OpenXrRuntimeKind.SteamVr
                     ? "SteamVR OpenXR JSON was not found. Install SteamVR."
-                    : "Meta OpenXR JSON was not found. Install the Meta Quest / Oculus PC software.");
+                    : "Meta OpenXR JSON was not found. Install the Meta Quest / Oculus PC software."), false);
         }
 
         var resolution32 = Resolve(kind, RegistryView.Registry32);
@@ -176,16 +182,16 @@ public sealed class OpenXrRuntimeService
             : string.Empty;
         if (active64.Kind == kind && view32Matches && write.Succeeded)
         {
-            return new(
+            return new(new(
                 "OpenXR",
                 ProfileStepStatus.Succeeded,
-                $"OpenXR runtime set to {Label(kind)}. Restart the game / SteamVR / Link session to pick it up. {write.Summary}{warning}");
+                $"OpenXR runtime set to {Label(kind)}. Restart the game / SteamVR / Link session to pick it up. {write.Summary}{warning}"), true);
         }
 
-        return new(
+        return new(new(
             "OpenXR",
             ProfileStepStatus.Failed,
-            $"Tried to set OpenXR to {Label(kind)}. Live values: {DescribeView(active64)}; {DescribeView(active32)}. {write.Summary}");
+            $"Tried to set OpenXR to {Label(kind)}. Live values: {DescribeView(active64)}; {DescribeView(active32)}. {write.Summary}"), write.Succeeded);
     }
 
     public void CaptureBeforeProfile()

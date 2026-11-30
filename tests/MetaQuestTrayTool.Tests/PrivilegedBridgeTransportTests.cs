@@ -258,10 +258,10 @@ public class PrivilegedBridgeTransportTests
         await using var _s = server;
         var client = BridgeTestSupport.Client(pipe);
 
-        var exchange = await client.ExchangeAsync(BridgeProtocol.BuildPreamble(2), null, TimeSpan.FromSeconds(5), CancellationToken.None);
+        var exchange = await client.ExchangeAsync(BridgeProtocol.BuildPreamble(BridgeProtocol.CurrentVersion + 1), null, TimeSpan.FromSeconds(5), CancellationToken.None);
 
         Assert.Equal(BridgeStatus.IncompatibleProtocol, exchange.Status);
-        Assert.Contains("1-1", exchange.Message);
+        Assert.Contains($"{BridgeProtocol.MinimumSupportedVersion}-{BridgeProtocol.CurrentVersion}", exchange.Message);
     }
 
     [Fact]

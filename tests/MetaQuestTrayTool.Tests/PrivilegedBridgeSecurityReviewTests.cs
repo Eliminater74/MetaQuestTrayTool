@@ -42,7 +42,7 @@ public class PrivilegedBridgeSecurityReviewTests
         }
 
         var source = File.ReadAllText(Path.Combine(dir!.FullName, "src", "MetaQuestTrayTool", "Services", "Bridge", "AppBridgeBackendServices.cs"));
-        Assert.Contains("_app.OpenXr.SetResult(target)", source);
+        Assert.Contains("_app.OpenXr.SetWithOutcome(target)", source);
         Assert.Contains("_app.OpenXr.IsAvailable(OpenXrRuntimeKind.SteamVr)", source);
         Assert.DoesNotContain("OpenXr.Set(", source);
     }

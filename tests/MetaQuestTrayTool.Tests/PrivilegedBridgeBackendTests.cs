@@ -388,7 +388,9 @@ public class PrivilegedBridgeBackendTests
         var openXr = capabilities.Settings.Single(s => s.Setting == ApprovedSetting.OpenXrActiveRuntime);
         Assert.True(openXr.Writable);
         Assert.Equal(["Meta", "SteamVR"], openXr.AllowedValues);
-        Assert.All(capabilities.Settings.Where(s => s.Setting != ApprovedSetting.OpenXrActiveRuntime), s => Assert.False(s.Writable));
+        var writable = new[] { ApprovedSetting.OpenXrActiveRuntime, ApprovedSetting.OvrServiceStartup, ApprovedSetting.PreventDashLaunch };
+        Assert.Equal(writable, capabilities.Settings.Where(s => s.Writable).Select(s => s.Setting).ToArray());
+        Assert.All(capabilities.Settings.Where(s => s.Writable), s => Assert.Equal(BridgeAvailability.AdministratorRequired, s.Availability));
     }
 
     [Fact]

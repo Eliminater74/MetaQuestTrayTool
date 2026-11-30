@@ -6,23 +6,24 @@ namespace MetaQuestTrayTool.Services.Bridge;
 
 /// <summary>
 /// The tray's bridge operations. The server already enforced client identity, the allowlist, parameter values,
-/// "changes allowed", Observe Only, privilege and confirmation; these handlers add the operation-specific safeguards
-/// (PCVR session, personal profile, service state), re-read immediately before acting, and report the read-back,
-/// never the mere delivery of a request.
+/// protocol version, "changes allowed", Observe Only, privilege, confirmation and one change at a time; these
+/// handlers add the operation-specific safeguards (PCVR session, personal profile, service state, cooldown), re-read
+/// immediately before acting, and report the read-back, never the mere delivery of a request.
 /// </summary>
 public sealed class PrivilegedBridgeBackend
 {
     /// <summary>
-    /// Minimum time between OVRService restarts requested through the bridge. Every restart drops the headset, so a
-    /// misbehaving or hostile same-user client must not be able to restart the service over and over.
+    /// Minimum time between disruptive OVRService operations (restart, stop) requested through the bridge. Each one
+    /// drops the headset, so a misbehaving or hostile same-user client must not be able to repeat them. Shared by both
+    /// operations, and the server runs one change at a time, so parallel requests cannot get around it.
     /// </summary>
     public static readonly TimeSpan RestartCooldown = TimeSpan.FromSeconds(60);
 
     private readonly IBridgeBackendServices _services;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly DateTimeOffset _startedUtc;
-    private readonly object _restartSync = new();
-    private DateTimeOffset? _lastRestartUtc;
+    private readonly object _cooldownSync = new();
+    private DateTimeOffset? _lastDisruptiveServiceUtc;
 
     public PrivilegedBridgeBackend(IBridgeBackendServices services, Func<DateTimeOffset>? utcNow = null)
     {
@@ -43,12 +44,14 @@ public sealed class PrivilegedBridgeBackend
     {
         ArgumentNullException.ThrowIfNull(server);
         server.Register<EmptyRequest, BackendStatusResponse>(BridgeOperation.QueryBackendStatus, (_, _, _) => Task.FromResult(QueryBackendStatus()));
-        server.Register<EmptyRequest, CapabilitiesResponse>(BridgeOperation.QueryCapabilities, (_, _, _) => Task.FromResult(QueryCapabilities()));
+        server.Register<EmptyRequest, CapabilitiesResponse>(BridgeOperation.QueryCapabilities, (_, context, _) => Task.FromResult(QueryCapabilities(context.ProtocolVersion)));
         server.Register<EmptyRequest, ServiceStatusResponse>(BridgeOperation.QueryServiceStatus, (_, _, _) => Task.FromResult(QueryServiceStatus()));
         server.Register<EmptyRequest, RuntimeConfigurationResponse>(BridgeOperation.QueryRuntimeConfiguration, (_, _, _) => Task.FromResult(QueryRuntimeConfiguration()));
         server.Register<ReadSettingRequest, ReadSettingResponse>(BridgeOperation.ReadApprovedSetting, (request, _, _) => Task.FromResult(ReadSetting(request)));
         server.Register<ApplySettingRequest, ApplySettingResponse>(BridgeOperation.ApplyApprovedSetting, (request, _, _) => Task.FromResult(ApplySetting(request)));
         server.Register<RestartRuntimeServiceRequest, RestartRuntimeServiceResponse>(BridgeOperation.RestartRuntimeService, (request, _, _) => Task.FromResult(RestartRuntimeService(request)));
+        server.Register<EmptyRequest, RuntimeServiceControlResponse>(BridgeOperation.StartRuntimeService, (_, _, _) => Task.FromResult(StartRuntimeService()));
+        server.Register<StopRuntimeServiceRequest, RuntimeServiceControlResponse>(BridgeOperation.StopRuntimeService, (request, _, _) => Task.FromResult(StopRuntimeService(request)));
     }
 
     internal BridgeResult<BackendStatusResponse> QueryBackendStatus()
@@ -75,15 +78,17 @@ public sealed class PrivilegedBridgeBackend
         });
     }
 
-    internal BridgeResult<CapabilitiesResponse> QueryCapabilities()
+    /// <summary>Operations and settings this connection's protocol knows, each with its availability now and the reason.</summary>
+    internal BridgeResult<CapabilitiesResponse> QueryCapabilities(int protocolVersion = BridgeProtocol.CurrentVersion)
     {
         var operations = new List<OperationCapability>();
-        foreach (var descriptor in BridgeOperationCatalog.All.Values.OrderBy(d => d.Operation))
+        foreach (var descriptor in BridgeOperationCatalog.All.Values.Where(d => d.IntroducedIn <= protocolVersion).OrderBy(d => d.Operation))
         {
             var (availability, reason) = descriptor.Operation switch
             {
-                BridgeOperation.ApplyApprovedSetting => SettingChangeAvailability(),
-                BridgeOperation.RestartRuntimeService => RestartAvailability(),
+                BridgeOperation.ApplyApprovedSetting => GenericChangeAvailability() ?? (BridgeAvailability.Available, "Each setting lists its own availability."),
+                BridgeOperation.RestartRuntimeService or BridgeOperation.StopRuntimeService => DisruptiveServiceAvailability(),
+                BridgeOperation.StartRuntimeService => StartAvailability(),
                 _ => (BridgeAvailability.Available, string.Empty)
             };
             operations.Add(new OperationCapability
@@ -99,11 +104,11 @@ public sealed class PrivilegedBridgeBackend
         }
 
         var settings = new List<SettingCapability>();
-        foreach (var setting in Enum.GetValues<ApprovedSetting>())
+        foreach (var setting in Enum.GetValues<ApprovedSetting>().Where(s => ApprovedSettingCatalog.IntroducedIn(s) <= protocolVersion))
         {
             var writable = ApprovedSettingCatalog.IsWritable(setting);
             var (availability, reason) = writable
-                ? SettingChangeAvailability()
+                ? SettingChangeAvailability(setting)
                 : (BridgeAvailability.Available, "Read-only through the bridge.");
             settings.Add(new SettingCapability
             {
@@ -122,10 +127,7 @@ public sealed class PrivilegedBridgeBackend
     internal BridgeResult<ServiceStatusResponse> QueryServiceStatus()
     {
         var service = _services.ReadService();
-        var assessment = _services.AssessRestart();
-        var (availability, reason) = GenericChangeAvailability() is { } blocked
-            ? blocked
-            : (Map(assessment.Availability), assessment.Message);
+        var (availability, reason) = DisruptiveServiceAvailability();
         return BridgeResult<ServiceStatusResponse>.Ok(new ServiceStatusResponse
         {
             ServiceName = OculusRuntimeService.ServiceName,
@@ -172,7 +174,7 @@ public sealed class PrivilegedBridgeBackend
                 source = "tray settings";
                 break;
             case ApprovedSetting.ObserveOnly:
-                value = _services.ObserveOnly ? "On" : "Off";
+                value = _services.ObserveOnly ? ApprovedSettingCatalog.On : ApprovedSettingCatalog.Off;
                 source = "tray runtime state";
                 break;
             case ApprovedSetting.UpdateChannel:
@@ -182,6 +184,18 @@ public sealed class PrivilegedBridgeBackend
             case ApprovedSetting.LinkStoredSettings:
                 value = _services.TryDescribeStoredLink(out var link) ? link : "unreadable";
                 source = "HKCU Meta Link registry (this user)";
+                break;
+            case ApprovedSetting.OvrServiceStartup:
+                value = _services.ReadServiceStartup();
+                source = "OVRService startup type (Windows service configuration)";
+                break;
+            case ApprovedSetting.PreventDashLaunch:
+                value = _services.ReadPreventDashLaunch() ? ApprovedSettingCatalog.On : ApprovedSettingCatalog.Off;
+                source = "HKLM Oculus Config PreventDashLaunch";
+                break;
+            case ApprovedSetting.CoreChannel:
+                value = _services.ReadCoreChannel() ?? "not set";
+                source = "HKLM Oculus Config CoreChannel";
                 break;
             default:
                 return BridgeResult<ReadSettingResponse>.Fail(BridgeStatus.InvalidRequest, "Unknown setting.");
@@ -196,18 +210,29 @@ public sealed class PrivilegedBridgeBackend
         });
     }
 
-    /// <summary>
-    /// The only writable setting in this stage: the OpenXR active runtime, by kind. Refused while a personal profile
-    /// is active (its game-exit restore owns the runtime) and, during a live PCVR session, unless the target is the
-    /// runtime that is rendering. Success means the HKLM read-back shows the requested runtime.
-    /// </summary>
     internal BridgeResult<ApplySettingResponse> ApplySetting(ApplySettingRequest request)
     {
-        if (request.Setting != ApprovedSetting.OpenXrActiveRuntime || !ApprovedSettingCatalog.IsAllowedValue(request.Setting, request.Value))
+        if (!ApprovedSettingCatalog.IsWritable(request.Setting) || !ApprovedSettingCatalog.IsAllowedValue(request.Setting, request.Value))
         {
             return BridgeResult<ApplySettingResponse>.Fail(BridgeStatus.InvalidRequest, "That setting or value is not accepted.");
         }
 
+        return request.Setting switch
+        {
+            ApprovedSetting.OpenXrActiveRuntime => ApplyOpenXr(request),
+            ApprovedSetting.OvrServiceStartup => ApplyServiceStartup(request),
+            ApprovedSetting.PreventDashLaunch => ApplyPreventDashLaunch(request),
+            _ => BridgeResult<ApplySettingResponse>.Fail(BridgeStatus.InvalidRequest, "That setting cannot be changed.")
+        };
+    }
+
+    /// <summary>
+    /// The OpenXR active runtime, by kind. Refused while a personal profile is active (its game-exit restore owns the
+    /// runtime) and, during a live PCVR session, unless the target is the runtime that is rendering. The manifest
+    /// passes the SEC-011 trust policy inside the switch. Success means the HKLM read-back shows the runtime.
+    /// </summary>
+    private BridgeResult<ApplySettingResponse> ApplyOpenXr(ApplySettingRequest request)
+    {
         var target = request.Value == ApprovedSettingCatalog.OpenXrMeta ? OpenXrRuntimeKind.Meta : OpenXrRuntimeKind.SteamVr;
         var before = _services.ReadOpenXr();
         Response Make(string readBack, bool verified) => new(request.Setting, request.Value, readBack, verified);
@@ -215,7 +240,7 @@ public sealed class PrivilegedBridgeBackend
         if (target == OpenXrRuntimeKind.Meta ? !before.MetaAvailable : !before.SteamVrAvailable)
         {
             return Fail(BridgeStatus.NotAvailable,
-                $"The {OpenXrRuntimeService.Label(target)} OpenXR runtime is not installed, so nothing was changed.",
+                $"No {OpenXrRuntimeService.Label(target)} OpenXR runtime that passes the tray's checks is installed, so nothing was changed.",
                 Make(Describe(before.Active64), false));
         }
 
@@ -232,14 +257,67 @@ public sealed class PrivilegedBridgeBackend
             return Fail(BridgeStatus.BlockedActivePcvr, sessionReason + " Nothing was changed.", Make(Describe(before.Active64), false));
         }
 
-        var result = _services.SwitchOpenXr(target, "bridge");
+        var outcome = _services.SwitchOpenXr(target, "bridge");
         var after = _services.ReadOpenXr();
-        var verified = result.Status == ProfileStepStatus.Succeeded && after.Active64 == target;
+        var verified = outcome.Step.Status == ProfileStepStatus.Succeeded && after.Active64 == target;
+        if (verified)
+        {
+            return BridgeResult<ApplySettingResponse>.Ok(Make(Describe(after.Active64), true).ToPayload(), outcome.Step.Summary, executed: true);
+        }
+
+        // Refused by the SEC-011 trust policy (nothing written) is not the same as a write whose read-back differs.
+        return outcome.Wrote
+            ? Fail(BridgeStatus.VerificationFailed,
+                "The OpenXR runtime was written but the read-back does not show " + OpenXrRuntimeService.Label(target) + ". " + outcome.Step.Summary,
+                Make(Describe(after.Active64), false), executed: true)
+            : Fail(BridgeStatus.NotAvailable, outcome.Step.Summary, Make(Describe(after.Active64), false));
+    }
+
+    /// <summary>
+    /// OVRService startup type, as Service &amp; Startup sets it (startup type plus the saved Manual-at-boot preference
+    /// the tray re-applies when Meta resets it). Does not start or stop the running service, so a session is not
+    /// affected; success means the service configuration reads back as requested.
+    /// </summary>
+    private BridgeResult<ApplySettingResponse> ApplyServiceStartup(ApplySettingRequest request)
+    {
+        var service = _services.ReadService();
+        var before = _services.ReadServiceStartup();
+        if (!service.Exists)
+        {
+            return Fail(BridgeStatus.NotAvailable, $"{OculusRuntimeService.ServiceName} was not found. Nothing was changed.", new(request.Setting, request.Value, before, false));
+        }
+
+        if (service.MutationInProgress)
+        {
+            return Fail(BridgeStatus.Busy, $"Another {OculusRuntimeService.ServiceName} operation is running. Nothing was changed.", new(request.Setting, request.Value, before, false));
+        }
+
+        var automatic = request.Value == ApprovedSettingCatalog.StartupAutomatic;
+        var summary = _services.SetServiceStartup(automatic);
+        var after = _services.ReadServiceStartup();
+        var verified = string.Equals(after, request.Value, StringComparison.Ordinal);
         return verified
-            ? BridgeResult<ApplySettingResponse>.Ok(Make(Describe(after.Active64), true).ToPayload(), result.Summary, executed: true)
-            : Fail(BridgeStatus.VerificationFailed,
-                "The OpenXR runtime was written but the read-back does not show " + OpenXrRuntimeService.Label(target) + ". " + result.Summary,
-                Make(Describe(after.Active64), false), executed: true);
+            ? BridgeResult<ApplySettingResponse>.Ok(new Response(request.Setting, request.Value, after, true).ToPayload(), summary, executed: true)
+            : Fail(BridgeStatus.VerificationFailed, $"{OculusRuntimeService.ServiceName} startup reads back as {after}. {summary}",
+                new(request.Setting, request.Value, after, false), executed: !string.Equals(before, after, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Meta's PreventDashLaunch, through the same call as the Service &amp; Startup checkbox: it also updates the saved
+    /// preference and the Dash → SteamVR watch, may start SteamVR when Meta Link is already connected, and sets
+    /// CoreChannel to NO_UPDATES only when the owner chose that on the desktop. It does not restart OVRService.
+    /// </summary>
+    private BridgeResult<ApplySettingResponse> ApplyPreventDashLaunch(ApplySettingRequest request)
+    {
+        var enabled = request.Value == ApprovedSettingCatalog.On;
+        var before = _services.ReadPreventDashLaunch();
+        var summary = _services.SetPreventDashLaunch(enabled);
+        var after = _services.ReadPreventDashLaunch();
+        var readBack = after ? ApprovedSettingCatalog.On : ApprovedSettingCatalog.Off;
+        return after == enabled
+            ? BridgeResult<ApplySettingResponse>.Ok(new Response(request.Setting, request.Value, readBack, true).ToPayload(), summary, executed: before != after)
+            : Fail(BridgeStatus.VerificationFailed, "PreventDashLaunch reads back as " + readBack + ". " + summary,
+                new(request.Setting, request.Value, readBack, false));
     }
 
     /// <summary>
@@ -254,15 +332,9 @@ public sealed class PrivilegedBridgeBackend
             return BridgeResult<RestartRuntimeServiceResponse>.Fail(BridgeStatus.ConfirmationRequired, "The restart was not confirmed. Nothing was changed.");
         }
 
-        var now = _utcNow();
-        lock (_restartSync)
+        if (CooldownRefusal("restarted") is { } cooling)
         {
-            if (_lastRestartUtc is { } last && now - last < RestartCooldown)
-            {
-                var wait = RestartCooldown - (now - last);
-                return BridgeResult<RestartRuntimeServiceResponse>.Fail(BridgeStatus.Busy,
-                    $"OVRService was restarted through the bridge {Math.Max(1, (int)(now - last).TotalSeconds)} s ago; wait {Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds))} s before another. Nothing was changed.");
-            }
+            return BridgeResult<RestartRuntimeServiceResponse>.Fail(BridgeStatus.Busy, cooling);
         }
 
         var assessment = _services.AssessRestart();
@@ -274,10 +346,7 @@ public sealed class PrivilegedBridgeBackend
         var outcome = _services.RestartRuntimeService("bridge");
         if (outcome.Attempted)
         {
-            lock (_restartSync)
-            {
-                _lastRestartUtc = _utcNow();
-            }
+            StartCooldown();
         }
 
         var after = _services.ReadService();
@@ -309,6 +378,105 @@ public sealed class PrivilegedBridgeBackend
             payload);
     }
 
+    /// <summary>Starts OVRService when it is stopped. Starting cannot interrupt a session (none can run without it).</summary>
+    internal BridgeResult<RuntimeServiceControlResponse> StartRuntimeService()
+    {
+        var before = _services.ReadService();
+        if (!before.Exists)
+        {
+            return BridgeResult<RuntimeServiceControlResponse>.Fail(BridgeStatus.NotAvailable,
+                $"{OculusRuntimeService.ServiceName} was not found. Is the Meta Horizon Link PC software installed? Nothing was changed.");
+        }
+
+        if (IsRunning(before.Status))
+        {
+            return BridgeResult<RuntimeServiceControlResponse>.Ok(Control(before, before, changed: false), $"{OculusRuntimeService.ServiceName} is already running.");
+        }
+
+        if (before.MutationInProgress)
+        {
+            return BridgeResult<RuntimeServiceControlResponse>.Fail(BridgeStatus.Busy, $"Another {OculusRuntimeService.ServiceName} operation is running. Nothing was changed.");
+        }
+
+        var summary = _services.StartRuntimeService();
+        var after = _services.ReadService();
+        return IsRunning(after.Status)
+            ? BridgeResult<RuntimeServiceControlResponse>.Ok(Control(before, after, changed: true), summary, executed: true)
+            : BridgeResult<RuntimeServiceControlResponse>.Fail(BridgeStatus.VerificationFailed,
+                $"{OculusRuntimeService.ServiceName} reads back as {after.Status}. {summary}", executed: true, Control(before, after, changed: false));
+    }
+
+    /// <summary>
+    /// Confirmed OVRService stop, under the same guard as a restart (no live VR session, no game profile, no other
+    /// service operation, elevated), re-checked immediately before acting, and the same cooldown.
+    /// </summary>
+    internal BridgeResult<RuntimeServiceControlResponse> StopRuntimeService(StopRuntimeServiceRequest request)
+    {
+        if (!request.Confirmed)
+        {
+            return BridgeResult<RuntimeServiceControlResponse>.Fail(BridgeStatus.ConfirmationRequired, "The stop was not confirmed. Nothing was changed.");
+        }
+
+        var before = _services.ReadService();
+        if (before.Exists && !IsRunning(before.Status))
+        {
+            return BridgeResult<RuntimeServiceControlResponse>.Ok(Control(before, before, changed: false), $"{OculusRuntimeService.ServiceName} is already stopped.");
+        }
+
+        if (CooldownRefusal("restarted or stopped") is { } cooling)
+        {
+            return BridgeResult<RuntimeServiceControlResponse>.Fail(BridgeStatus.Busy, cooling);
+        }
+
+        var assessment = _services.AssessRestart();
+        if (!assessment.Allowed)
+        {
+            return BridgeResult<RuntimeServiceControlResponse>.Fail(StatusFor(assessment.Availability),
+                assessment.Message.Replace("restarted", "stopped", StringComparison.Ordinal) + " Nothing was changed.");
+        }
+
+        StartCooldown();
+        var summary = _services.StopRuntimeService();
+        var after = _services.ReadService();
+        return !IsRunning(after.Status)
+            ? BridgeResult<RuntimeServiceControlResponse>.Ok(Control(before, after, changed: true), summary, executed: true)
+            : BridgeResult<RuntimeServiceControlResponse>.Fail(BridgeStatus.VerificationFailed,
+                $"{OculusRuntimeService.ServiceName} still reads as {after.Status}. {summary}", executed: true, Control(before, after, changed: false));
+    }
+
+    private string? CooldownRefusal(string verb)
+    {
+        var now = _utcNow();
+        lock (_cooldownSync)
+        {
+            if (_lastDisruptiveServiceUtc is not { } last || now - last >= RestartCooldown)
+            {
+                return null;
+            }
+
+            var wait = RestartCooldown - (now - last);
+            return $"OVRService was {verb} through the bridge {Math.Max(1, (int)(now - last).TotalSeconds)} s ago; "
+                   + $"wait {Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds))} s before another. Nothing was changed.";
+        }
+    }
+
+    private void StartCooldown()
+    {
+        lock (_cooldownSync)
+        {
+            _lastDisruptiveServiceUtc = _utcNow();
+        }
+    }
+
+    private static bool IsRunning(string status) => status.Equals("Running", StringComparison.OrdinalIgnoreCase);
+
+    private static RuntimeServiceControlResponse Control(BridgeServiceFacts before, BridgeServiceFacts after, bool changed) => new()
+    {
+        StatusBefore = before.Status,
+        StatusAfter = after.Status,
+        Changed = changed
+    };
+
     private (BridgeAvailability, string)? GenericChangeAvailability()
     {
         if (!_services.ChangesAllowed)
@@ -329,33 +497,74 @@ public sealed class PrivilegedBridgeBackend
         return null;
     }
 
-    private (BridgeAvailability, string) SettingChangeAvailability()
+    private (BridgeAvailability, string) SettingChangeAvailability(ApprovedSetting setting)
     {
         if (GenericChangeAvailability() is { } blocked)
         {
             return blocked;
         }
 
-        if (_services.PersonalProfileActive)
+        switch (setting)
         {
-            return (BridgeAvailability.BlockedProfileActive, $"The personal profile '{_services.PersonalProfileName ?? "active profile"}' is active.");
-        }
+            case ApprovedSetting.OpenXrActiveRuntime:
+                if (_services.PersonalProfileActive)
+                {
+                    return (BridgeAvailability.BlockedProfileActive, $"The personal profile '{_services.PersonalProfileName ?? "active profile"}' is active.");
+                }
 
-        var session = _services.ReadSession();
-        return session.Active
-            ? (BridgeAvailability.Available, $"A {session.Kind} session is live: only the runtime that is rendering can be selected now.")
-            : (BridgeAvailability.Available, string.Empty);
+                var session = _services.ReadSession();
+                return session.Active
+                    ? (BridgeAvailability.Available, $"A {session.Kind} session is live: only the runtime that is rendering can be selected now.")
+                    : (BridgeAvailability.Available, string.Empty);
+            case ApprovedSetting.OvrServiceStartup:
+                var service = _services.ReadService();
+                return !service.Exists
+                    ? (BridgeAvailability.NotAvailable, $"{OculusRuntimeService.ServiceName} was not found.")
+                    : service.MutationInProgress
+                        ? (BridgeAvailability.Busy, $"Another {OculusRuntimeService.ServiceName} operation is running.")
+                        : (BridgeAvailability.Available, "Asks for confirmation. Applies at the next Windows start; the running service is not touched.");
+            case ApprovedSetting.PreventDashLaunch:
+                return (BridgeAvailability.Available, "Asks for confirmation. Turning it on during Meta Link starts SteamVR, as on the desktop.");
+            default:
+                return (BridgeAvailability.NotAvailable, "Read-only through the bridge.");
+        }
     }
 
-    private (BridgeAvailability, string) RestartAvailability()
+    private (BridgeAvailability, string) DisruptiveServiceAvailability()
     {
         if (GenericChangeAvailability() is { } blocked)
         {
             return blocked;
+        }
+
+        var now = _utcNow();
+        lock (_cooldownSync)
+        {
+            if (_lastDisruptiveServiceUtc is { } last && now - last < RestartCooldown)
+            {
+                return (BridgeAvailability.Busy, $"Cooling down: another restart or stop is possible in {Math.Ceiling((RestartCooldown - (now - last)).TotalSeconds)} s.");
+            }
         }
 
         var assessment = _services.AssessRestart();
         return (Map(assessment.Availability), assessment.Message);
+    }
+
+    private (BridgeAvailability, string) StartAvailability()
+    {
+        if (GenericChangeAvailability() is { } blocked)
+        {
+            return blocked;
+        }
+
+        var service = _services.ReadService();
+        return !service.Exists
+            ? (BridgeAvailability.NotAvailable, $"{OculusRuntimeService.ServiceName} was not found.")
+            : IsRunning(service.Status)
+                ? (BridgeAvailability.Available, $"{OculusRuntimeService.ServiceName} is already running.")
+                : service.MutationInProgress
+                    ? (BridgeAvailability.Busy, $"Another {OculusRuntimeService.ServiceName} operation is running.")
+                    : (BridgeAvailability.Available, string.Empty);
     }
 
     internal static BridgeAvailability Map(OvrServiceRestartAvailability availability) => availability switch

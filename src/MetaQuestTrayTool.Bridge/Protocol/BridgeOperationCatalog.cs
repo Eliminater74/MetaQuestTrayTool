@@ -29,6 +29,9 @@ public sealed record BridgeOperationDescriptor
 
     public string Description { get; init; } = string.Empty;
 
+    /// <summary>Protocol version that added the operation; older connections neither see nor may use it.</summary>
+    public int IntroducedIn { get; init; } = 1;
+
     public bool Mutates => Kind != BridgeOperationKind.Read;
 }
 
@@ -66,7 +69,7 @@ public static class BridgeOperationCatalog
                 BlockedByObserveOnly = true,
                 Idempotent = true,
                 ExecutionBudget = TimeSpan.FromSeconds(20),
-                Description = "Sets the OpenXR active runtime to Meta or SteamVR and reads it back."
+                Description = "Sets one approved machine-wide setting (OpenXR runtime, OVRService startup type, PreventDashLaunch) and reads it back."
             },
             [BridgeOperation.RestartRuntimeService] = new()
             {
@@ -81,6 +84,35 @@ public static class BridgeOperationCatalog
                 Idempotent = false,
                 ExecutionBudget = TimeSpan.FromSeconds(120),
                 Description = "Restarts OVRService when no VR session or game profile is active, then verifies the Link registry."
+            },
+            [BridgeOperation.StartRuntimeService] = new()
+            {
+                Operation = BridgeOperation.StartRuntimeService,
+                IntroducedIn = 2,
+                Kind = BridgeOperationKind.Configuration,
+                Privilege = BridgePrivilege.Administrator,
+                RequestType = typeof(EmptyRequest),
+                ResponseType = typeof(RuntimeServiceControlResponse),
+                RequiresChangesAllowed = true,
+                BlockedByObserveOnly = true,
+                Idempotent = true,
+                ExecutionBudget = TimeSpan.FromSeconds(45),
+                Description = "Starts OVRService when it is stopped and reads its status back."
+            },
+            [BridgeOperation.StopRuntimeService] = new()
+            {
+                Operation = BridgeOperation.StopRuntimeService,
+                IntroducedIn = 2,
+                Kind = BridgeOperationKind.Disruptive,
+                Privilege = BridgePrivilege.Administrator,
+                RequestType = typeof(StopRuntimeServiceRequest),
+                ResponseType = typeof(RuntimeServiceControlResponse),
+                RequiresConfirmation = true,
+                RequiresChangesAllowed = true,
+                BlockedByObserveOnly = true,
+                Idempotent = false,
+                ExecutionBudget = TimeSpan.FromSeconds(45),
+                Description = "Stops OVRService when no VR session or game profile is active and reads its status back."
             }
         };
 
@@ -105,18 +137,37 @@ public static class ApprovedSettingCatalog
 {
     public const string OpenXrMeta = "Meta";
     public const string OpenXrSteamVr = "SteamVR";
+    public const string StartupAutomatic = "Automatic";
+    public const string StartupManual = "Manual";
+    public const string On = "On";
+    public const string Off = "Off";
 
     public static IReadOnlyList<string> AllowedValues(ApprovedSetting setting) => setting switch
     {
         ApprovedSetting.OpenXrActiveRuntime => [OpenXrMeta, OpenXrSteamVr],
+        ApprovedSetting.OvrServiceStartup => [StartupAutomatic, StartupManual],
+        ApprovedSetting.PreventDashLaunch => [On, Off],
         _ => []
     };
 
-    public static bool IsWritable(ApprovedSetting setting) => setting == ApprovedSetting.OpenXrActiveRuntime;
+    /// <summary>Protocol version that added the setting.</summary>
+    public static int IntroducedIn(ApprovedSetting setting) =>
+        setting is ApprovedSetting.OvrServiceStartup or ApprovedSetting.PreventDashLaunch or ApprovedSetting.CoreChannel ? 2 : 1;
+
+    public static bool IsWritable(ApprovedSetting setting) =>
+        setting is ApprovedSetting.OpenXrActiveRuntime or ApprovedSetting.OvrServiceStartup or ApprovedSetting.PreventDashLaunch;
+
+    /// <summary>
+    /// Writable settings whose change needs the person's confirmation in the client: the OVRService startup type
+    /// (Manual means OVRService no longer starts with Windows) and PreventDashLaunch (enabling it during Meta Link
+    /// starts SteamVR, and may set CoreChannel to NO_UPDATES when the owner chose that on the desktop).
+    /// </summary>
+    public static bool RequiresConfirmation(ApprovedSetting setting) =>
+        setting is ApprovedSetting.OvrServiceStartup or ApprovedSetting.PreventDashLaunch;
 
     public static BridgePrivilege Privilege(ApprovedSetting setting) => setting switch
     {
-        ApprovedSetting.OpenXrActiveRuntime => BridgePrivilege.Administrator,
+        ApprovedSetting.OpenXrActiveRuntime or ApprovedSetting.OvrServiceStartup or ApprovedSetting.PreventDashLaunch => BridgePrivilege.Administrator,
         ApprovedSetting.LinkStoredSettings => BridgePrivilege.InteractiveUser,
         _ => BridgePrivilege.None
     };

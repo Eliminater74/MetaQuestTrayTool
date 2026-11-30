@@ -138,6 +138,13 @@ public sealed class BridgeClient
         SendAsync<RestartRuntimeServiceRequest, RestartRuntimeServiceResponse>(BridgeOperation.RestartRuntimeService,
             new RestartRuntimeServiceRequest { Confirmed = confirmed }, cancellationToken, requestId);
 
+    public Task<BridgeCallResult<RuntimeServiceControlResponse>> StartRuntimeServiceAsync(Guid? requestId = null, CancellationToken cancellationToken = default) =>
+        SendAsync<EmptyRequest, RuntimeServiceControlResponse>(BridgeOperation.StartRuntimeService, new EmptyRequest(), cancellationToken, requestId);
+
+    public Task<BridgeCallResult<RuntimeServiceControlResponse>> StopRuntimeServiceAsync(bool confirmed, Guid? requestId = null, CancellationToken cancellationToken = default) =>
+        SendAsync<StopRuntimeServiceRequest, RuntimeServiceControlResponse>(BridgeOperation.StopRuntimeService,
+            new StopRuntimeServiceRequest { Confirmed = confirmed }, cancellationToken, requestId);
+
     public Task<BridgeCallResult<OperationResultResponse>> QueryOperationResultAsync(Guid requestId, CancellationToken cancellationToken = default) =>
         SendAsync<OperationResultRequest, OperationResultResponse>(BridgeOperation.QueryOperationResult, new OperationResultRequest { RequestId = requestId }, cancellationToken);
 

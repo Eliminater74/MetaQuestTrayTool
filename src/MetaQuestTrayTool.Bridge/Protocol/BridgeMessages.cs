@@ -148,6 +148,22 @@ public sealed record RestartRuntimeServiceResponse
     public required string ServiceStatusAfter { get; init; }
 }
 
+public sealed record StopRuntimeServiceRequest
+{
+    /// <summary>The person confirmed the stop (it disconnects the headset and closes VR apps).</summary>
+    public required bool Confirmed { get; init; }
+}
+
+/// <summary>Result of starting or stopping OVRService, read back after the change.</summary>
+public sealed record RuntimeServiceControlResponse
+{
+    public required string StatusBefore { get; init; }
+    public required string StatusAfter { get; init; }
+
+    /// <summary>The service state changed as requested (false when it already was in that state).</summary>
+    public required bool Changed { get; init; }
+}
+
 public sealed record OperationResultRequest
 {
     public required Guid RequestId { get; init; }

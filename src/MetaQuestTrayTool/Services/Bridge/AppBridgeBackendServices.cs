@@ -74,7 +74,7 @@ internal sealed class AppBridgeBackendServices : IBridgeBackendServices
     }
 
     /// <summary>The tray menu's explicit switch: save the preference (UI thread), write HKLM, read it back.</summary>
-    public ProfileStepResult SwitchOpenXr(OpenXrRuntimeKind target, string source)
+    public OpenXrSetOutcome SwitchOpenXr(OpenXrRuntimeKind target, string source)
     {
         _app.Dispatcher.Invoke(() =>
         {
@@ -83,12 +83,54 @@ internal sealed class AppBridgeBackendServices : IBridgeBackendServices
         }, DispatcherPriority.Normal, CancellationToken.None, UiTimeout);
         // The same OpenXR trust policy (SEC-011) as every other caller: OpenXrRuntimeService.SetResult inspects the
         // manifest immediately before writing.
-        var result = _app.OpenXr.SetResult(target);
-        SessionFlightRecorder.Mutation("bridge", "OpenXrActiveRuntime", $"target={target} status={result.Status}", source);
-        _app.Log.Info($"OpenXR switched through the privileged bridge ({source}): {result.Summary}");
+        var result = _app.OpenXr.SetWithOutcome(target);
+        SessionFlightRecorder.Mutation("bridge", "OpenXrActiveRuntime", $"target={target} status={result.Step.Status} wrote={result.Wrote}", source);
+        _app.Log.Info($"OpenXR switch requested through the privileged bridge ({source}): {result.Step.Summary}");
         _app.Dispatcher.BeginInvoke(() => _app.RefreshTrayUi());
         return result;
     }
+
+    public string StartRuntimeService() => _app.Oculus.Start();
+
+    public string StopRuntimeService() => _app.Oculus.Stop();
+
+    public string ReadServiceStartup() => _app.Oculus.StartMode switch
+    {
+        null => "Unknown",
+        System.ServiceProcess.ServiceStartMode.Automatic or System.ServiceProcess.ServiceStartMode.Boot => "Automatic",
+        System.ServiceProcess.ServiceStartMode.Manual => "Manual",
+        System.ServiceProcess.ServiceStartMode.Disabled => "Disabled",
+        _ => "Other"
+    };
+
+    /// <summary>As OvrServiceBootStart_Changed on Service &amp; Startup: sc.exe here, the saved preference on the UI thread.</summary>
+    public string SetServiceStartup(bool automatic)
+    {
+        var summary = _app.Oculus.SetBootStartEnabled(automatic);
+        _app.Dispatcher.Invoke(() =>
+        {
+            _app.Settings.Current.Service.PreferManualOvrServiceAtBoot = !automatic;
+            _app.Settings.Save();
+        }, DispatcherPriority.Normal, CancellationToken.None, UiTimeout);
+        _app.Log.Info($"OVRService startup changed through the privileged bridge: {summary}");
+        return summary;
+    }
+
+    public bool ReadPreventDashLaunch() => _app.DashToSteamVr.IsPreventDashLaunchEnabled();
+
+    /// <summary>The same call the Service &amp; Startup checkbox makes; it owns timers, so it runs on the UI thread.</summary>
+    public string SetPreventDashLaunch(bool enabled)
+    {
+        var summary = string.Empty;
+        _app.Dispatcher.Invoke(
+            () => summary = _app.DashToSteamVr.SetPreventDashLaunch(enabled, restartOvrService: false),
+            DispatcherPriority.Normal,
+            CancellationToken.None,
+            TimeSpan.FromSeconds(30));
+        return summary;
+    }
+
+    public string? ReadCoreChannel() => _app.DashToSteamVr.ReadCoreChannel();
 
     public bool TryDescribeStoredLink(out string description)
     {

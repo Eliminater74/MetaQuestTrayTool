@@ -218,6 +218,16 @@ public sealed class OculusRuntimeService
     /// <summary>True while a start, stop, restart or link-drop recovery is running.</summary>
     public bool IsMutationInProgress => _mutation.IsBusy;
 
+    /// <summary>OVRService's Windows startup type, read fresh (null when the service does not exist).</summary>
+    public ServiceStartMode? StartMode
+    {
+        get
+        {
+            Refresh(force: true);
+            return ServiceExists ? _cachedStartMode : null;
+        }
+    }
+
     public string Start() => Gated("start", () => ChangeState(start: true, TimeSpan.FromSeconds(30)));
     public string Stop() => Stop(TimeSpan.FromSeconds(30));
 

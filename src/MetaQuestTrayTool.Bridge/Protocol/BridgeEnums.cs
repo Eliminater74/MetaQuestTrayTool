@@ -29,7 +29,13 @@ public enum BridgeOperation
     RestartRuntimeService = 7,
 
     /// <summary>Recalls the recorded outcome of an earlier request by its identifier (after a timeout or a lost reply).</summary>
-    QueryOperationResult = 8
+    QueryOperationResult = 8,
+
+    /// <summary>Starts OVRService (fixed name) when it is stopped. Protocol 2.</summary>
+    StartRuntimeService = 9,
+
+    /// <summary>Explicit, confirmed stop of OVRService through the tray's restart guard and cooldown. Protocol 2.</summary>
+    StopRuntimeService = 10
 }
 
 /// <summary>Typed outcome of a request. Clients must never infer success from delivery; only <see cref="Success"/> is success.</summary>
@@ -103,7 +109,16 @@ public enum ApprovedSetting
     UpdateChannel,
 
     /// <summary>Meta Link encoding values stored in HKCU, as a description. Read-only through the bridge in this stage.</summary>
-    LinkStoredSettings
+    LinkStoredSettings,
+
+    /// <summary>OVRService startup type: "Automatic" or "Manual". Writable, with confirmation. Protocol 2.</summary>
+    OvrServiceStartup,
+
+    /// <summary>Meta's PreventDashLaunch (Air Link → SteamVR): "On" or "Off". Writable, with confirmation. Protocol 2.</summary>
+    PreventDashLaunch,
+
+    /// <summary>Meta's CoreChannel (PC software update channel). Read-only: changing it can move Meta's software to another channel.</summary>
+    CoreChannel
 }
 
 /// <summary>Why an operation is or is not available right now (advisory; every request is checked again when it runs).</summary>

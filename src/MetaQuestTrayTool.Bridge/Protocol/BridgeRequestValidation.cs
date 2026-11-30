@@ -17,6 +17,7 @@ public static class BridgeRequestValidation
             $"{apply.Setting} accepts only: {string.Join(", ", ApprovedSettingCatalog.AllowedValues(apply.Setting))}",
         ApplySettingRequest => null,
         RestartRuntimeServiceRequest => null,
+        StopRuntimeServiceRequest => null,
         OperationResultRequest result => result.RequestId == Guid.Empty ? "the request identifier is empty" : null,
         _ => "unexpected request type"
     };

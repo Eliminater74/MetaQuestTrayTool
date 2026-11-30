@@ -10,6 +10,65 @@ public sealed record BridgeCapabilityRow(string Title, string Detail, string Rea
 /// <summary>Text for Bridge Control, kept out of the window so it can be tested without WPF.</summary>
 public static class BridgeControlText
 {
+    public const string OpenXrMeta = "openxr-meta";
+    public const string OpenXrSteamVr = "openxr-steamvr";
+    public const string ServiceStart = "service-start";
+    public const string ServiceStop = "service-stop";
+    public const string ServiceRestart = "service-restart";
+    public const string StartupAutomatic = "startup-automatic";
+    public const string StartupManual = "startup-manual";
+    public const string PreventDashOn = "preventdash-on";
+    public const string PreventDashOff = "preventdash-off";
+
+    private static readonly (string Key, string Label)[] ControlLabels =
+    [
+        (OpenXrMeta, "OpenXR → Meta"), (OpenXrSteamVr, "OpenXR → SteamVR"), (ServiceStart, "Start OVRService"),
+        (ServiceStop, "Stop OVRService"), (ServiceRestart, "Restart OVRService"), (StartupAutomatic, "Startup: Automatic"),
+        (StartupManual, "Startup: Manual"), (PreventDashOn, "PreventDashLaunch: On"), (PreventDashOff, "PreventDashLaunch: Off")
+    ];
+
+    /// <summary>Whether each Bridge Control button may be offered now and the tray's reason (from the snapshot only).</summary>
+    public static Dictionary<string, (bool Allowed, string Reason)> Availability(BridgeSnapshot snapshot)
+    {
+        var current = snapshot.Runtime;
+        var service = snapshot.Service;
+        (bool, string) Unless((bool Allowed, string Reason) state, bool already, string alreadyText) =>
+            state.Allowed && already ? (false, alreadyText) : state;
+
+        return new Dictionary<string, (bool, string)>(StringComparer.Ordinal)
+        {
+            [OpenXrMeta] = Unless(snapshot.CanChange(ApprovedSetting.OpenXrActiveRuntime, ApprovedSettingCatalog.OpenXrMeta),
+                current?.OpenXrActiveRuntime == ApprovedSettingCatalog.OpenXrMeta, "Meta is already the active OpenXR runtime."),
+            [OpenXrSteamVr] = Unless(snapshot.CanChange(ApprovedSetting.OpenXrActiveRuntime, ApprovedSettingCatalog.OpenXrSteamVr),
+                current?.OpenXrActiveRuntime == ApprovedSettingCatalog.OpenXrSteamVr, "SteamVR is already the active OpenXR runtime."),
+            [ServiceStart] = Unless(snapshot.CanRequest(BridgeOperation.StartRuntimeService),
+                service?.Status.Equals("Running", StringComparison.OrdinalIgnoreCase) == true, "OVRService is already running."),
+            [ServiceStop] = Unless(snapshot.CanRequest(BridgeOperation.StopRuntimeService),
+                service is not null && !service.Status.Equals("Running", StringComparison.OrdinalIgnoreCase), "OVRService is not running."),
+            [ServiceRestart] = snapshot.CanRequest(BridgeOperation.RestartRuntimeService),
+            [StartupAutomatic] = snapshot.CanChange(ApprovedSetting.OvrServiceStartup, ApprovedSettingCatalog.StartupAutomatic),
+            [StartupManual] = snapshot.CanChange(ApprovedSetting.OvrServiceStartup, ApprovedSettingCatalog.StartupManual),
+            [PreventDashOn] = snapshot.CanChange(ApprovedSetting.PreventDashLaunch, ApprovedSettingCatalog.On),
+            [PreventDashOff] = snapshot.CanChange(ApprovedSetting.PreventDashLaunch, ApprovedSettingCatalog.Off)
+        };
+    }
+
+    /// <summary>One line per unavailable control, grouped by reason, so a person sees why buttons are disabled.</summary>
+    public static string DescribeRestrictions(IReadOnlyDictionary<string, (bool Allowed, string Reason)> availability)
+    {
+        if (availability.Count == 0)
+        {
+            return "Changes are unavailable until the tray is connected.";
+        }
+
+        var lines = ControlLabels
+            .Where(c => availability.TryGetValue(c.Key, out var state) && !state.Allowed)
+            .GroupBy(c => availability[c.Key].Reason, StringComparer.Ordinal)
+            .Select(group => $"{string.Join(", ", group.Select(c => c.Label))}: {group.Key}")
+            .ToList();
+        return lines.Count == 0 ? "All approved changes are available now." : "Unavailable now — " + string.Join(Environment.NewLine + "Unavailable now — ", lines);
+    }
+
     public static string DescribeClient(BridgeTokenIdentity self, int processId) =>
         $"Process {processId}, {self.IntegrityLevel} integrity, {(self.Elevated ? "ELEVATED (this demonstration is meant to run unelevated)" : "not elevated")}, "
         + $"Windows session {self.SessionId}.";

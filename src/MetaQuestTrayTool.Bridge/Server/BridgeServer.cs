@@ -388,13 +388,26 @@ public sealed class BridgeServer : IAsyncDisposable
             return new(BridgeStatus.InvalidRequest, "Invalid request: " + invalid + ".", false, null);
         }
 
+        // An operation or setting newer than this connection's protocol is not offered to it.
+        var setting = payload switch
+        {
+            ReadSettingRequest read => (ApprovedSetting?)read.Setting,
+            ApplySettingRequest apply => apply.Setting,
+            _ => null
+        };
+        if (descriptor.IntroducedIn > preambleVersion || (setting is { } named && ApprovedSettingCatalog.IntroducedIn(named) > preambleVersion))
+        {
+            return new(BridgeStatus.UnsupportedOperation, $"That needs protocol {Math.Max(descriptor.IntroducedIn, setting is { } s ? ApprovedSettingCatalog.IntroducedIn(s) : 1)}; this connection uses {preambleVersion}.", false, null);
+        }
+
         var context = new BridgeCallContext
         {
             RequestId = request.RequestId,
             Descriptor = descriptor,
             Client = facts.Token!,
             ClientProcessId = facts.ProcessId,
-            ClientName = request.ClientName ?? string.Empty
+            ClientName = request.ClientName ?? string.Empty,
+            ProtocolVersion = preambleVersion
         };
 
         if (!descriptor.Mutates)
@@ -481,9 +494,12 @@ public sealed class BridgeServer : IAsyncDisposable
                 "The tray is not running as Administrator, so it cannot do this. Use Restart as Administrator… in the tray. Nothing was changed.", false, null);
         }
 
-        if (descriptor.RequiresConfirmation && !BridgeConfirmation.IsConfirmed(payload))
+        if (BridgeConfirmation.IsRequired(descriptor, payload) && !BridgeConfirmation.IsConfirmed(payload))
         {
-            return new(BridgeStatus.ConfirmationRequired, "This change interrupts VR sessions and needs your confirmation. Nothing was changed.", false, null);
+            return new(BridgeStatus.ConfirmationRequired,
+                descriptor.Kind == BridgeOperationKind.Disruptive
+                    ? "This change interrupts VR sessions and needs your confirmation. Nothing was changed."
+                    : "This change needs your confirmation. Nothing was changed.", false, null);
         }
 
         return null;

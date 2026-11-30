@@ -33,7 +33,8 @@ public class PrivilegedBridgeProtocolTests
     [Theory]
     [InlineData(0, false)]
     [InlineData(1, true)]
-    [InlineData(2, false)]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
     [InlineData(99, false)]
     public void OnlySupportedVersionsAreAccepted(int version, bool supported) =>
         Assert.Equal(supported, BridgeProtocol.IsSupported(version));

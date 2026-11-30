@@ -194,7 +194,9 @@ internal sealed class FakeBridgeBackendServices : IBridgeBackendServices
         return OpenXrSessionAllows;
     }
 
-    public ProfileStepResult SwitchOpenXr(OpenXrRuntimeKind target, string source)
+    public OpenXrSetOutcome SwitchOpenXr(OpenXrRuntimeKind target, string source) => new(SwitchStep(target), true);
+
+    private ProfileStepResult SwitchStep(OpenXrRuntimeKind target)
     {
         Interlocked.Increment(ref SwitchCalls);
         lock (_sync)
@@ -214,4 +216,67 @@ internal sealed class FakeBridgeBackendServices : IBridgeBackendServices
         description = LinkReadable ? LinkDescription : string.Empty;
         return LinkReadable;
     }
+
+    public string ServiceStartup { get; set; } = "Manual";
+    public bool PreventDash { get; set; }
+    public string? CoreChannelValue { get; set; } = "LIVE";
+    public bool StartFails { get; set; }
+    public bool StopFails { get; set; }
+    public bool StartupWriteFails { get; set; }
+    public bool PreventDashWriteFails { get; set; }
+    public int StartCalls;
+    public int StopCalls;
+    public int StartupCalls;
+    public int PreventDashCalls;
+
+    public string StartRuntimeService()
+    {
+        Interlocked.Increment(ref StartCalls);
+        if (!StartFails)
+        {
+            Service = Service with { Status = "Running" };
+        }
+
+        return StartFails ? "Could not start OVRService: access denied." : "OVRService started.";
+    }
+
+    public string StopRuntimeService()
+    {
+        Interlocked.Increment(ref StopCalls);
+        RestartGate?.Wait(TimeSpan.FromSeconds(30));
+        if (!StopFails)
+        {
+            Service = Service with { Status = "Stopped" };
+        }
+
+        return StopFails ? "Could not stop OVRService." : "OVRService stopped.";
+    }
+
+    public string ReadServiceStartup() => ServiceStartup;
+
+    public string SetServiceStartup(bool automatic)
+    {
+        Interlocked.Increment(ref StartupCalls);
+        if (!StartupWriteFails)
+        {
+            ServiceStartup = automatic ? "Automatic" : "Manual";
+        }
+
+        return StartupWriteFails ? "Access denied." : "OVRService startup changed.";
+    }
+
+    public bool ReadPreventDashLaunch() => PreventDash;
+
+    public string SetPreventDashLaunch(bool enabled)
+    {
+        Interlocked.Increment(ref PreventDashCalls);
+        if (!PreventDashWriteFails)
+        {
+            PreventDash = enabled;
+        }
+
+        return PreventDashWriteFails ? "PreventDashLaunch needs Administrator rights." : "PreventDashLaunch changed.";
+    }
+
+    public string? ReadCoreChannel() => CoreChannelValue;
 }

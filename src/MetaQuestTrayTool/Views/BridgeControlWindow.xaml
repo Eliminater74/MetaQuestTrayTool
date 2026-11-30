@@ -69,18 +69,33 @@
         <TextBlock x:Name="RuntimeText" TextWrapping="Wrap" Margin="0,4,0,0"/>
 
         <TextBlock Text="Requests" FontWeight="SemiBold" Margin="0,16,0,6"/>
+        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" Margin="0,0,0,6"
+                   Text="Buttons follow what the tray reports it would accept right now; hover a disabled one to see why. Every change is checked again by the tray when it runs."/>
         <WrapPanel>
           <Button x:Name="RefreshButton" Content="Refresh" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="Refresh_Click"
                   ToolTip="Read backend status, capabilities, OVRService status and runtime configuration (read-only)."/>
-          <Button x:Name="OpenXrMetaButton" Content="OpenXR → Meta…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="OpenXrMeta_Click"
-                  ToolTip="Ask the tray to set the system OpenXR runtime to Meta, then read it back. Needs Allow changes and an elevated tray."/>
-          <Button x:Name="OpenXrSteamButton" Content="OpenXR → SteamVR…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="OpenXrSteam_Click"
-                  ToolTip="Ask the tray to set the system OpenXR runtime to SteamVR, then read it back. Needs Allow changes and an elevated tray."/>
-          <Button x:Name="RestartButton" Content="Restart OVRService…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="Restart_Click"
-                  ToolTip="Ask the tray to restart OVRService. Refused during any VR session or game profile; disconnects the headset."/>
           <Button x:Name="SelfTestButton" Content="Run rejection self-test" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="SelfTest_Click"
                   ToolTip="Send requests the tray must refuse (unknown operation, malformed or oversized request, wrong version, values outside the allowlist). Changes nothing."/>
         </WrapPanel>
+        <TextBlock Text="OpenXR runtime" Foreground="{DynamicResource AppMutedBrush}" Margin="0,4,0,4"/>
+        <WrapPanel>
+          <Button x:Name="OpenXrMetaButton" Content="OpenXR → Meta…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="OpenXrMeta_Click" ToolTipService.ShowOnDisabled="True"/>
+          <Button x:Name="OpenXrSteamButton" Content="OpenXR → SteamVR…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="OpenXrSteam_Click" ToolTipService.ShowOnDisabled="True"/>
+        </WrapPanel>
+        <TextBlock Text="OVRService" Foreground="{DynamicResource AppMutedBrush}" Margin="0,4,0,4"/>
+        <WrapPanel>
+          <Button x:Name="StartServiceButton" Content="Start OVRService" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="StartService_Click" ToolTipService.ShowOnDisabled="True"/>
+          <Button x:Name="StopServiceButton" Content="Stop OVRService…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="StopService_Click" ToolTipService.ShowOnDisabled="True"/>
+          <Button x:Name="RestartButton" Content="Restart OVRService…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="Restart_Click" ToolTipService.ShowOnDisabled="True"/>
+          <Button x:Name="StartupAutomaticButton" Content="Startup: Automatic…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="StartupAutomatic_Click" ToolTipService.ShowOnDisabled="True"/>
+          <Button x:Name="StartupManualButton" Content="Startup: Manual…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="StartupManual_Click" ToolTipService.ShowOnDisabled="True"/>
+        </WrapPanel>
+        <TextBlock Text="Air Link → SteamVR (PreventDashLaunch)" Foreground="{DynamicResource AppMutedBrush}" Margin="0,4,0,4"/>
+        <WrapPanel>
+          <Button x:Name="PreventDashOnButton" Content="PreventDashLaunch: On…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="PreventDashOn_Click" ToolTipService.ShowOnDisabled="True"/>
+          <Button x:Name="PreventDashOffButton" Content="PreventDashLaunch: Off…" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="PreventDashOff_Click" ToolTipService.ShowOnDisabled="True"/>
+        </WrapPanel>
+        <TextBlock x:Name="RestrictionsText" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" Margin="0,0,0,8"/>
         <TextBox x:Name="ResultsBox" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="160" MaxHeight="320"
                  VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"
                  Background="{DynamicResource AppFieldBrush}" Foreground="{DynamicResource AppTextBrush}"

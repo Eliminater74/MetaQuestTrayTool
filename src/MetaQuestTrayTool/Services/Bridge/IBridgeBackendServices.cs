@@ -53,9 +53,28 @@ public interface IBridgeBackendServices
     /// <summary>Whether switching the active runtime to <paramref name="target"/> is safe for the live PCVR session now.</summary>
     bool OpenXrSwitchAllowedNow(OpenXrRuntimeKind target, out string reason);
 
-    /// <summary>The tray's explicit OpenXR switch: saved preference, HKLM write, HKLM read-back. Blocking.</summary>
-    ProfileStepResult SwitchOpenXr(OpenXrRuntimeKind target, string source);
+    /// <summary>The tray's explicit OpenXR switch: saved preference, trust policy, HKLM write, read-back. Blocking.</summary>
+    OpenXrSetOutcome SwitchOpenXr(OpenXrRuntimeKind target, string source);
 
     /// <summary>Link encoding values as stored in this user's HKCU, described; false when unreadable.</summary>
     bool TryDescribeStoredLink(out string description);
+
+    /// <summary>The tray's own OVRService start (mutation gate, 30 s). Blocking.</summary>
+    string StartRuntimeService();
+
+    /// <summary>The tray's own OVRService stop (mutation gate, 30 s). Blocking.</summary>
+    string StopRuntimeService();
+
+    /// <summary>OVRService startup type as "Automatic", "Manual", "Disabled", "Other" or "Unknown".</summary>
+    string ReadServiceStartup();
+
+    /// <summary>The Service &amp; Startup page's change: startup type plus the saved Manual-at-boot preference. Blocking.</summary>
+    string SetServiceStartup(bool automatic);
+
+    bool ReadPreventDashLaunch();
+
+    /// <summary>The Service &amp; Startup checkbox's change (registry, saved preference, session watch), on the UI thread.</summary>
+    string SetPreventDashLaunch(bool enabled);
+
+    string? ReadCoreChannel();
 }

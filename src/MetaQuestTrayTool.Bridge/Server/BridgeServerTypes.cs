@@ -46,6 +46,9 @@ public sealed record BridgeCallContext
     public required BridgeTokenIdentity Client { get; init; }
     public int ClientProcessId { get; init; }
     public string ClientName { get; init; } = string.Empty;
+
+    /// <summary>Protocol version of this connection; replies must not use anything newer.</summary>
+    public int ProtocolVersion { get; init; } = BridgeProtocol.CurrentVersion;
 }
 
 /// <summary>A handler's outcome. Success requires a payload of the catalog's response type.</summary>
@@ -69,9 +72,15 @@ internal static class BridgeConfirmation
     public static bool IsConfirmed(object request) => request switch
     {
         RestartRuntimeServiceRequest restart => restart.Confirmed,
+        StopRuntimeServiceRequest stop => stop.Confirmed,
         ApplySettingRequest apply => apply.Confirmed,
         _ => false
     };
+
+    /// <summary>The operation itself or, for a setting change, that setting needs confirmation.</summary>
+    public static bool IsRequired(BridgeOperationDescriptor descriptor, object request) =>
+        descriptor.RequiresConfirmation
+        || (request is ApplySettingRequest apply && ApprovedSettingCatalog.RequiresConfirmation(apply.Setting));
 }
 
 public sealed class BridgeServerOptions
