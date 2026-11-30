@@ -22,7 +22,7 @@ public partial class App : System.Windows.Application
 
     private Mutex? _singleInstanceMutex;
     private EventWaitHandle? _showShellEvent;
-    private CancellationTokenSource? _showShellCts;
+    private RegisteredWaitHandle? _showShellWait;
     private bool _pendingShowShell;
     private bool _isSessionHelper;
     private bool _isBridgeClient;
@@ -695,37 +695,35 @@ public partial class App : System.Windows.Application
             _showShellEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowShellEventName);
         }
 
-        _showShellCts = new CancellationTokenSource();
-        var token = _showShellCts.Token;
-        var handle = _showShellEvent;
-        _ = Task.Run(() =>
-        {
-            while (!token.IsCancellationRequested)
+        // A registered wait, not a polling loop: no thread is blocked and nothing wakes up until a second launch signals
+        // the event (it used to wake twice a second for the life of the tray, holding a thread-pool thread).
+        _showShellWait = ThreadPool.RegisterWaitForSingleObject(
+            _showShellEvent,
+            (_, _) => Dispatcher.BeginInvoke(() =>
             {
-                if (!handle.WaitOne(500))
+                if (IsShuttingDown)
                 {
-                    continue;
+                    return;
                 }
 
-                Dispatcher.BeginInvoke(() =>
+                if (_tray is null)
                 {
-                    if (_tray is null)
-                    {
-                        _pendingShowShell = true;
-                        return;
-                    }
+                    _pendingShowShell = true;
+                    return;
+                }
 
-                    try
-                    {
-                        _tray.ShowShell();
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Warn("Could not open settings window: " + ex.Message);
-                    }
-                });
-            }
-        }, token);
+                try
+                {
+                    _tray.ShowShell();
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn("Could not open settings window: " + ex.Message);
+                }
+            }),
+            null,
+            Timeout.Infinite,
+            executeOnlyOnce: false);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -854,17 +852,8 @@ public partial class App : System.Windows.Application
         watchdog.Step("stop the session helper", TimeSpan.FromSeconds(15));
         SessionHelperClient.RequestQuit();
         watchdog.Step("stop watchers, hotkeys, voice and announcer", TimeSpan.FromSeconds(15));
-        try
-        {
-            _showShellCts?.Cancel();
-        }
-        catch
-        {
-            // exit path
-        }
-
-        _showShellCts?.Dispose();
-        _showShellCts = null;
+        _showShellWait?.Unregister(null);
+        _showShellWait = null;
         _showShellEvent?.Dispose();
         _showShellEvent = null;
 
