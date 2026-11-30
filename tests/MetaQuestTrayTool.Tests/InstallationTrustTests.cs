@@ -558,6 +558,33 @@ public sealed class InstallationTrustTests
     }
 
     [Fact]
+    public void TheGpuProbeRunsOnlyTheDriversOwnNvidiaSmi()
+    {
+        // A bare name would be searched in the current directory and PATH when System32 has no nvidia-smi.exe.
+        Assert.Throws<InvalidOperationException>(() => PcTelemetry.TryQueryNvidiaSmi("nvidia-smi"));
+        Assert.Throws<InvalidOperationException>(() => PcTelemetry.TryQueryNvidiaSmi(@"tools\nvidia-smi.exe"));
+
+        var root = Path.Combine(TestIsolation.DataDirectory, "nvsmi-" + Guid.NewGuid().ToString("N"));
+        var system = Path.Combine(root, "System32");
+        var programFiles = Path.Combine(root, "Program Files");
+        var legacy = Path.Combine(programFiles, "NVIDIA Corporation", "NVSMI");
+        Directory.CreateDirectory(system);
+        Directory.CreateDirectory(legacy);
+        try
+        {
+            Assert.Null(PcTelemetry.ResolveNvidiaSmi(system, programFiles));
+            File.WriteAllText(Path.Combine(legacy, "nvidia-smi.exe"), "MZ");
+            Assert.Equal(Path.Combine(legacy, "nvidia-smi.exe"), PcTelemetry.ResolveNvidiaSmi(system, programFiles));
+            File.WriteAllText(Path.Combine(system, "nvidia-smi.exe"), "MZ");
+            Assert.Equal(Path.Combine(system, "nvidia-smi.exe"), PcTelemetry.ResolveNvidiaSmi(system, programFiles));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void TheCurrentDirectoryLeavesTheDllSearchBeforeAnythingLoads()
     {
         var app = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "MetaQuestTrayTool", "App.xaml.cs"));
