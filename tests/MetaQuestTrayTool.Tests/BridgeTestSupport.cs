@@ -130,7 +130,11 @@ internal sealed class FakeBridgeBackendServices : IBridgeBackendServices
     public OvrServiceRestartAssessment? AssessmentAfterFirstCheck { get; set; }
 
     public OvrServiceRestartOutcome RestartOutcome { get; set; } = new(true, true, "OVRService restarted.");
-    public TimeSpan RestartDelay { get; set; } = TimeSpan.Zero;
+    /// <summary>
+    /// When set, the fake restart blocks until the test sets it (at most 30 s). Tests use this instead of sleeps, so
+    /// "the restart is still running" is a fact, not a timing assumption that a busy CI runner can break.
+    /// </summary>
+    public ManualResetEventSlim? RestartGate { get; set; }
     public OpenXrRuntimeKind? Active64 { get; set; } = OpenXrRuntimeKind.Meta;
     public OpenXrRuntimeKind? Active32 { get; set; } = OpenXrRuntimeKind.Meta;
     public bool MetaAvailable { get; set; } = true;
@@ -171,10 +175,7 @@ internal sealed class FakeBridgeBackendServices : IBridgeBackendServices
     public OvrServiceRestartOutcome RestartRuntimeService(string reason)
     {
         Interlocked.Increment(ref RestartCalls);
-        if (RestartDelay > TimeSpan.Zero)
-        {
-            Thread.Sleep(RestartDelay);
-        }
+        RestartGate?.Wait(TimeSpan.FromSeconds(30));
 
         return RestartOutcome;
     }

@@ -397,15 +397,18 @@ public class PrivilegedBridgeTransportTests
     [Fact]
     public async Task StoppingTheBackendDuringARequestEndsWithinItsBudget()
     {
-        var tray = new FakeBridgeBackendServices { RestartDelay = TimeSpan.FromSeconds(2) };
+        using var gate = new ManualResetEventSlim();
+        var tray = new FakeBridgeBackendServices { RestartGate = gate };
         var (server, _, pipe) = BridgeTestSupport.StartServer(tray);
         var restart = BridgeTestSupport.Client(pipe).RestartRuntimeServiceAsync(confirmed: true);
         await WaitFor(() => tray.RestartCalls == 1);
 
+        // The restart is still blocked: stopping must not wait for it beyond its own bounded timeout.
         var clock = System.Diagnostics.Stopwatch.StartNew();
         await server.StopAsync(TimeSpan.FromSeconds(5));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(6));
         var result = await restart.WaitAsync(TimeSpan.FromSeconds(15));
+        gate.Set();
 
         // The client is told nothing was verified; the backend did not run the restart a second time.
         Assert.NotEqual(BridgeStatus.Success, result.Status);

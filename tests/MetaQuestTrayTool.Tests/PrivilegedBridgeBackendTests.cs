@@ -239,7 +239,8 @@ public class PrivilegedBridgeBackendTests
     [Fact]
     public async Task ADuplicateOfARunningRestartIsNotStarted()
     {
-        var tray = new FakeBridgeBackendServices { RestartDelay = TimeSpan.FromMilliseconds(800) };
+        using var gate = new ManualResetEventSlim();
+        var tray = new FakeBridgeBackendServices { RestartGate = gate };
         var (server, _, pipe) = BridgeTestSupport.StartServer(tray);
         await using var _s = server;
         var id = Guid.NewGuid();
@@ -247,6 +248,7 @@ public class PrivilegedBridgeBackendTests
         var first = BridgeTestSupport.Client(pipe).RestartRuntimeServiceAsync(confirmed: true, requestId: id);
         await PrivilegedBridgeTransportTests.WaitFor(() => tray.RestartCalls == 1);
         var second = await BridgeTestSupport.Client(pipe).RestartRuntimeServiceAsync(confirmed: true, requestId: id);
+        gate.Set();
 
         Assert.Equal(BridgeStatus.DuplicateRequest, second.Status);
         Assert.Contains("still running", second.Message);
@@ -257,7 +259,8 @@ public class PrivilegedBridgeBackendTests
     [Fact]
     public async Task AConcurrentSecondChangeIsBusyNotQueued()
     {
-        var tray = new FakeBridgeBackendServices { RestartDelay = TimeSpan.FromMilliseconds(800) };
+        using var gate = new ManualResetEventSlim();
+        var tray = new FakeBridgeBackendServices { RestartGate = gate };
         var (server, _, pipe) = BridgeTestSupport.StartServer(tray);
         await using var _s = server;
 
@@ -265,6 +268,7 @@ public class PrivilegedBridgeBackendTests
         await PrivilegedBridgeTransportTests.WaitFor(() => tray.RestartCalls == 1);
         var switchWhileRestarting = await BridgeTestSupport.Client(pipe).ApplySettingAsync(ApprovedSetting.OpenXrActiveRuntime, "SteamVR", confirmed: true);
         var readWhileRestarting = await BridgeTestSupport.Client(pipe).QueryBackendStatusAsync();
+        gate.Set();
 
         Assert.Equal(BridgeStatus.Busy, switchWhileRestarting.Status);
         Assert.Equal(0, tray.SwitchCalls);
@@ -275,11 +279,13 @@ public class PrivilegedBridgeBackendTests
     [Fact]
     public async Task ATimedOutChangeIsReportedAsStartedAndItsOutcomeCanBeRecalled()
     {
-        var tray = new FakeBridgeBackendServices { RestartDelay = TimeSpan.FromMilliseconds(1500) };
+        using var gate = new ManualResetEventSlim();
+        var tray = new FakeBridgeBackendServices { RestartGate = gate };
         var (server, _, pipe) = BridgeTestSupport.StartServer(tray, budget: d => d.Mutates ? TimeSpan.FromMilliseconds(300) : d.ExecutionBudget);
         await using var _s = server;
         var client = BridgeTestSupport.Client(pipe);
 
+        // The restart cannot finish until the gate opens, so the budget must run out first however slow the runner is.
         var result = await client.RestartRuntimeServiceAsync(confirmed: true);
 
         Assert.Equal(BridgeStatus.Timeout, result.Status);
@@ -288,7 +294,9 @@ public class PrivilegedBridgeBackendTests
 
         var pending = await client.QueryOperationResultAsync(result.RequestId);
         Assert.True(pending.Payload!.Known);
+        Assert.True(pending.Payload.Pending);
 
+        gate.Set();
         await PrivilegedBridgeTransportTests.WaitFor(() => server.Journal.TryGet(result.RequestId, out var entry) && !entry.Pending);
         var recalled = await client.QueryOperationResultAsync(result.RequestId);
         Assert.False(recalled.Payload!.Pending);
@@ -300,7 +308,8 @@ public class PrivilegedBridgeBackendTests
     [Fact]
     public async Task AClientThatStopsWaitingIsToldTheChangeMayStillComplete()
     {
-        var tray = new FakeBridgeBackendServices { RestartDelay = TimeSpan.FromMilliseconds(1200) };
+        using var gate = new ManualResetEventSlim();
+        var tray = new FakeBridgeBackendServices { RestartGate = gate };
         var (server, _, pipe) = BridgeTestSupport.StartServer(tray);
         await using var _s = server;
         var client = BridgeTestSupport.Client(pipe);
@@ -310,6 +319,7 @@ public class PrivilegedBridgeBackendTests
         await PrivilegedBridgeTransportTests.WaitFor(() => tray.RestartCalls == 1);
         cancel.Cancel();
         var result = await call;
+        gate.Set();
 
         Assert.Equal(BridgeStatus.Cancelled, result.Status);
         Assert.Contains("may still complete", result.Message);
