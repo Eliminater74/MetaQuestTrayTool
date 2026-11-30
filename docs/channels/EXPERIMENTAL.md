@@ -12,7 +12,7 @@ on a system you depend on for a VR session you cannot interrupt.
 - Experimental releases are listed on the [releases page](https://github.com/Eliminater74/MetaQuestTrayTool/releases)
   with the **Pre-release** label and a tag such as `v1.3.0-experimental.1`. The Setup is
   `MetaQuestTrayTool-Setup-1.3.0-experimental.1.exe`, with its `.sha256.txt` checksum next to it.
-- **No Experimental release has been published yet.** This page will not link to one before it exists.
+- **Latest Experimental release: [v1.3.0-experimental.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.3.0-experimental.1)** (2026-11-29, the first one) — [installer](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.3.0-experimental.1/MetaQuestTrayTool-Setup-1.3.0-experimental.1.exe) · [SHA-256](https://github.com/Eliminater74/MetaQuestTrayTool/releases/download/v1.3.0-experimental.1/MetaQuestTrayTool-Setup-1.3.0-experimental.1.exe.sha256.txt). Read its **Known issues** before installing: monitor sleep and the update channels are not hardware-validated yet (HW-032, HW-033). GitHub has no "latest prerelease" link, so this page is updated with each Experimental release; all of them are on the releases page.
 - Files named `…-dev.exe`, or a version ending in `+dev…`, are local development builds, not releases.
 - Running an Experimental Setup installs over your existing Meta Quest Tray Tool (one app, not a second copy) and keeps
   your settings and profiles. Setup shows "(Experimental)" and a prerelease notice.
