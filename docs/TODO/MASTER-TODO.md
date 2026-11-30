@@ -6,11 +6,11 @@ Generated from the category files on 2026-11-25 and resynchronized after the Pha
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 200 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031; the Setup ADB fix added REL-008) |
+| Items tracked (category items + hardware validation requests) | 201 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031; the Setup ADB fix added REL-008; the SEC-015 hotfix added 1) |
 | Completed | 6 (GPU-005, TST-003, TST-004, TST-005, EXIT-004, HW-031) |
-| Open (anything not COMPLETED) | 194 |
-| Open by priority | P0: 3 · P1: 45 · P2: 63 · P3: 57 · P4: 26 |
-| Implemented with host tests, awaiting hardware or in-app confirmation | 44 (statuses ending "· HW pending") plus 15 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
+| Open (anything not COMPLETED) | 195 |
+| Open by priority | P0: 3 · P1: 45 · P2: 64 · P3: 57 · P4: 26 |
+| Implemented with host tests, awaiting hardware or in-app confirmation | 44 (statuses ending "· HW pending") plus 16 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
 | Needs physical hardware validation | 32 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, GPU-011, OVL-001); HW-030 is partially verified on the owner's Quest 3 |
 | P0 items | WIN-001 and INST-001 (duplicate main windows, abandoned single-instance mutex): fixed with automated tests; HW-029 confirms them in the running app. EXIT-004 (Exit hang) was confirmed fixed in the installed v1.2.1 (HW-031). No other critical defect open. |
 | Latest public release | **v1.2.2** stable (2026-11-29; v1.2.1 the same day), numeric with no suffix; REL-002 items 1–5 done, the in-app update end-to-end (REL-003 / HW-015) still to run. |
@@ -166,6 +166,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | SEC-003 | Validate names and values in `AdbService.SetProp` | P3 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-008 | Imported command lines and kill lists are inert until approved | P1 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-009 | Name-matched process termination requires identity | P2 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-015 | Start system programs by their full path (tray and Setup) | P2 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-004 | Redact custom command lines in logs and support bundles | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-005 | Authenticode signing of releases | P3 | BLOCKED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-006 | Keep ADB off the UI thread at startup | P3 | IMPLEMENTED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |

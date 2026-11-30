@@ -44,9 +44,17 @@ public static class PcTelemetry
         return metrics;
     }
 
-    public static string? TryQueryNvidiaSmi(string? fileName = "nvidia-smi", int timeoutMs = 2000)
+    public static string? TryQueryNvidiaSmi(string? fileName = null, int timeoutMs = 2000)
     {
-        if (!IsSafeExecutable(fileName))
+        // SEC-013: never by bare name. CreateProcess would also search the current directory and PATH (which can hold
+        // user folders) when the driver did not put nvidia-smi.exe into System32, and the tray may run elevated.
+        fileName ??= ResolveNvidiaSmi();
+        if (fileName is null)
+        {
+            return null;
+        }
+
+        if (!IsSafeExecutable(fileName) || !Path.IsPathFullyQualified(fileName))
         {
             throw new InvalidOperationException("The GPU probe executable was rejected.");
         }
@@ -90,6 +98,20 @@ public static class PcTelemetry
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// The NVIDIA driver's own copies only: System32 (current drivers) or Program Files\NVIDIA Corporation\NVSMI (older
+    /// drivers), both administrator-only folders. Null when neither exists: the GPU probe is then unavailable.
+    /// </summary>
+    internal static string? ResolveNvidiaSmi(string? systemDirectory = null, string? programFiles = null)
+    {
+        var candidates = new[]
+        {
+            Path.Combine(systemDirectory ?? Environment.SystemDirectory, "nvidia-smi.exe"),
+            Path.Combine(programFiles ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "NVIDIA Corporation", "NVSMI", "nvidia-smi.exe")
+        };
+        return candidates.FirstOrDefault(File.Exists);
     }
 
     internal static bool IsSafeExecutable(string? fileName)
