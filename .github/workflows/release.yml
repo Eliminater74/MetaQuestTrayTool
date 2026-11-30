@@ -283,9 +283,11 @@ jobs:
           if ($actual -ne $recorded) { throw "Installer changed between jobs: $actual vs $recorded." }
           gh release view $env:RELEASE_TAG --repo $env:REPOSITORY --json tagName 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) { throw "A release for $env:RELEASE_TAG appeared while this run was building. Nothing was changed." }
-          $drafts = gh api "repos/$env:REPOSITORY/releases?per_page=100" --jq "[.[] | select(.draft and .tag_name == \`"$env:RELEASE_TAG\`")] | length"
-          if ($LASTEXITCODE -ne 0) { throw "Could not list draft releases." }
-          if ([int]$drafts -gt 0) { throw "A draft release for $env:RELEASE_TAG already exists (an earlier run stopped before publishing). Review and delete it by hand, then run the workflow again." }
+          # Filtered in PowerShell: a quoted jq expression reaches gh with escaped quotes on the Linux runner.
+          $listing = gh api "repos/$env:REPOSITORY/releases?per_page=100"
+          if ($LASTEXITCODE -ne 0) { throw "Could not list releases (to look for a leftover draft)." }
+          $drafts = @(($listing | Out-String | ConvertFrom-Json) | Where-Object { $_.draft -and $_.tag_name -ceq $env:RELEASE_TAG }).Count
+          if ($drafts -gt 0) { throw "A draft release for $env:RELEASE_TAG already exists (an earlier run stopped before publishing). Review and delete it by hand, then run the workflow again." }
           $latest = gh api "repos/$env:REPOSITORY/releases/latest" --jq .tag_name 2>$null
           if ($LASTEXITCODE -ne 0) { $latest = '' }
           $global:LASTEXITCODE = 0
