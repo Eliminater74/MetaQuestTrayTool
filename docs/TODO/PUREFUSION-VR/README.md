@@ -19,6 +19,8 @@ Created 2026-11-28 (Phase 3). Part of the authoritative TODO system: items are l
 | [LINK-AUTOTUNE-DOCTOR.md](LINK-AUTOTUNE-DOCTOR.md) | PureFusion Link, AutoTune, PCVR Doctor (extends 11, 12 and 17) |
 | [SECURITY-LICENSING-DISTRIBUTION.md](SECURITY-LICENSING-DISTRIBUTION.md) | Entitlements, security, licensing and dependency policy, Steam / Meta / GitHub distribution, positioning |
 | [TESTING-AND-HARDWARE-ACCEPTANCE.md](TESTING-AND-HARDWARE-ACCEPTANCE.md) | Test strategy, measurement methodology, physical acceptance |
+| [AI-INTEGRATION.md](AI-INTEGRATION.md) | Optional Bring-Your-Own-Key AI: provider architecture, setup center, free-only mode and spending controls, local inference, hardware profile, validated recommendations, credentials and privacy (PFVR-026…PFVR-032; planning only) |
+| [HEADSET-RESOURCE-OPTIMIZATION.md](HEADSET-RESOURCE-OPTIMIZATION.md) | Read-only Headset Resource Analyzer and the temporary PCVR Resource Optimization Mode (PFVR-033, PFVR-034; planning only) |
 | [RESEARCH-SOURCES.md](RESEARCH-SOURCES.md) | Every source used, with date, version, licence, verified capability and evidence class |
 
 Topics the suggested structure listed separately (Lite/Full, budgets, dashboard, input, library, per-runtime files,
@@ -39,6 +41,9 @@ Fields that do not apply say so.
 
 ## Rules for this roadmap
 
+- Every module follows [../../RESOURCE-EFFICIENCY.md](../../RESOURCE-EFFICIENCY.md): nothing optional runs or loads
+  until used, one shared collector per telemetry source, heavy work in on-demand companion processes, no module gets
+  Administrator rights it does not need.
 - Do not let PureFusion planning displace MetaQuestTrayTool reliability or release work (Milestone 0 is the current
   product).
 - No entitlement bypass, no extraction of platform authentication, no redistribution of proprietary libraries, no

@@ -27,6 +27,7 @@ Nothing in this file has been run on a headset by the implementation agent. Host
 - Pyrowave SetValues for bitrate, chroma, wavelet, and resolution against a live dashboard at 127.0.0.1:8082. Confirm RestartSteamvr is not sent. Wired mode, automatic bitrate, and refresh writes are still unavailable.
 - Disconnect, reconnect, and reboot recovery. Properties that cannot be cleared without reboot must say so.
 - A game profile that names the already-active provider applies opted-in GPU level 7 only when the property is not already 7, and restores only the value that profile applied. A profile must not launch ALVR, Pyrowave, or SteamVR, and must not change the panel rate.
+- SEC-013 protected installation and elevation (HW-036) and module lifecycle / idle resources (HW-037): see their sections below.
 - An upgrade with `MetaQuestTrayTool.Overlay.exe` already running. The installer filter names that process. This audit did not run Setup over an existing installation, including a path that contains spaces.
 
 ## Phase 2 acceptance scripts (2026-11-28)
@@ -286,6 +287,45 @@ yet.
 | 6 | With Bridge Control open: sleep and resume the PC, then lock and unlock | Bridge Control reconnects by itself within a minute; no UAC prompt, no tray restart | Stays disconnected; errors faster than every 5 s |
 | 7 | Open the support bundle after steps 2–4 | *Privileged bridge* lists refused clients by reason without account names | Account names or SIDs in the bundle |
 
+
+## HW-036 — protected installation and elevation (SEC-013) (P2)
+
+Feature: the tray runs elevated only from a folder only administrators can change
+([INSTALLATION-SECURITY.md](../INSTALLATION-SECURITY.md)). Use a development or later Experimental build. Steps 1–3
+need no second install; 4–9 use a per-user install and are run only when the owner chooses to (they change the startup
+registration of that test install, never of the Program Files one unless stated). No headset needed. Not run yet.
+
+| Step | Action | Expected | Failure |
+| --- | --- | --- | --- |
+| 1 | With the normal all-users install, start the tray | Elevated as before; `app.log`: "Installation folder is protected … N files and folders checked in … ms" (record the time); hands-free start unchanged | Refused, or the check takes more than ~1 s |
+| 2 | Service & Startup: read the status line; create a support bundle | No SEC-013 warning; `summary.txt` has *Installation folder (SEC-013): … protected* | A warning for Program Files |
+| 3 | Copy the development build to a user folder (for example `Downloads\mqtt-test`), close the installed tray, start the copy | Runs **unelevated**, no UAC prompt; `app.log` explains; one tray notification "Administrator features are off" if hands-free elevation is on; Service & Startup shows the explanation; *Restart as Administrator* shows an information box | A UAC prompt; the copy runs elevated |
+| 4 | Right-click the copy → *Run as administrator* | Starts, logs "handed over to an unelevated copy", exits; the copy keeps running unelevated (Task Manager → Elevated = No); a task named `MetaQuestTrayTool` that starts the **Program Files** tray is left unchanged (`schtasks /Query /TN MetaQuestTrayTool /XML`) | Runs elevated; the Program Files task removed |
+| 5 | Same copy, started with `--dev-allow-unprotected-elevation` | Development build: may elevate for this run, logs that it is a development override; no logon task is created for it. (An official release would ignore the switch) | A task is registered; an official build honours the switch |
+| 6 | Install the build with Setup → *Install for me only* | Setup shows "Installing for this account only" before installing; the tray then runs unelevated as in step 3 | No page; elevated tray |
+| 7 | In that per-user install, with an elevated logon task that starts it (created by an older build, or by `schtasks` manually), sign out and in | At logon the tray starts elevated once, removes **that** task, keeps Start with Windows as the Startup entry (`HKCU\…\Run`), and continues unelevated; next logon starts unelevated without UAC | Task kept; loop of restarts; no tray after logon |
+| 8 | Update the per-user install with the next build (Setup or in-app) | Stays per-user and unelevated; settings, profiles and update channel kept | Second installation appears; settings lost |
+| 9 | Uninstall the per-user install, install for all users | Settings, profiles, Air Link Stability preset, update channel, ADB settings kept; hands-free elevation works again (tick *Start with Windows* again if it was on) | Settings lost; elevation still refused |
+| 10 | Tray Tool → *Exit*, then start the tray again normally from the Start menu | One tray; the UAC hand-over copy exits quickly (no ~4 s session-helper step in `app.log`), the elevated tray starts | Two trays; hand-over takes several seconds; OVRService stopped by the hand-over |
+
+Record: Windows build, whether the account is an administrator with UAC on, and the build.
+
+## HW-037 — module lifecycle and idle resources (P2)
+
+Feature: optional modules hold nothing until used; one shared PC telemetry collector; measured idle cost
+([RESOURCE-EFFICIENCY.md](../RESOURCE-EFFICIENCY.md#measurement-procedure)). Use the measurement procedure there and
+`scripts\Measure-TrayResources.ps1`. Steps 1–5 need no headset; 6 needs a PCVR session the owner starts. Not run yet.
+
+| Step | Action | Expected | Failure |
+| --- | --- | --- | --- |
+| 1 | Normal idle, window never opened, 30 min | Average CPU < 0.5 % of the machine; private memory and handles stable (record both, compare with the 2026-11-30 baseline) | Growth over the run; CPU above target |
+| 2 | Open Performance → *Start* monitoring; watch `app.log` | "PC telemetry activated (requested by Performance page)"; one `nvidia-smi` at a time (Task Manager Details) at the chosen interval | Two probes at once; probes faster than the interval |
+| 3 | *Pause* monitoring, or switch to another page | "PC telemetry released its resources"; no more `nvidia-smi` processes | Probes continue |
+| 4 | Run a 30-second benchmark while monitoring at 2 s | Benchmark completes; never two `nvidia-smi` at once | Overlapping probes; benchmark fails |
+| 5 | Start and stop monitoring 50 times, then idle 5 min | Handles and private memory return to within noise of step 1 | Continuing growth |
+| 6 | Active PCVR session, 30 min, window closed | Record CPU and memory; session undisturbed | Session impact; CPU above 1 % average |
+| 7 | Support bundle | `Module: PC telemetry: Inactive, no consumers, activated N time(s).` | Module missing; Active with no consumer |
+| 8 | Exit | Shutdown completes as before; no `nvidia-smi` left | Leftover process; slower exit |
 
 ## Unsupported or not claimed
 

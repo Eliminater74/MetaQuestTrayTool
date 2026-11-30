@@ -295,9 +295,11 @@ configuration or redirected through a junction.
 - **Steam's own folder is writable by standard users** (Steam's installer grants that), so registering SteamVR makes
   OpenXR applications load files users can modify — inherent to SteamVR and equally true when SteamVR registers
   itself; the policy registers it only as SteamVR's installer registered it, and says so.
-- **A per-user install** (Setup's "only for me" choice) puts the whole tray, including the elevated one, in a
-  user-writable folder; same-user code can replace it (tracked as SEC-013). The default per-machine install in Program
-  Files is assumed.
+- **The installation folder** must be administrator-only for any of this to hold: the backend's code and the client and
+  endpoint image checks rest on it. Since SEC-013 (2026-11-30) the tray refuses to run elevated — so the bridge serves
+  reads only — from a folder standard users can change (per-user install, copied or development build), except a
+  development build started with `--dev-allow-unprotected-elevation`
+  ([INSTALLATION-SECURITY.md](INSTALLATION-SECURITY.md)).
 
 No part of this design is claimed to be a certified or complete security boundary. The pipe ACL is one layer; the
 narrow allowlist is the main protection.
@@ -420,7 +422,7 @@ Self-reviews of the implemented bridge (not independent audits, not certificatio
 | C-5 | Low | The path checks refuse 8.3 short names, junctioned folders and cloud placeholders even when legitimate. | Fails closed with the reason; documented. |
 | C-6 | Low | `PreventDashLaunch` through the bridge can start SteamVR (as on the desktop) and, by the owner's desktop choice, set CoreChannel NO_UPDATES. | Confirmation; documented; CoreChannel itself is not writable through the bridge. |
 | C-7 | Low (fixed, diagnostics) | A client that opened a newly created instance and closed before the server waited on it (ERROR_NO_DATA) was reset silently and not counted as a refusal; found through an intermittent test failure under load. Nothing was ever accepted or sent. | Counted as `closed-before-preamble`; `AClientThatLeavesBeforeTheServerWaitsIsRecognized` reproduces the order deterministically. |
-| P-1 | Medium (pre-existing, recorded separately) | Setup's "only for me" option installs the elevated tray in a user-writable folder. | **SEC-013** (not changed here). |
+| P-1 | Medium (pre-existing) | Setup's "only for me" option installs the elevated tray in a user-writable folder. | **Fixed by SEC-013** (2026-11-30): no elevation from unprotected folders; see INSTALLATION-SECURITY.md. HW-036 pending. |
 | P-2 | Low (pre-existing) | The session helper pipe grants its user full control, so a same-user process could answer the elevated tray's launch requests (no impersonation since B-5). | Documented; launches are user-level. |
 
 Reviewed with no new finding: request replay and duplicate execution (journal per change, including stop);
@@ -489,3 +491,20 @@ Run only when you choose to, with no VR session and no game running (HW-034):
 4. Optionally: *Startup: Manual…* then *Startup: Automatic…* (check `services.msc` each time); *PreventDashLaunch: On…*
    then *Off…* if you use Air Link → SteamVR.
 5. Untick *Allow changes* again if you do not want to keep it on.
+
+### Installation and module review (2026-11-30)
+
+Self-review of SEC-013 and the module foundation against the bridge (not an independent audit):
+
+| ID | Severity | Finding | Resolution |
+| --- | --- | --- | --- |
+| D-1 | Medium (fixed) | P-1: elevated tray from user-writable folders. | SEC-013 gate; step-down; Setup page. |
+| D-2 | Medium (fixed) | Elevated code started `sc.exe`, `powercfg.exe` and `nvidia-smi` by bare name (current directory searched before System32; nvidia-smi could fall through to PATH); Setup did the same with `taskkill.exe` / `schtasks.exe`. | Full System32 / driver paths; source test. Stable / Beta still affected (SEC-015). |
+| D-3 | Low (fixed) | The current directory was in the elevated tray's DLL search order. | `SetDllDirectory("")` first; `DefaultDllImportSearchPaths(System32)`; current directory set to the app folder. |
+| D-4 | Low (open) | An elevated tray falls back to ADB from user folders if the bundled ADB is missing. | SEC-014. |
+| D-5 | Info | Optional modules (RES-004) run in the tray's process and therefore with its token. | Rule: a module that does not need Administrator must move to an unelevated companion before it loads third-party code; no third-party DLL is loaded into the elevated tray; AI and VR modules are planned unelevated and reach Administrator only through this allowlist (RESOURCE-EFFICIENCY.md). |
+| D-6 | Info | Module lifecycle races (concurrent acquire / release, release during activation, consumer callbacks). | Serialized transitions, callbacks outside the lock, 64-way parallel test; the telemetry hub's collector ignores a sample finished after its release. |
+
+Reviewed with no new finding: the SEC-011 / SEC-012 protections (unchanged; SEC-011's rules are now shared code, its
+tests unchanged and passing), same-user trust limits (unchanged), shutdown and cancellation of the new module host
+(released at exit in the watchers step, bounded by the shutdown watchdog), update and installer behaviour (Setup keeps its install mode).

@@ -6,15 +6,15 @@ Generated from the category files on 2026-11-25 and resynchronized after the Pha
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 215 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031; the Setup ADB fix added REL-008; automatic monitor sleep added 2: WIN-009, HW-032; the three-tier release channels added 4: REL-009, REL-010, REL-011, HW-033; the three-channel packaging pipeline added 2: REL-012, REL-013; the first Experimental release added REL-014; the privileged bridge added 4: SEC-010, SEC-011, SEC-012, HW-034; its second phase added 2: SEC-013, HW-035) |
+| Items tracked (category items + hardware validation requests) | 224 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031; the Setup ADB fix added REL-008; automatic monitor sleep added 2: WIN-009, HW-032; the three-tier release channels added 4: REL-009, REL-010, REL-011, HW-033; the three-channel packaging pipeline added 2: REL-012, REL-013; the first Experimental release added REL-014; the privileged bridge added 4: SEC-010, SEC-011, SEC-012, HW-034; its second phase added 2: SEC-013, HW-035; installation security and the modular foundation added 9: SEC-014, SEC-015, RES-004…RES-008, HW-036, HW-037) |
 | Completed | 9 (GPU-005, TST-003, TST-004, TST-005, EXIT-004, HW-031, REL-011, REL-013, REL-014) |
-| Open (anything not COMPLETED) | 206 |
-| Open by priority | P0: 3 · P1: 47 · P2: 73 · P3: 58 · P4: 25 (REL-006 moved from P4 to P2 when it was implemented) |
-| Implemented with host tests, awaiting hardware or in-app confirmation | 49 (statuses ending "· HW pending") plus 18 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
-| Needs physical hardware validation | 36 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, HW-032, HW-033, HW-034, HW-035, GPU-011, OVL-001); HW-030 is partially verified on the owner's Quest 3 |
+| Open (anything not COMPLETED) | 215 |
+| Open by priority | P0: 3 · P1: 47 · P2: 78 · P3: 62 · P4: 25 (REL-006 moved from P4 to P2 when it was implemented) |
+| Implemented with host tests, awaiting hardware or in-app confirmation | 52 (statuses ending "· HW pending") plus 18 `AUTOMATED TESTS PASSED` without a hardware dependency (and PERSIST-001, evidence needed) |
+| Needs physical hardware validation | 38 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, HW-032…HW-037, GPU-011, OVL-001); HW-030 is partially verified on the owner's Quest 3 |
 | P0 items | WIN-001 and INST-001 (duplicate main windows, abandoned single-instance mutex): fixed with automated tests; HW-029 confirms them in the running app. EXIT-004 (Exit hang) was confirmed fixed in the installed v1.2.1 (HW-031). No other critical defect open. |
 | Latest public release | **v1.2.2** stable (2026-11-29; v1.2.1 the same day), numeric with no suffix, GitHub Latest; REL-002 items 1–5 done, the in-app update end-to-end (REL-003 / HW-015) still to run. First Experimental prerelease: [v1.3.0-experimental.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.3.0-experimental.1) (2026-11-29). |
-| Release channels | Since 2026-11-29: Stable = `main` (default), Beta = `beta`, Experimental = `experimental` ([RELEASE-CHANNELS.md](../RELEASE-CHANNELS.md), [BRANCHING-STRATEGY.md](../BRANCHING-STRATEGY.md)). Unreleased work, including WIN-009, REL-006/010/012, the privileged bridge SEC-010 and SEC-011 / SEC-012, is on `experimental` only. The channel-aware release workflows (REL-009) are on all three branches (REL-011). |
+| Release channels | Since 2026-11-29: Stable = `main` (default), Beta = `beta`, Experimental = `experimental` ([RELEASE-CHANNELS.md](../RELEASE-CHANNELS.md), [BRANCHING-STRATEGY.md](../BRANCHING-STRATEGY.md)). Unreleased work, including WIN-009, REL-006/010/012, the privileged bridge SEC-010 and SEC-011 / SEC-012, SEC-013 and the module lifecycle (RES-004 / RES-005), is on `experimental` only. The coverage gate (TST-002) is on all three branches since 2026-11-30. The channel-aware release workflows (REL-009) are on all three branches (REL-011). |
 
 Audit findings and fixes: [01-AUDIT-FINDINGS.md](01-AUDIT-FINDINGS.md).
 
@@ -171,16 +171,23 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | SEC-010 | Privileged IPC bridge for unelevated clients (Bridge Control; PureFusion VR foundation; protocol 2) | P2 | AUTOMATED TESTS PASSED · HW pending (HW-034, HW-035) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-011 | One trust policy for every OpenXR runtime registration (desktop, automation, bridge) | P2 | AUTOMATED TESTS PASSED · HW pending (HW-035) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-012 | Overlay companion verifies the tray before sending its token; overlay pipe answers again | P3 | AUTOMATED TESTS PASSED · HW pending (OVL-001 / HW-014) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
-| SEC-013 | Per-user installation puts the elevated tray in a user-writable folder | P2 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-013 | Never run elevated from a user-writable installation; full System32 paths and DLL search hardening | P2 | AUTOMATED TESTS PASSED · HW pending (HW-036) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-014 | Elevated tray falls back to ADB from user folders | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-015 | Carry the SEC-013 program-path hardening to Stable and Beta | P2 | PROPOSED (owner authorization) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-004 | Redact custom command lines in logs and support bundles | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-005 | Authenticode signing of releases | P3 | BLOCKED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-006 | Keep ADB off the UI thread at startup | P3 | IMPLEMENTED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-007 | Dependency and supply-chain checks | P2 | IMPLEMENTED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
-| RES-001 | Measure idle CPU and memory | P2 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| RES-001 | Measure idle CPU and memory | P2 | IN PROGRESS (`experimental`; installed build measured, full runs pending) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | RES-002 | Process spawn budget | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | RES-003 | Long-session stability | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| RES-004 | On-demand module lifecycle | P2 | AUTOMATED TESTS PASSED · HW pending (HW-037) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| RES-005 | One shared collector per telemetry source (PC GPU first) | P2 | AUTOMATED TESTS PASSED · HW pending (HW-037) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| RES-006 | Idle handle-count drift | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| RES-007 | Application resource profiles (Minimal / Balanced / PCVR Performance / Full Experience) | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| RES-008 | Defer and share remaining startup and polling work | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | TST-001 | Promote the page layout scan to a committed test | P2 | READY FOR IMPLEMENTATION | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
-| TST-002 | Coverage floor | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| TST-002 | Coverage floor (required assemblies gate on all branches since 2026-11-30; floor still 8 %) | P3 | PLANNED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-003 | Thermal guard timing tests without sleeps | P3 | COMPLETED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-004 | Settings import end-to-end without touching %AppData% | P3 | COMPLETED (isolation) | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | TST-005 | WPF STA tests run in one non-parallel collection | P2 | COMPLETED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
@@ -261,13 +268,15 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-032 | Automatic monitor sleep during PCVR: sleep, wake, no loop, multi-monitor / USB adapter / virtual displays, desktop view in headset (WIN-009) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-033 | Update channels: default and persistence, prerelease opt-in, eligible offers per channel, in-app update keeps settings, no downgrade, channel change during download, no install during PCVR, GitHub Latest stays Stable (REL-006, REL-009) | P2 | HARDWARE VALIDATION REQUIRED (release-side steps 12, 13, 15 checked on GitHub 2026-11-29; in-app steps not run) | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-034 | Privileged bridge: unelevated Bridge Control, elevated backend verified, capability and status reads, owner-chosen OpenXR change with read-back, other-account refusal, lifecycle, SteamVR desktop and Meta Dash interaction, Observe Only and session refusals, update (SEC-010) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-036 | Protected installation and elevation: all-users stays elevated, user-folder and per-user installs run unelevated with an explanation, elevated start hands over, development switch, Setup page, logon task replaced, updates and move to all users keep settings (SEC-013) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-037 | Module lifecycle and idle resources: idle CPU and memory against targets, shared collector starts and stops with consumers, no overlapping probes, repeated cycles leave no growth, active-session measurement (RES-001, RES-004, RES-005) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-035 | Privileged bridge Windows boundaries: mixed-integrity tests elevated on the owner's PC, another account (fast user switching, Remote Desktop), a second PC, custom Steam folder trust, sleep / lock reconnect (SEC-010 to SEC-012) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-031 | Exit completes with the session helper running; helper started at an elevated start (EXIT-004, EXIT-005) | P0 | COMPLETED (owner's PC, installed v1.2.1, 2026-11-29) | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 
 ## PureFusion VR planning (PFVR-)
 
 Long-term architecture and research for PureFusion VR live in [PUREFUSION-VR/](PUREFUSION-VR/README.md):
-25 items (PFVR-001…PFVR-025) across milestones 0–13 in [PUREFUSION-VR/MASTER-ROADMAP.md](PUREFUSION-VR/MASTER-ROADMAP.md).
+34 items (PFVR-001…PFVR-034) across milestones 0–13 in [PUREFUSION-VR/MASTER-ROADMAP.md](PUREFUSION-VR/MASTER-ROADMAP.md), including the optional BYOK AI integration (PFVR-026…PFVR-032, [AI-INTEGRATION.md](PUREFUSION-VR/AI-INTEGRATION.md)) and the headset resource analyzer and optimization mode (PFVR-033, PFVR-034, [HEADSET-RESOURCE-OPTIMIZATION.md](PUREFUSION-VR/HEADSET-RESOURCE-OPTIMIZATION.md)). Resource rules for every module: [../RESOURCE-EFFICIENCY.md](../RESOURCE-EFFICIENCY.md).
 They are planning only (statuses RESEARCH, PLANNED or PROPOSED), are not counted in the summary above, and do not
 change the order of this roadmap: MetaQuestTrayTool reliability and the v1.2.1 release (PFVR-001 = Milestone 0)
 come first.
@@ -278,5 +287,6 @@ come first.
 1. Community hardware runs for HW-030 (Air Link Stability workaround preset, on the reporting system first), HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
 2. v1.2.2 is published; run REL-003 / HW-015 (install v1.2.0-beta.1 or v1.2.1, update in-app to v1.2.2) and REL-008's manual install over a running ADB server, and record the results.
 2a. `v1.3.0-experimental.1`, the first Experimental release, is published (prerelease; Latest stays v1.2.2). REL-014 (the release-workflow fix on `beta` and `main`) was completed on 2026-11-30. Next: HW-033 with real installs; `v1.3.0-experimental.2` will be the first Experimental-to-Experimental update test.
+2b. 2026-11-30: SEC-013 (installation security), the module lifecycle and shared telemetry foundation (RES-004, RES-005) and the resource-efficiency architecture are on `experimental` with automated tests; HW-036 and HW-037 are next. Then `v1.3.0-experimental.2` (owner authorization) and the first interactive SteamVR menu (PFVR-006).
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).
 

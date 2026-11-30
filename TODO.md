@@ -33,7 +33,11 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 - [x] Bridge protocol 2: OVRService start / stop / startup type and PreventDashLaunch behind the same opt-in, client status API, mixed-integrity test harness (SEC-010, 2026-11-30; on `experimental`).
 - [x] One trust policy for every OpenXR runtime registration (SEC-011) and a verified overlay endpoint, which also makes the overlay pipe answer again (SEC-012); automated tests, on `experimental`.
 - [ ] Hardware and Windows acceptance of the bridge: unelevated client, SteamVR desktop and Meta Dash interaction, real changes with read-back, lifecycle (HW-034); other account, other session, second PC, custom Steam folder (HW-035).
-- [ ] Decide how to handle a per-user installation running elevated (SEC-013).
+- [x] Per-user, portable and development installations never run elevated: refuse elevation and the elevated logon task from a folder standard users can change, hand an elevated start down to an unelevated copy, explain it in Setup and the tray; system programs by full System32 path (SEC-013, 2026-11-30; [docs/INSTALLATION-SECURITY.md](docs/INSTALLATION-SECURITY.md)). On `experimental`, not released.
+- [ ] Windows acceptance of SEC-013 (HW-036); carry the program-path hardening to Stable and Beta if the owner authorizes it (SEC-015).
+- [x] Resource-efficiency architecture, measured idle baseline of the installed tray, on-demand module lifecycle and one shared PC telemetry collector (RES-001 started, RES-004, RES-005; [docs/RESOURCE-EFFICIENCY.md](docs/RESOURCE-EFFICIENCY.md)). On `experimental`.
+- [ ] Full idle / session measurements and module acceptance (HW-037); handle-count drift (RES-006); resource profiles (RES-007); deferred startup probes and shared process snapshot (RES-008).
+- [x] Coverage gate requires every `src` project on all three branches (PR #36, TST-002).
 - [ ] Update-channel acceptance once an authorized prerelease exists (HW-033).
 
 - [ ] Post-fix physical regression validation from issue #4 and the open issue #11 bitrate report: verify 960 fixed bitrate, DBR enabled + DBRMax 960, OVRService restart and stream effects, Mobile ASW, legacy HUD/capture support, headset recording/download, performance sampling, reset live ADB defaults, experimental rendering props, and wireless/text actions on physical hardware.

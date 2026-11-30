@@ -215,6 +215,7 @@ These are **two different PCVR pipes**. This tray can push far more over **Quest
 - OTT-style sidebar: **Status** (default), Game Settings, Tray Tool, Power Options, Service & Startup, Log Window, Advanced, Quest Link, Headset, **VR Tools**, Info — plus Donate / About
 - Hover tooltips; close-to-tray; start minimized; hide from Alt+Tab; single-instance
 - **Hands-free Administrator mode** (on by default): one Windows approval, then elevated at logon so OpenXR / OVRService / profiles never need UAC in-headset. **SteamVR cannot click that elevated tray** (Air Link → SteamVR included) — use HotKeys, voice, and automation mid-session
+- **Administrator only from a protected install (on this branch, unreleased):** the tray runs elevated only when installed for all users (Program Files, the Setup default). Installed "for me only", copied to a user folder, or run from a build folder, it runs without Administrator rights and says why — any program could otherwise change its files and gain Administrator ([docs/INSTALLATION-SECURITY.md](docs/INSTALLATION-SECURITY.md))
 - Settings in `%AppData%\MetaQuestTrayTool\settings.json` (profiles in `profiles.json`) — durable flush + `.bak`/`.bak2` so a power cut does not wipe your options
 - **Unelevated control (Experimental, unreleased, on this branch):** Service & Startup → *Unelevated control* lets the tray's own unelevated programs read its status through a secured local pipe — the foundation for VR menus that SteamVR can click. First client: **Bridge Control** (*Open Bridge Control (unelevated)*). Read-only by default; *Allow changes* adds only the OpenXR runtime, OVRService start / stop / restart and startup type, and PreventDashLaunch — each confirmed where it can disturb anything and read back — refused during PCVR sessions, game profiles and Observe Only. Every OpenXR switch, from any part of the tray, now checks the runtime before registering it machine-wide. The tray's own windows still run elevated. Not hardware-tested yet ([docs/PRIVILEGED-BRIDGE.md](docs/PRIVILEGED-BRIDGE.md))
 
@@ -302,6 +303,8 @@ See [ROADMAP.md](ROADMAP.md) and [TODO.md](TODO.md) for history and remaining ho
 | [docs/media/README.md](docs/media/README.md) | Screenshots and demo video |
 | [docs/SECURITY.md](docs/SECURITY.md) | Update verification and local-data safety notes |
 | [docs/PRIVILEGED-BRIDGE.md](docs/PRIVILEGED-BRIDGE.md) | Privileged IPC bridge and Bridge Control (Experimental): architecture, allowlist, OpenXR trust policy, overlay endpoint, threat model, client API, migration inventory, reviews |
+| [docs/INSTALLATION-SECURITY.md](docs/INSTALLATION-SECURITY.md) | Why Administrator needs the all-users install (Experimental), per-user installs, moving to all users |
+| [docs/RESOURCE-EFFICIENCY.md](docs/RESOURCE-EFFICIENCY.md) | How the tray stays light: rules, measured baseline, module lifecycle, shared telemetry |
 | [docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md) | Stable / Beta / Experimental channels, version and tag rules, GitHub Latest |
 | [docs/channels/](docs/channels/) | Per-channel pages: [Stable](docs/channels/STABLE.md), [Beta](docs/channels/BETA.md), [Experimental](docs/channels/EXPERIMENTAL.md) |
 | [docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md) | `experimental` → `beta` → `main`, promotion and hotfix procedure |

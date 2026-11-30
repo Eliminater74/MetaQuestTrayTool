@@ -56,6 +56,10 @@ runtime dependencies, mandatory online services.
 
 ## Modular architecture requirements
 
+**Authoritative architecture since 2026-11-30:** [../../RESOURCE-EFFICIENCY.md](../../RESOURCE-EFFICIENCY.md)
+(rules, lifecycle, execution model, shared telemetry, resource profiles). Implemented on `experimental`: the on-demand
+module lifecycle (`OnDemandModuleHost`, RES-004) and the shared telemetry collector (RES-005).
+
 The Full edition must not cost more than Lite while its extra modules are unused. Mechanisms to evaluate:
 lazy initialization; on-demand module loading; optional modules in separate processes (crash and resource
 isolation, as `MetaQuestTrayTool.Overlay` already does for OpenVR); explicit component lifecycle with disposal;
@@ -119,6 +123,8 @@ add capture only on demand. Revisit after PFVR-009 measurements.
 ### PFVR-009 · Resource budgets and measurement methodology
 - **Priority / Status:** P2 · RESEARCH.
 - **Motivation:** "Lightweight" must be measured, not claimed.
+- **First measurement (2026-11-30, installed v1.3.0-experimental.1 tray, one PC):** 0.063 % average idle CPU,
+  138.7 MB private memory — see [../../RESOURCE-EFFICIENCY.md](../../RESOURCE-EFFICIENCY.md#measured-baseline).
 - **Provisional targets (not verified results, not acceptance thresholds yet):** idle CPU below 0.5 %; near-zero
   added GPU work while the dashboard is hidden; basic dashboard memory below ~100 MB and added VRAM below ~100 MB
   where practical; no background network traffic; minimal processes; no unneeded runtime starts; low pointer latency.

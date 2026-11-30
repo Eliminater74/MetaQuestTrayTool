@@ -13,6 +13,8 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
 | Overlay IPC | Current-user pipe ACL, 128-bit token via stdin, fixed-time compare, 1024-byte line limit, no elevation of the companion. Since SEC-012 (2026-11-30, `experimental`): NETWORK denied, Medium label, one persistent instance, client tokens checked, and the companion verifies the tray before sending the token. |
 | Privileged bridge (SEC-010, 2026-11-30) | Explicit SDDL, remote clients rejected, pre-created instances, token-based client identity, endpoint verification by clients, strict allowlist and parser, protocol 2 operations; self-reviews (phase 1 and 2) in [../PRIVILEGED-BRIDGE.md](../PRIVILEGED-BRIDGE.md#security-review). |
 | OpenXR runtime registration (SEC-011, 2026-11-30) | One trust policy for every HKLM `ActiveRuntime` write: sources by real key ACL, manifest and library path rules, no redirection, file and folder ACLs. |
+| Installation location and elevation (SEC-013, 2026-11-30) | The tray runs elevated only from a folder only administrators can change (same ACL rules as SEC-011); programs started by fixed name use full System32 paths; the current directory is out of the DLL search order. Design and audit: [../INSTALLATION-SECURITY.md](../INSTALLATION-SECURITY.md). |
+| Resource use (2026-11-30) | Watchers use shared idle cadences; optional modules hold nothing until used (RES-004); one shared PC collector (RES-005); baseline of the installed tray measured. [../RESOURCE-EFFICIENCY.md](../RESOURCE-EFFICIENCY.md). |
 | Updater | GitHub API over HTTPS, asset name derived from the tag, exact release-download path, size and SHA-256 from GitHub's asset digest, private temp directory, file lock until launch. Beta name fix in `ec2336e`. |
 | Recovery journals | Atomic replace with `.bak`; corrupt or unsafe files fail closed and are left in place. |
 | Settings import | Now untrusted: experimental opt-ins off and a review of command-capable content (SEC-002). |
@@ -165,22 +167,74 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
 - **Limits:** a same-user process can read the token from either process's memory; the commands it protects are
   harmless. Physical SteamVR overlay acceptance remains OVL-001 / HW-014.
 
-### SEC-013 · Per-user installation puts the elevated tray in a user-writable folder
-- **Priority / Status:** P2 · PLANNED (pre-existing; phase 2 review finding P-1, Medium)
-- **Description:** Setup's "only for me" choice installs into the user's profile, so the executable the elevated logon
-  task and the UAC-approved start run — and the bridge's client and endpoint image checks — are writable by any
-  same-user program, which could replace them and gain Administrator at the next start.
-- **Implementation:** decide with the owner: refuse elevation (and the elevated logon task) from a user-writable
-  install folder with an explanation, or offer per-machine installation only when elevation is enabled; never change
-  ACLs automatically.
-- **Acceptance:** the tray never runs elevated from a folder a standard user can modify, or the user is told plainly
-  and chooses it.
+### SEC-013 · Never run elevated from a user-writable installation
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · HW pending (HW-036) · on `experimental` (not released)
+- **Description (pre-existing; phase 2 review finding P-1, Medium):** the elevated tray and its elevated logon task ran
+  `MetaQuestTrayTool.exe` and loaded its runtime, assemblies and native libraries (some lazily) from wherever it was
+  installed. From Setup's "Install for me only" folder, a copied portable build or a development build, any program
+  running as the user could replace them and gain Administrator at the next start or inside the running tray. The audit
+  also found programs started by bare name from elevated code — `sc.exe`, `powercfg.exe` (tray), `taskkill.exe`,
+  `schtasks.exe` (Setup) and `nvidia-smi` (tray, could fall through to PATH) — which CreateProcess also looks for in the
+  current directory, and the current directory in the DLL search order.
+- **Decision (made in this task, within the owner's brief):** keep the per-user installation as a legitimate
+  **unelevated** install instead of removing it; refuse elevation and the elevated logon task from any unprotected
+  folder; step an elevated start down to an unelevated copy; explain it in Setup and in the tray. No ACL is changed, no
+  service is added, the whole application is not moved.
+- **Implementation:** `InstallLocationTrustPolicy` (`Services/InstallationTrust.cs`) over the SEC-011 rules now shared
+  as `FileSystemProtection`: real owners and DACLs of every file and folder in the installation and every folder above
+  it, no junction or symbolic link on or inside the path, resolved path equal to the requested one, local fixed drive,
+  entry limit; unreadable means not protected. `ElevationLocationGate`: protected → unchanged; otherwise no UAC request,
+  no logon task, *Restart as Administrator* refused with the reason, an elevated start removes the logon task only if
+  it starts this executable, keeps Start with Windows as the standard Startup entry and hands over to an unelevated copy
+  before anything starts (still elevated afterwards = no lower token exists, for example UAC off: keeps running without
+  the task). Development builds may run elevated for one run with `--dev-allow-unprotected-elevation` (never the logon
+  task); official releases ignore it. Both start-up hand-overs exit without the exit sequence. Hardening: full System32
+  paths, nvidia-smi only from the driver's folders, `SetDllDirectory("")`, the tray's current directory set to its
+  folder, `DefaultDllImportSearchPaths(System32)` on the tray and the bridge. Setup: `{sys}\…` for every program it runs
+  and a page for "Install for me only". Service & Startup, System info and the support bundle show the verdict.
+- **Measured (read-only, owner's PC):** the installed all-users folder is protected (692 entries, 112 ms); the repository
+  and development build folders on `I:\` are not (Everyone can re-permission folders in `I:\`).
+- **Tests:** `InstallationTrustTests` (fake trees for per-user installs, one writable DLL, add-file right, writable
+  ancestor, misleading "Program Files" names, junctions on and inside the path, redirection, UNC / removable / relative
+  paths, unreadable ACLs, entry limit, inherit-only and deny entries, early stop; every gate combination; refusals before
+  any registry or schtasks write; task ownership; start-up ordering; System32-only imports and no bare program names
+  by source scan; nvidia-smi resolution; a real user folder and a real junction; a read-only report of this machine),
+  `InstallerScriptTests` (System32 paths, no `Permissions:`, the per-user page).
+- **Acceptance:** the tray never runs elevated from a folder a standard user can modify (except the explicit
+  development switch), and the user is told why; HW-036 passes. **Not resolved for Stable / Beta:** see SEC-015.
+- **Files:** `Services/InstallationTrust.cs`, `Services/FileSystemProtection.cs`, `Services/ProcessHardening.cs`,
+  `Services/StartupRegistrationService.cs`, `Services/StartupUiHelper.cs`, `Services/UnelevatedProcessLauncher.cs`,
+  `Services/OpenXrRuntimeTrust.cs`, `Services/OculusRuntimeService.cs`, `Services/PowerPlanService.cs`,
+  `Services/Advanced/PcTelemetry.cs`, `App.xaml.cs`, `AssemblyInfo.cs`, `MetaQuestTrayTool.Bridge/AssemblyInfo.cs`,
+  `installer/MetaQuestTrayTool.iss`. Design: [../INSTALLATION-SECURITY.md](../INSTALLATION-SECURITY.md).
+
+### SEC-014 · Elevated tray falls back to ADB from user folders
+- **Priority / Status:** P3 · PLANNED (found in the SEC-013 audit; Low)
+- **Description:** `AdbService` uses the bundled `platform-tools\adb.exe`, and only when it is missing falls back to the
+  Android SDK or SideQuest folders under the user profile, which the user can change. In a protected installation the
+  bundled file cannot be removed without Administrator, so this is defense in depth.
+- **Implementation:** while elevated, use only the bundled ADB (or a protected location) and say so when it is
+  missing; keep the fallback for unelevated runs.
+- **Acceptance:** an elevated tray never starts an `adb.exe` from a folder a standard user can change.
+
+### SEC-015 · Carry the SEC-013 program-path hardening to Stable and Beta
+- **Priority / Status:** P2 · PROPOSED (needs the owner's authorization for a hotfix or promotion)
+- **Description:** v1.2.2 and `main` / `beta` still start `sc.exe`, `powercfg.exe`, `nvidia-smi` (tray) and
+  `taskkill.exe`, `schtasks.exe` (elevated Setup) by bare name. The fixes are small and independent of the rest of
+  SEC-013 (commits `62287d4` for Setup, part of `d116b19` and `22a0b5a` for the tray).
+- **Acceptance:** the owner decides; if authorized, a `hotfix/*` branch from `main` with those changes and their tests,
+  merged forward into `beta` and `experimental`.
 
 ## Resource use (tray runs all day)
 
 ### RES-001 · Measure idle CPU and memory
-- **Priority / Status:** P2 · PLANNED
+- **Priority / Status:** P2 · IN PROGRESS (on `experimental`; first measurement done, full runs pending)
 - **Description:** Measure idle CPU % and working set over 30 minutes with the main window closed, with and without a PCVR session, and record the numbers in this file. Watchers are `DispatcherTimer`s with idle cadences (`IdleCadence`); verify none spins faster than its documented interval.
+- **Done (2026-11-30):** source audit — no watcher runs faster than its cadence; `scripts/Measure-TrayResources.ps1`
+  (read-only sampler); 3-minute sample of the owner's running v1.3.0-experimental.1 tray (Ryzen 7 5700X, RTX 4070 SUPER,
+  no SteamVR): **0.063 % average CPU of the machine (peak 0.505 %), 138.7 MB private, 198 MB working set, 23–26
+  threads**; session helper 0 % CPU, 16 MB. Full table and method: [../RESOURCE-EFFICIENCY.md](../RESOURCE-EFFICIENCY.md#measured-baseline).
+- **Remaining:** 30-minute runs with and without a PCVR session, main window open/closed, the current build (HW-037).
 - **Acceptance:** Idle CPU < 0.5 % average on a mid-range PC; no working-set growth over 8 hours.
 
 ### RES-002 · Process spawn budget
@@ -190,3 +244,47 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
 ### RES-003 · Long-session stability
 - **Priority / Status:** P3 · PLANNED
 - **Description:** 8-hour soak with Link sessions starting and stopping every 20 minutes. Check handle count, GDI objects, timers, and log file size.
+
+### RES-004 · On-demand module lifecycle
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · on `experimental` (not released)
+- **Description:** optional modules hold nothing until a consumer needs them and release everything when the last one
+  leaves. `OnDemandModuleHost` / `IOnDemandModule` / `ModuleRegistry` (`Services/Modules/OnDemandModule.cs`): lease-counted
+  activation, Disabled, Suspended, Faulted with delayed retry, Unavailable, single instance, serialized transitions,
+  events outside the lock, release at exit, `Module:` lines in the support bundle. No plugin loading, no DI container.
+- **Tests:** `ModuleLifecycleTests`. **Hardware:** HW-037 (repeated activation does not grow resources).
+- **Design:** [../RESOURCE-EFFICIENCY.md](../RESOURCE-EFFICIENCY.md#module-lifecycle).
+
+### RES-005 · One shared collector per telemetry source
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED (first source) · on `experimental` (not released)
+- **Description:** `SharedTelemetryHub` (`Services/Modules/SharedTelemetryHub.cs`), first instance `App.Telemetry` (PC GPU
+  through nvidia-smi): no subscribers → nothing runs; one timer at the shortest requested interval (1–60 s); one sample
+  at a time; bounded history; one-off readers reuse recent results. The Performance page and the benchmark use it
+  instead of their own nvidia-smi probes.
+- **Remaining:** headset ADB telemetry, SteamVR frame timing, status pages and future consumers (VR menus, Doctor,
+  analyzer, AI) on shared collectors.
+- **Tests:** `ModuleLifecycleTests` (hub part). **Not measured:** the saving (by construction only).
+
+### RES-006 · Idle handle-count drift
+- **Priority / Status:** P3 · PLANNED (observed 2026-11-30)
+- **Description:** the installed v1.3.0-experimental.1 tray's handle count rose from 1,230 to ~1,380 over ~35 idle
+  minutes while private memory stayed flat. Every process-snapshot site disposes its `Process` objects; the cause is
+  unknown (handles may be released only at a later GC). Not claimed as a leak.
+- **Implementation:** handle-type breakdown of the running tray (Sysinternals Handle, elevated, by the owner) at start
+  and after 8 h (RES-003); fix what grows.
+- **Acceptance:** no continuing handle growth over 8 hours idle.
+
+### RES-007 · Application resource profiles
+- **Priority / Status:** P3 · PLANNED (mechanism exists, not exposed)
+- **Description:** Minimal, Balanced, PCVR Performance and Full Experience profiles for the tray's own resources
+  ([../RESOURCE-EFFICIENCY.md](../RESOURCE-EFFICIENCY.md#application-resource-profiles-planned)). Built on RES-004
+  (`Enabled`, leases, `Suspend`). No UI until at least the VR menu and one analysis module use the lifecycle.
+- **Acceptance:** each profile's effect measured (HW-037); essential safety and session functions never suspended.
+
+### RES-008 · Defer and share remaining startup and polling work
+- **Priority / Status:** P3 · PLANNED
+- **Description:** from the 2026-11-30 audit: run the two Oculus Debug Tool CLI probes (headset list, ASW mode; log
+  only, up to 8 s each, on the UI thread before the tray icon) after the tray is responsive, once a review shows they
+  cannot overlap the baseline's ODT commands; one shared process snapshot for the watchers that each list processes
+  (with PFVR-002); release the hidden main window after a long idle period (needs a single-window design review,
+  WIN-001); start the session helper on first use instead of at startup.
+- **Acceptance:** time to tray icon and idle wake-ups measured before and after (HW-037).

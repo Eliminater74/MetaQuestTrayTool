@@ -54,6 +54,15 @@ Cross-cutting from Milestone 1 on: PFVR-020 (security and entitlements), PFVR-02
 | PFVR-023 | Product positioning (provisional) | P4 | PROPOSED | [SECURITY-LICENSING-DISTRIBUTION](SECURITY-LICENSING-DISTRIBUTION.md) |
 | PFVR-024 | Testing and hardware acceptance | P2 | PLANNED | [TESTING-AND-HARDWARE-ACCEPTANCE](TESTING-AND-HARDWARE-ACCEPTANCE.md) |
 | PFVR-025 | Incremental project organization | P3 | PROPOSED | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
+| PFVR-026 | Optional AI: provider-independent BYOK architecture | P3 | PLANNED | [AI-INTEGRATION](AI-INTEGRATION.md) |
+| PFVR-027 | AI Provider Setup Center and provider catalog | P3 | PLANNED | [AI-INTEGRATION](AI-INTEGRATION.md) |
+| PFVR-028 | AI free-only mode and spending controls | P3 | PLANNED | [AI-INTEGRATION](AI-INTEGRATION.md) |
+| PFVR-029 | Local and LAN AI inference | P4 | RESEARCH | [AI-INTEGRATION](AI-INTEGRATION.md) |
+| PFVR-030 | Hardware and performance profile (works without AI) | P3 | PLANNED | [AI-INTEGRATION](AI-INTEGRATION.md) |
+| PFVR-031 | AI-assisted optimization through deterministic validation | P4 | RESEARCH | [AI-INTEGRATION](AI-INTEGRATION.md) |
+| PFVR-032 | AI credentials and privacy | P2 | PLANNED | [AI-INTEGRATION](AI-INTEGRATION.md) |
+| PFVR-033 | Headset Resource Analyzer (read-only) | P3 | PLANNED | [HEADSET-RESOURCE-OPTIMIZATION](HEADSET-RESOURCE-OPTIMIZATION.md) |
+| PFVR-034 | PCVR Resource Optimization Mode (temporary, validated allowlist) | P4 | RESEARCH | [HEADSET-RESOURCE-OPTIMIZATION](HEADSET-RESOURCE-OPTIMIZATION.md) |
 
 ## What Phase 3 already delivered toward Milestones 0–1
 
@@ -68,3 +77,14 @@ None of this is accepted on hardware yet (HW-019…HW-024).
 ## Delivered after Phase 3 toward Milestones 3 and 6 (on `experimental`, unreleased)
 
 - Privileged IPC bridge between unelevated clients and the elevated tray, with the unelevated Bridge Control window (SEC-010, [PRIVILEGED-BRIDGE.md](../../PRIVILEGED-BRIDGE.md)) — the backend a SteamVR (PFVR-006) or Meta (PFVR-011) menu will call. Phase 2 (2026-11-30) added protocol 2 (OVRService start / stop / startup type, PreventDashLaunch), the `BridgeSnapshot` / `BridgeStatusMonitor` client API that tells a menu what it may offer and why, the shared OpenXR trust policy (SEC-011), a verified overlay companion endpoint that the SteamVR overlay host can build on (SEC-012), and a mixed-integrity test harness. No menu, renderer or headset component exists; HW-034 and HW-035 (including SteamVR desktop and Meta Dash interaction) have not been run. No PFVR item changes status.
+
+## Delivered on 2026-11-30 toward every milestone (on `experimental`, unreleased)
+
+- **Installation security (SEC-013, [../../INSTALLATION-SECURITY.md](../../INSTALLATION-SECURITY.md)):** the elevated
+  backend that every VR menu will call through the bridge runs only from an administrator-only folder.
+- **Resource-efficiency architecture ([../../RESOURCE-EFFICIENCY.md](../../RESOURCE-EFFICIENCY.md)):** permanent rules,
+  an audit and a measured baseline of the tray, the on-demand module lifecycle (RES-004) and one shared telemetry
+  collector per source (RES-005) — the mechanism PFVR-009, PFVR-010 and PFVR-014 need. Application resource profiles
+  are designed (RES-007), not exposed.
+- **Future plans recorded:** optional BYOK AI (PFVR-026…PFVR-032) and the headset resource analyzer and optimization
+  mode (PFVR-033, PFVR-034). No PFVR item changes status; no menu, renderer or AI code exists.

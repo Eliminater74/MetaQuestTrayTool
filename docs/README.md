@@ -16,6 +16,10 @@
 | [media/README.md](media/README.md) | Screenshots and demo video |
 | [SECURITY.md](SECURITY.md) | Update verification, local-data privacy, and device/process safety |
 | [PRIVILEGED-BRIDGE.md](PRIVILEGED-BRIDGE.md) | **Privileged IPC bridge** (SEC-010, Experimental): unelevated clients and the elevated tray, privilege classification, protocol 2, allowlist, OpenXR trust policy (SEC-011), overlay endpoint (SEC-012), threat model, client API, migration inventory, security reviews, HW-034 / HW-035 |
+| [INSTALLATION-SECURITY.md](INSTALLATION-SECURITY.md) | **Installation security** (SEC-013, Experimental): the tray runs elevated only from an administrator-only folder; audit, per-user and development builds, migration, limits, HW-036 |
+| [RESOURCE-EFFICIENCY.md](RESOURCE-EFFICIENCY.md) | **Resource efficiency and modular architecture** — permanent rules, audit and measured baseline, targets, measurement procedure, module lifecycle, companion processes, shared telemetry, resource profiles, HW-037 |
+| [TODO/PUREFUSION-VR/AI-INTEGRATION.md](TODO/PUREFUSION-VR/AI-INTEGRATION.md) | Future optional BYOK AI (planning only, nothing implemented) |
+| [TODO/PUREFUSION-VR/HEADSET-RESOURCE-OPTIMIZATION.md](TODO/PUREFUSION-VR/HEADSET-RESOURCE-OPTIMIZATION.md) | Future Headset Resource Analyzer and PCVR Resource Optimization Mode (planning only) |
 | [RELEASE-CHANNELS.md](RELEASE-CHANNELS.md) | **Release channels** — Stable / Beta / Experimental, version and tag rules, version ordering, GitHub Latest, eligibility |
 | [BRANCHING-STRATEGY.md](BRANCHING-STRATEGY.md) | **Branches** — `main` (Stable), `beta`, `experimental`; promotion, hotfix propagation, recovery, protection recommendations |
 | [UPDATE-SYSTEM.md](UPDATE-SYSTEM.md) | **In-app updater** — channel setting, release discovery, verification, install safeguards, older updaters, downgrades |
