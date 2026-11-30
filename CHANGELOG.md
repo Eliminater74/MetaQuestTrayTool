@@ -14,6 +14,9 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 - Installers built outside the Release workflow are development builds: their product version ends in `+dev…` and the Setup file in `-dev.exe`, so they cannot pass for a published release.
 - Releases are uploaded as drafts and published only after the installer and its checksum are verified on GitHub, so the in-app updater never sees a release with missing assets.
 
+### Fixed
+- Release workflow: the publish step's check for a leftover draft could not run on GitHub's Linux runner (a quoted filter reached `gh` with escaped quotes). It stopped the first publish run of v1.3.0-experimental.1 on the `experimental` branch before anything was created; the release list is now filtered in PowerShell. No published release was affected.
+
 ## [1.2.2] - 2026-11-29
 
 **Stable maintenance release.** Installing by hand over an existing copy works again, and v1.2.1's Exit fix is now confirmed on hardware. The in-app updaters in v1.1.37, v1.2.0-beta.1 and v1.2.1 offer this version; settings and profiles are kept. Everything in [1.2.1] below still applies, including its known issues.
