@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -34,19 +35,25 @@ internal static class RestrictedProcessLauncher
         }
 
         var pins = new List<GCHandle>();
+        IntPtr PinBytes(byte[] bytes)
+        {
+            var handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+            pins.Add(handle);
+            return handle.AddrOfPinnedObject();
+        }
+
         IntPtr Pin(SecurityIdentifier sid)
         {
             var bytes = new byte[sid.BinaryLength];
             sid.GetBinaryForm(bytes, 0);
-            var handle = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-            pins.Add(handle);
-            return handle.AddrOfPinnedObject();
+            return PinBytes(bytes);
         }
 
         try
         {
             var disable = new[] { new SidAndAttributes { Sid = Pin(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)) } };
             var user = WindowsIdentity.GetCurrent().User!;
+            var logon = LogonSid(own);
             // The logon SID is needed for write access to the window station and desktop, without which user32 cannot
             // initialize in the child (STATUS_DLL_INIT_FAILED).
             var restrict = shape == ProbeToken.WriteRestricted
@@ -54,7 +61,7 @@ internal static class RestrictedProcessLauncher
                 {
                     new SidAndAttributes { Sid = Pin(user) },
                     new SidAndAttributes { Sid = Pin(new SecurityIdentifier(WellKnownSidType.WorldSid, null)) },
-                    new SidAndAttributes { Sid = Pin(LogonSid(own)) }
+                    new SidAndAttributes { Sid = Pin(logon) }
                 }
                 : null;
             var flags = DisableMaxPrivilege | (shape == ProbeToken.WriteRestricted ? WriteRestricted : 0);
@@ -88,7 +95,26 @@ internal static class RestrictedProcessLauncher
                     Marshal.FreeHGlobal(labelBuffer);
                 }
 
-                return Start(reduced, executable, arguments, timeout);
+                // An elevated parent's token has Administrators as owner and a default DACL of Administrators and SYSTEM.
+                // With Administrators deny-only the child could not own or open the objects it creates itself, and fails
+                // to initialize (STATUS_DLL_INIT_FAILED). Give it the owner and default DACL of a UAC-filtered token.
+                SetPointer(reduced, TokenOwner, Pin(user), "TokenOwner");
+                var dacl = new RawAcl(GenericAcl.AclRevision, 3);
+                dacl.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, GenericAll, user, false, null));
+                dacl.InsertAce(1, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, GenericAll, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), false, null));
+                dacl.InsertAce(2, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, GenericReadExecute, logon, false, null));
+                var daclBytes = new byte[dacl.BinaryLength];
+                dacl.GetBinaryForm(daclBytes, 0);
+                SetPointer(reduced, TokenDefaultDacl, PinBytes(daclBytes), "TokenDefaultDacl");
+
+                var result = Start(reduced, executable, arguments, timeout);
+                if (result.ExitCode == StatusDllInitFailed)
+                {
+                    throw new InvalidOperationException(
+                        $"The {shape} probe could not initialize (STATUS_DLL_INIT_FAILED). Parent: {Describe(own)}. {DescribeDesktop()}");
+                }
+
+                return result;
             }
         }
         finally
@@ -132,8 +158,108 @@ internal static class RestrictedProcessLauncher
         }
     }
 
+    /// <summary>Sets a token information class whose structure is a single pointer (TOKEN_OWNER, TOKEN_DEFAULT_DACL).</summary>
+    private static void SetPointer(SafeAccessTokenHandle token, int informationClass, IntPtr value, string name)
+    {
+        var buffer = Marshal.AllocHGlobal(IntPtr.Size);
+        try
+        {
+            Marshal.WriteIntPtr(buffer, value);
+            if (!SetTokenInformation(token, informationClass, buffer, IntPtr.Size))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error(), $"SetTokenInformation({name})");
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    /// <summary>Owner and default DACL of a token, for the failure message only.</summary>
+    private static string Describe(SafeAccessTokenHandle token)
+    {
+        try
+        {
+            var owner = ReadPointerClass(token, TokenOwner, p => new SecurityIdentifier(p).Value);
+            var dacl = ReadPointerClass(token, TokenDefaultDacl, p =>
+            {
+                var bytes = new byte[(ushort)Marshal.ReadInt16(p, 2)];
+                Marshal.Copy(p, bytes, 0, bytes.Length);
+                return new RawSecurityDescriptor(ControlFlags.DiscretionaryAclPresent, null, null, null, new RawAcl(bytes, 0))
+                    .GetSddlForm(AccessControlSections.Access);
+            });
+            return $"owner {owner}, default DACL {dacl}";
+        }
+        catch (Exception ex) when (ex is Win32Exception or ArgumentException)
+        {
+            return "token unreadable: " + ex.Message;
+        }
+    }
+
+    private static string ReadPointerClass(SafeAccessTokenHandle token, int informationClass, Func<IntPtr, string> read)
+    {
+        _ = GetTokenInformation(token, informationClass, IntPtr.Zero, 0, out var length);
+        var buffer = Marshal.AllocHGlobal(Math.Max(length, IntPtr.Size));
+        try
+        {
+            if (!GetTokenInformation(token, informationClass, buffer, length, out _))
+            {
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            }
+
+            var value = Marshal.ReadIntPtr(buffer);
+            return value == IntPtr.Zero ? "(none)" : read(value);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    /// <summary>The window station and desktop the child inherits, with their security, for the failure message only.</summary>
+    private static string DescribeDesktop()
+    {
+        var parts = new List<string> { "session " + System.Diagnostics.Process.GetCurrentProcess().SessionId };
+        foreach (var (label, handle) in new[] { ("window station", GetProcessWindowStation()), ("desktop", GetThreadDesktop(GetCurrentThreadId())) })
+        {
+            if (handle == IntPtr.Zero)
+            {
+                parts.Add(label + " unknown");
+                continue;
+            }
+
+            var name = new StringBuilder(256);
+            _ = GetUserObjectInformation(handle, UoiName, name, name.Capacity * 2, out _);
+            uint requested = 0x1 | 0x4 | 0x10; // owner, DACL, label
+            _ = GetUserObjectSecurity(handle, ref requested, null, 0, out var needed);
+            var descriptor = new byte[Math.Max(needed, 1)];
+            var sddl = GetUserObjectSecurity(handle, ref requested, descriptor, (uint)descriptor.Length, out _)
+                ? new RawSecurityDescriptor(descriptor, 0).GetSddlForm(AccessControlSections.All)
+                : "unreadable (Win32 " + Marshal.GetLastWin32Error() + ")";
+            parts.Add($"{label} {name}: {sddl}");
+        }
+
+        return string.Join("; ", parts);
+    }
+
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool GetTokenInformation(SafeAccessTokenHandle token, int informationClass, IntPtr information, int length, out int returnLength);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr GetProcessWindowStation();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr GetThreadDesktop(uint threadId);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode, EntryPoint = "GetUserObjectInformationW")]
+    private static extern bool GetUserObjectInformation(IntPtr handle, int index, StringBuilder info, int length, out int needed);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetUserObjectSecurity(IntPtr handle, ref uint requested, byte[]? descriptor, uint length, out uint needed);
 
     private static (int ExitCode, string Output) Start(SafeAccessTokenHandle token, string executable, string arguments, TimeSpan timeout)
     {
@@ -194,6 +320,12 @@ internal static class RestrictedProcessLauncher
     private const uint WriteRestricted = 0x8;
     private const uint SeGroupIntegrity = 0x20;
     private const int TokenIntegrityLevel = 25;
+    private const int TokenOwner = 4;
+    private const int TokenDefaultDacl = 6;
+    private const int GenericAll = 0x10000000;
+    private const int GenericReadExecute = unchecked((int)0xA0000000);
+    private const int StatusDllInitFailed = unchecked((int)0xC0000142);
+    private const int UoiName = 2;
     private const uint HandleFlagInherit = 0x1;
     private const int StartfUseStdHandles = 0x100;
     private const uint CreateNoWindow = 0x08000000;
