@@ -23,6 +23,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\MetaQuestTrayTool\MetaQuestTrayTool.csproj" />
     <ProjectReference Include="..\..\src\MetaQuestTrayTool.Overlay\MetaQuestTrayTool.Overlay.csproj" />
+    <!-- Built first, not referenced: the mixed-integrity tests start it as a separate, reduced-token process. -->
+    <ProjectReference Include="..\MetaQuestTrayTool.BridgeProbe\MetaQuestTrayTool.BridgeProbe.csproj" ReferenceOutputAssembly="false" />
     <EmbeddedResource Include="..\..\src\MetaQuestTrayTool\Views\HotKeysWindow.xaml" LogicalName="HotKeysLayout.xaml" />
     <EmbeddedResource Include="..\..\src\MetaQuestTrayTool\Views\Pages\PowerOptionsPage.xaml" LogicalName="PowerOptionsLayout.xaml" />
     <EmbeddedResource Include="..\..\src\MetaQuestTrayTool\Views\Pages\TrayToolPage.xaml" LogicalName="TrayToolLayout.xaml" />

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Test-only bridge client (SEC-010 mixed-integrity harness). The test suite starts it as a separate process with a
+    reduced token (filtered Medium, Low integrity, write-restricted) to check real Windows enforcement across processes.
+    It is never packaged or shipped.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MetaQuestTrayTool.Bridge\MetaQuestTrayTool.Bridge.csproj" />
+  </ItemGroup>
+
+</Project>

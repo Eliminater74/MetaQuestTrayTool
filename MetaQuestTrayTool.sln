@@ -14,6 +14,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MetaQuestTrayTool.Overlay",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MetaQuestTrayTool.Bridge", "src\MetaQuestTrayTool.Bridge\MetaQuestTrayTool.Bridge.csproj", "{46F81E8A-8FB4-4CE5-BA06-D62AEC7839FB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MetaQuestTrayTool.BridgeProbe", "tests\MetaQuestTrayTool.BridgeProbe\MetaQuestTrayTool.BridgeProbe.csproj", "{5A3AB9EF-A35F-4730-A400-6D978B854B1C}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -36,6 +38,10 @@ Global
 		{46F81E8A-8FB4-4CE5-BA06-D62AEC7839FB}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{46F81E8A-8FB4-4CE5-BA06-D62AEC7839FB}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{46F81E8A-8FB4-4CE5-BA06-D62AEC7839FB}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5A3AB9EF-A35F-4730-A400-6D978B854B1C}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5A3AB9EF-A35F-4730-A400-6D978B854B1C}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5A3AB9EF-A35F-4730-A400-6D978B854B1C}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5A3AB9EF-A35F-4730-A400-6D978B854B1C}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -44,5 +50,6 @@ Global
 		{CF6936CC-0A06-40F8-8889-F2C9C7C040F9} = {F308F965-B54A-4F92-9AF9-508ECD3015BC}
 		{752D67BA-D30C-4629-863F-D46EECA7F615} = {62E8F2CA-29E3-4360-AEBA-75EE03165C2B}
 		{46F81E8A-8FB4-4CE5-BA06-D62AEC7839FB} = {62E8F2CA-29E3-4360-AEBA-75EE03165C2B}
+		{5A3AB9EF-A35F-4730-A400-6D978B854B1C} = {F308F965-B54A-4F92-9AF9-508ECD3015BC}
 	EndGlobalSection
 EndGlobal
