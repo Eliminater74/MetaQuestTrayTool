@@ -84,6 +84,9 @@ public static class ReleaseChannels
         _ => "Unknown"
     };
 
+    /// <summary>Indefinite article for a channel name in a sentence: "an Experimental build", "a Beta build".</summary>
+    public static string Article(ReleaseChannel channel) => channel == ReleaseChannel.Experimental ? "an" : "a";
+
     /// <summary>Label shown in the update channel selector.</summary>
     public static string OptionLabel(ReleaseChannel channel) => channel == ReleaseChannel.Stable
         ? "Stable (Recommended)"

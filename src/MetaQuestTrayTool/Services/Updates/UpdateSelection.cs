@@ -143,8 +143,8 @@ public static class UpdateSelector
         ArgumentNullException.ThrowIfNull(installed);
         if (!ReleaseChannels.IsEligible(selectedNow, release.Channel))
         {
-            reason = $"Your update channel is now {ReleaseChannels.DisplayName(selectedNow)}, and {release.Tag} is a "
-                     + $"{ReleaseChannels.DisplayName(release.Channel)} build, so it was not installed.";
+            reason = $"Your update channel is now {ReleaseChannels.DisplayName(selectedNow)}, and {release.Tag} is "
+                     + $"{ReleaseChannels.Article(release.Channel)} {ReleaseChannels.DisplayName(release.Channel)} build, so it was not installed.";
             return false;
         }
 

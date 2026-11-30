@@ -203,7 +203,10 @@ public class ReleaseChannelEligibilityTests
         // The user switched back to Stable while the Beta installer downloaded.
         Assert.False(UpdateSelector.MayInstall(build, ReleaseChannel.Stable, beta, out var reason));
         Assert.Contains("Stable", reason);
-        Assert.Contains("v1.3.0-beta.1", reason);
+        Assert.Contains("v1.3.0-beta.1 is a Beta build", reason);
+        ReleaseVersion.TryParse("1.3.0-experimental.1", out var experimental);
+        Assert.False(UpdateSelector.MayInstall(build, ReleaseChannel.Beta, experimental, out var experimentalReason));
+        Assert.Contains("v1.3.0-experimental.1 is an Experimental build", experimentalReason);
     }
 
     [Fact]

@@ -53,6 +53,7 @@ public class InstalledChannelOfferTests
 
         var fromBeta = UpdateChannelPresenter.OfferInstalledChannel(Build("1.3.0-experimental.2"), ReleaseChannel.Beta, ReleaseChannel.Experimental);
         Assert.Contains("(v1.3.0-beta.1 or later)", fromBeta);
+        Assert.Contains("v1.3.0-experimental.2, an Experimental build,", fromBeta);
     }
 
     [Fact]

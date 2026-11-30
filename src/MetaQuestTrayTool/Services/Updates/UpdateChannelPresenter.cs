@@ -62,7 +62,7 @@ public static class UpdateChannelPresenter
         var next = installed.Version is { } version
             ? new ReleaseVersion(version.Major, version.Minor, version.Patch, selected, selected == ReleaseChannel.Stable ? 0 : 1).Tag
             : "the next release";
-        return $"This PC runs Meta Quest Tray Tool v{installed.Label}, a {name} build, but your update channel is {current}.\n\n"
+        return $"This PC runs Meta Quest Tray Tool v{installed.Label}, {ReleaseChannels.Article(offered)} {name} build, but your update channel is {current}.\n\n"
                + $"On {current}, Check for updates will not offer newer {name} builds; it offers only the next {current} release "
                + $"that is newer than this one ({next} or later).\n\n"
                + $"Switch the update channel to {name}?\n\n"
