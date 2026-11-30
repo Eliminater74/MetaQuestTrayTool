@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using MetaQuestTrayTool.Services;
+using MetaQuestTrayTool.Services.Bridge;
 
 namespace MetaQuestTrayTool.Views.Pages;
 
@@ -20,6 +21,10 @@ public partial class ServiceStartupPage : System.Windows.Controls.UserControl, I
         App.Instance.Oculus.Refresh();
         StartAsAdminBox.IsChecked = App.Instance.Settings.Current.AutomaticElevation;
         ElevationStatusText.Text = App.Instance.StartupRegistration.DescribeStatus();
+        BridgeEnabledBox.IsChecked = App.Instance.Settings.Current.Bridge.Enabled;
+        BridgeAllowChangesBox.IsChecked = App.Instance.Settings.Current.Bridge.AllowChanges;
+        BridgeAllowChangesBox.IsEnabled = App.Instance.Settings.Current.Bridge.Enabled;
+        BridgeStatusText.Text = App.Instance.Bridge.IsListening ? "Bridge listening." : "Bridge not listening.";
         var service = App.Instance.Settings.Current.Service;
         StartOnToolBox.IsChecked = service.StartServiceWhenToolStarts;
         StopOnExitBox.IsChecked = service.StopServiceWhenToolExits;
@@ -112,6 +117,37 @@ public partial class ServiceStartupPage : System.Windows.Controls.UserControl, I
 
     private void RestartElevated_Click(object sender, RoutedEventArgs e) =>
         StartupUiHelper.TryRestartElevated(Window.GetWindow(this));
+
+    /// <summary>SEC-010: saves the bridge choice, then starts or stops the endpoint off the UI thread.</summary>
+    private async void Bridge_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading || !IsLoaded)
+        {
+            return;
+        }
+
+        var bridge = App.Instance.Settings.Current.Bridge;
+        bridge.Enabled = BridgeEnabledBox.IsChecked == true;
+        bridge.AllowChanges = bridge.Enabled && BridgeAllowChangesBox.IsChecked == true;
+        _loading = true;
+        BridgeAllowChangesBox.IsChecked = bridge.AllowChanges;
+        BridgeAllowChangesBox.IsEnabled = bridge.Enabled;
+        _loading = false;
+        App.Instance.Settings.Save();
+        App.Instance.Log.Info($"Privileged bridge settings changed on Service & Startup: serve status {bridge.Enabled}, allow changes {bridge.AllowChanges}.");
+        BridgeStatusText.Text = "Applying…";
+        var summary = await Task.Run(() => App.Instance.Bridge.ApplySettings());
+        App.Instance.Log.Info(summary);
+        BridgeStatusText.Text = summary;
+    }
+
+    private async void OpenBridgeControl_Click(object sender, RoutedEventArgs e)
+    {
+        BridgeStatusText.Text = "Opening Bridge Control…";
+        var summary = await Task.Run(BridgeClientMode.Launch);
+        App.Instance.Log.Info(summary);
+        BridgeStatusText.Text = summary;
+    }
 
     private void Start_Click(object sender, RoutedEventArgs e) => Run(App.Instance.Oculus.Start);
     private void Stop_Click(object sender, RoutedEventArgs e) => Run(App.Instance.Oculus.Stop);
@@ -383,6 +419,10 @@ public partial class ServiceStartupPage : System.Windows.Controls.UserControl, I
             _loading = true;
             StartAsAdminBox.IsChecked = settings.AutomaticElevation;
             ElevationStatusText.Text = App.Instance.StartupRegistration.DescribeStatus();
+        BridgeEnabledBox.IsChecked = App.Instance.Settings.Current.Bridge.Enabled;
+        BridgeAllowChangesBox.IsChecked = App.Instance.Settings.Current.Bridge.AllowChanges;
+        BridgeAllowChangesBox.IsEnabled = App.Instance.Settings.Current.Bridge.Enabled;
+        BridgeStatusText.Text = App.Instance.Bridge.IsListening ? "Bridge listening." : "Bridge not listening.";
             _loading = false;
         }
 

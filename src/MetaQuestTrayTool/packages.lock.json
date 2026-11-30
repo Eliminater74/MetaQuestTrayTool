@@ -110,6 +110,9 @@
         "type": "Transitive",
         "resolved": "4.7.0",
         "contentHash": "ojD0PX0XhneCsUbAZVKdb7h/70vyYMDYs85lwEI+LngEONe/17A0cFaRFqZU+sOEidcVswYWikYOQ9PPfjlbtQ=="
+      },
+      "metaquesttraytool.bridge": {
+        "type": "Project"
       }
     },
     "net8.0-windows7.0/win-x64": {

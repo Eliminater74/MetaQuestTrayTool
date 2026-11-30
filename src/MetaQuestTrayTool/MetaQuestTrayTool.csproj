@@ -27,6 +27,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\MetaQuestTrayTool.Bridge\MetaQuestTrayTool.Bridge.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Resource Include="Resources\Icons\App.ico" />
     <Resource Include="Resources\Icons\app-icon.png" />
   </ItemGroup>

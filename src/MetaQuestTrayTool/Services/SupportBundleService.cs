@@ -144,6 +144,7 @@ public sealed class SupportBundleService
         text.AppendLine($"Voice enabled: {settings.Voice.Enabled}");
         text.AppendLine($"Update channel: {ReleaseChannels.DisplayName(settings.Tray?.SelectedUpdateChannel ?? ReleaseChannels.Default)}");
         text.AppendLine($"Check for updates on start: {settings.Tray?.CheckForUpdatesOnStart ?? true}");
+        text.AppendLine($"Privileged bridge: serve status {settings.Bridge.Enabled}, allow changes {settings.Bridge.AllowChanges}");
         text.AppendLine($"Update check interval: {settings.Tray?.AutoUpdateCheckInterval ?? UpdateCheckInterval.Weekly}");
         return text.ToString().TrimEnd();
     }
@@ -195,6 +196,18 @@ public sealed class SupportBundleService
         text.AppendLine($"  Service status: {_app.Oculus.ServiceStatus}");
         text.AppendLine($"  Runtime server: {_app.Oculus.RuntimeServerPath ?? "not found"}");
         text.AppendLine($"  Debug Tool CLI: {_app.Oculus.DebugToolCliPath ?? "not found"}");
+        text.AppendLine();
+
+        // SEC-010: which side of the privilege boundary a problem is on (frontend, bridge, backend, Windows).
+        try
+        {
+            text.AppendLine(_app.Bridge.Describe().TrimEnd());
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
+        {
+            text.AppendLine("Privileged bridge: report unavailable (" + ex.GetType().Name + ")");
+        }
+
         text.AppendLine();
 
         if (snapshot is not null)

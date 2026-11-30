@@ -6,6 +6,7 @@ using System.Threading;
 using System.Windows;
 using MetaQuestTrayTool.Models;
 using MetaQuestTrayTool.Services;
+using MetaQuestTrayTool.Services.Bridge;
 using MetaQuestTrayTool.Tray;
 using MetaQuestTrayTool.Views.Pages;
 
@@ -24,6 +25,8 @@ public partial class App : System.Windows.Application
     private CancellationTokenSource? _showShellCts;
     private bool _pendingShowShell;
     private bool _isSessionHelper;
+    private bool _isBridgeClient;
+    private Mutex? _bridgeClientMutex;
     private bool _allowExitCleanup;
     private readonly UserExitRouter _userExit = new();
     private readonly MetaLinkExitCoordinator _metaExit = new();
@@ -83,6 +86,9 @@ public partial class App : System.Windows.Application
     public SessionFlightRecorder SessionTrace { get; }
     public PcvrProfileLifecycle PcvrProfiles { get; } = new();
 
+    /// <summary>Privileged IPC bridge for unelevated clients (SEC-010); hosted only by the main tray instance.</summary>
+    public PrivilegedBridgeHost Bridge { get; }
+
     public ProcessWatcherService? ProcessWatcher => _processWatcher;
     public PowerWatchService? PowerWatch => _powerWatcher;
     public AudioSwitchWatcher? AudioWatch => _audioWatcher;
@@ -136,6 +142,7 @@ public partial class App : System.Windows.Application
         SessionTrace = new SessionFlightRecorder(Log, SessionFlightRecorder.DefaultFilePath);
         SessionFlightRecorder.Current = SessionTrace;
         Automation = new AutomationPolicy(message => Log.Info(message));
+        Bridge = new PrivilegedBridgeHost(this);
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -150,6 +157,26 @@ public partial class App : System.Windows.Application
             LogService.ProcessTag = $"session helper pid {Environment.ProcessId}";
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             SessionHelperHost.Attach(this, e.Args);
+            return;
+        }
+
+        if (BridgeClientMode.IsClientProcess(e.Args))
+        {
+            // SEC-010 demonstration client: a window and a bridge client only. No single-instance lock, no services,
+            // no watchers, no elevation, no HDR, no settings writes.
+            _isBridgeClient = true;
+            LogService.ProcessTag = $"bridge control pid {Environment.ProcessId}";
+            if (!BridgeClientMode.TryTakeClientSlot(out _bridgeClientMutex))
+            {
+                Shutdown();
+                return;
+            }
+
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            var bridgeWindow = new Views.BridgeControlWindow();
+            MainWindow = bridgeWindow;
+            bridgeWindow.Show();
+            Log.Info($"Bridge Control started ({(UnelevatedProcessLauncher.IsCurrentProcessElevated() ? "elevated — meant to run unelevated" : "unelevated")}).");
             return;
         }
 
@@ -381,6 +408,9 @@ public partial class App : System.Windows.Application
 
         _dashToSteamVr = DashToSteamVr;
         _dashToSteamVr.Start();
+
+        // SEC-010: the endpoint is created after every service it reports on exists, and stopped first at exit.
+        Log.Info(Bridge.Start());
         if (UnelevatedProcessLauncher.IsCurrentProcessElevated())
         {
             _ = Task.Run(() =>
@@ -652,6 +682,22 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (_isBridgeClient)
+        {
+            try
+            {
+                _bridgeClientMutex?.ReleaseMutex();
+            }
+            catch (ApplicationException)
+            {
+                // not owned
+            }
+
+            _bridgeClientMutex?.Dispose();
+            base.OnExit(e);
+            return;
+        }
+
         if (!_allowExitCleanup)
         {
             Log.Info($"Second tray instance exiting without cleanup (code {e.ApplicationExitCode}); the running tray keeps working.");
@@ -675,6 +721,15 @@ public partial class App : System.Windows.Application
         // 1. Block new automatic work before restoring anything: no SteamVR arming, recovery or stops, no session
         //    events, no resume restarts. A running OVRService link-drop recovery is cancelled and awaited (bounded):
         //    it restores the service itself, and the process must not end while it does.
+        // 0. No new requests from unelevated clients; a running one gets a bounded wait (it refuses new changes
+        //    as soon as IsShuttingDown is set).
+        watchdog.Step("stop the privileged bridge", TimeSpan.FromSeconds(15));
+        var bridgeStop = Bridge.Stop(TimeSpan.FromSeconds(5));
+        if (!string.IsNullOrWhiteSpace(bridgeStop))
+        {
+            Log.Info(bridgeStop);
+        }
+
         watchdog.Step("stop SteamVR exit recovery", TimeSpan.FromSeconds(30));
         var drain = _dashToSteamVr?.ShutdownAndDrain(TimeSpan.FromSeconds(20));
         if (!string.IsNullOrWhiteSpace(drain))
@@ -1272,7 +1327,7 @@ public partial class App : System.Windows.Application
         if (!assessment.Allowed)
         {
             Log.Info($"OVRService restart ({reason}) not performed — {assessment.Message}");
-            return new OvrServiceRestartOutcome(false, false, assessment.Message);
+            return new OvrServiceRestartOutcome(false, false, assessment.Message, Attempted: false);
         }
 
         var restartSummary = Oculus.Restart();

@@ -106,6 +106,15 @@ public sealed class AppSettings
     /// <summary>PCVR Display Management (automatic monitor sleep). Off by default.</summary>
     public DisplaySleepSettings DisplaySleep { get; set; } = new();
     public HeadsetSettings Headset { get; set; } = new();
+
+    /// <summary>Privileged IPC bridge for unelevated clients (Experimental). Read-only by default.</summary>
+    public PrivilegedBridgeSettings Bridge
+    {
+        get => _bridge;
+        set => _bridge = value ?? new();
+    }
+
+    private PrivilegedBridgeSettings _bridge = new();
     private CustomCommandSet _customCommands = new();
     public CustomCommandSet CustomCommands
     {

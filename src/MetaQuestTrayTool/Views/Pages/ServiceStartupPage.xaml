@@ -22,6 +22,21 @@
       </StackPanel>
       <TextBlock x:Name="ElevationStatusText" Margin="0,0,0,16" FontWeight="SemiBold" TextWrapping="Wrap"/>
 
+      <TextBlock Text="Unelevated control (privileged bridge, Experimental)" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,8"/>
+      <TextBlock Style="{StaticResource PageHintStyle}"
+                 Text="Lets this tray's own unelevated programs (Bridge Control today, VR menus later) read its status through a secured local pipe, so SteamVR and other unelevated desktop tools can interact with them. Only programs running as you, in this Windows session, from this tray's folder are accepted. Changes are limited to the OpenXR runtime and a confirmed OVRService restart, are refused during a VR session, a game profile or Observe Only, and are off until you allow them."/>
+      <CheckBox x:Name="BridgeEnabledBox" Content="Serve status to unelevated clients"
+                ToolTip="Read-only: backend status, capabilities, OVRService status, OpenXR runtime and stored Link values."
+                Checked="Bridge_Changed" Unchecked="Bridge_Changed"/>
+      <CheckBox x:Name="BridgeAllowChangesBox" Content="Allow changes from unelevated clients (OpenXR runtime, confirmed OVRService restart)"
+                ToolTip="Any program running as your Windows user from this folder could then ask for these changes. The tray still refuses them during a VR session, a game profile or Observe Only, and never accepts this choice from an imported backup."
+                Checked="Bridge_Changed" Unchecked="Bridge_Changed"/>
+      <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+        <Button Content="Open Bridge Control (unelevated)" Style="{StaticResource GhostButtonStyle}" Click="OpenBridgeControl_Click"
+                ToolTip="Open the unelevated Bridge Control window as your normal user. It never starts the tray and never asks for elevation."/>
+      </StackPanel>
+      <TextBlock x:Name="BridgeStatusText" Margin="0,0,0,16" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}"/>
+
       <TextBlock Text="Oculus Service" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,8"/>
       <WrapPanel>
         <Button x:Name="StartButton" Content="Start" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,8" Click="Start_Click"

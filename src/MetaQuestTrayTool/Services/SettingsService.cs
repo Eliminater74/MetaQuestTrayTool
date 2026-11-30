@@ -625,10 +625,29 @@ public sealed class SettingsService
             }
 
             settings.Tray.InstalledChannelOfferShownFor = current.Tray?.InstalledChannelOfferShownFor;
+
+            // SEC-010: who may talk to the elevated tray is a per-PC security choice, never taken from a backup.
+            var localBridge = current.Bridge ?? new PrivilegedBridgeSettings();
+            if (settings.Bridge.Enabled != localBridge.Enabled || settings.Bridge.AllowChanges != localBridge.AllowChanges)
+            {
+                keptLocal.Add("unelevated control (privileged bridge)");
+            }
+
+            settings.Bridge = new PrivilegedBridgeSettings { Enabled = localBridge.Enabled, AllowChanges = localBridge.AllowChanges };
         }
-        else if (settings.Tray.NormalizeUpdateChannel() is { } unknownChannel)
+        else
         {
-            corrected.Add($"Tray.UpdateChannel '{Shorten(unknownChannel)}' is not Stable, Beta or Experimental and was reset to Stable");
+            if (settings.Tray.NormalizeUpdateChannel() is { } unknownChannel)
+            {
+                corrected.Add($"Tray.UpdateChannel '{Shorten(unknownChannel)}' is not Stable, Beta or Experimental and was reset to Stable");
+            }
+
+            // No local settings to keep: an imported file still cannot opt this PC into bridge changes.
+            if (settings.Bridge.AllowChanges)
+            {
+                settings.Bridge.AllowChanges = false;
+                disabled.Add("changes from unelevated clients (privileged bridge)");
+            }
         }
 
         return new SettingsImportReview

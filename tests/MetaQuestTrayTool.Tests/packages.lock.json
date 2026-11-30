@@ -202,10 +202,14 @@
       "metaquesttraytool": {
         "type": "Project",
         "dependencies": {
+          "MetaQuestTrayTool.Bridge": "[1.3.0-experimental.1, )",
           "NAudio": "[2.2.1, )",
           "System.ServiceProcess.ServiceController": "[8.0.1, )",
           "System.Speech": "[8.0.0, )"
         }
+      },
+      "metaquesttraytool.bridge": {
+        "type": "Project"
       },
       "metaquesttraytool.overlay": {
         "type": "Project"

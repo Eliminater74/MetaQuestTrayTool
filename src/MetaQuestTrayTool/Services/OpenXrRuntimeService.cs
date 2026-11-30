@@ -66,6 +66,14 @@ public sealed class OpenXrRuntimeService
 
     public bool IsAvailable(OpenXrRuntimeKind kind) => !string.IsNullOrWhiteSpace(ResolveJson(kind, RegistryView.Registry64));
 
+    /// <summary>
+    /// SEC-010: whether <paramref name="kind"/> can be found through administrator-controlled sources only (HKLM
+    /// AvailableRuntimes and the vendors' default install paths), never through HKCU. The privileged bridge uses only
+    /// these, so a same-user program cannot steer which runtime JSON the elevated tray registers machine-wide.
+    /// </summary>
+    public bool IsAvailableFromAdministratorSources(OpenXrRuntimeKind kind) =>
+        !string.IsNullOrWhiteSpace(ResolveJson(kind, RegistryView.Registry64, includeUserConfiguredPaths: false));
+
     public string Set(OpenXrRuntimeKind kind) => SetResult(kind).Summary;
 
     /// <summary>
@@ -96,22 +104,30 @@ public sealed class OpenXrRuntimeService
         return matches;
     }
 
-    public ProfileStepResult SetResult(OpenXrRuntimeKind kind)
+    public ProfileStepResult SetResult(OpenXrRuntimeKind kind) => SetResult(kind, includeUserConfiguredPaths: true);
+
+    /// <summary>
+    /// Writes the active runtime. With <paramref name="includeUserConfiguredPaths"/> false (the privileged bridge,
+    /// SEC-010) the runtime JSON comes only from administrator-controlled sources; the HKCU Steam path is not used.
+    /// </summary>
+    public ProfileStepResult SetResult(OpenXrRuntimeKind kind, bool includeUserConfiguredPaths)
     {
         if (kind is OpenXrRuntimeKind.Inherit)
         {
             return new("OpenXR", ProfileStepStatus.Skipped, "OpenXR inherit - no registry change.");
         }
 
-        var json64 = ResolveJson(kind, RegistryView.Registry64);
+        var json64 = ResolveJson(kind, RegistryView.Registry64, includeUserConfiguredPaths);
         if (string.IsNullOrWhiteSpace(json64) || !File.Exists(json64))
         {
             return new("OpenXR", ProfileStepStatus.Failed, kind == OpenXrRuntimeKind.SteamVr
-                ? "SteamVR OpenXR JSON was not found. Install SteamVR."
+                ? includeUserConfiguredPaths
+                    ? "SteamVR OpenXR JSON was not found. Install SteamVR."
+                    : "SteamVR's OpenXR JSON is not registered under HKLM AvailableRuntimes or in the default Steam folder, so the bridge did not change it. Use the tray's own OpenXR menu."
                 : "Meta OpenXR JSON was not found. Install the Meta Quest / Oculus PC software.");
         }
 
-        var json32 = ResolveJson(kind, RegistryView.Registry32);
+        var json32 = ResolveJson(kind, RegistryView.Registry32, includeUserConfiguredPaths);
         if (string.IsNullOrWhiteSpace(json32) || !File.Exists(json32))
         {
             json32 = null;
@@ -193,9 +209,9 @@ public sealed class OpenXrRuntimeService
         return OpenXrRuntimeKind.Inherit;
     }
 
-    private string? ResolveJson(OpenXrRuntimeKind kind, RegistryView view)
+    private string? ResolveJson(OpenXrRuntimeKind kind, RegistryView view, bool includeUserConfiguredPaths = true)
     {
-        foreach (var candidate in EnumerateCandidates(kind, view))
+        foreach (var candidate in EnumerateCandidates(kind, view, includeUserConfiguredPaths))
         {
             if (File.Exists(candidate))
             {
@@ -206,7 +222,7 @@ public sealed class OpenXrRuntimeService
         return null;
     }
 
-    private IEnumerable<string> EnumerateCandidates(OpenXrRuntimeKind kind, RegistryView view)
+    internal IEnumerable<string> EnumerateCandidates(OpenXrRuntimeKind kind, RegistryView view, bool includeUserConfiguredPaths = true)
     {
         foreach (var registered in ReadAvailableRuntimes(view))
         {
@@ -237,7 +253,9 @@ public sealed class OpenXrRuntimeService
         }
         else if (kind == OpenXrRuntimeKind.SteamVr && view == RegistryView.Registry64)
         {
-            var steam = new SteamLibraryService().DetectSteamRoot();
+            // HKCU\Software\Valve\Steam SteamPath is writable by any program of this user: never a source for the
+            // privileged bridge (includeUserConfiguredPaths false).
+            var steam = includeUserConfiguredPaths ? new SteamLibraryService().DetectSteamRoot() : null;
             if (!string.IsNullOrWhiteSpace(steam))
             {
                 yield return Path.Combine(steam, "steamapps", "common", "SteamVR", "steamxr_win64.json");

@@ -42,7 +42,8 @@ public sealed record OvrServiceRestartAssessment(OvrServiceRestartAvailability A
 
 /// <param name="Restarted">OVRService was restarted (or started) and reported Running.</param>
 /// <param name="RegistryVerified">After the restart, the Link registry still matched the saved globals.</param>
-public sealed record OvrServiceRestartOutcome(bool Restarted, bool RegistryVerified, string Summary);
+/// <param name="Attempted">False when the restart guard refused, so nothing was done (SEC-010 reports this distinctly).</param>
+public sealed record OvrServiceRestartOutcome(bool Restarted, bool RegistryVerified, string Summary, bool Attempted = true);
 
 /// <summary>
 /// Inputs for the OVRService restart guard. Gathered by the app; kept as plain values so the guard is testable.
