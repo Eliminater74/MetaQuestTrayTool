@@ -53,6 +53,15 @@ and planning files are branch-specific ([docs/BRANCHING-STRATEGY.md](docs/BRANCH
 Each version's release notes are its own `## [<version>]` section in `CHANGELOG.md`; Beta and Experimental sections
 need `### Known issues` ([docs/RELEASE-CHANNELS.md](docs/RELEASE-CHANNELS.md#changelog-and-release-notes)).
 
+## Resources and privileges
+
+The tray runs all day next to VR games: **large feature set, small resource footprint.** Every change follows the rules
+in `CLAUDE.md` ("Resources and privileges"): nothing optional runs or loads until it is used and it releases everything
+when it stops; one shared collector per telemetry source; bounded histories and caches; heavy work (VR rendering,
+capture, local AI) in on-demand companion processes; resource claims measured, not assumed; optional features
+unelevated, and elevated code never starts programs by bare name or loads third-party DLLs. Architecture and the
+measurement procedure: `docs/RESOURCE-EFFICIENCY.md` on the `experimental` branch.
+
 ## Scratch files
 
 Never delete files with wildcards or recursive cleanups in `TEMP\`, `artifacts\`, `publish\`, `dist\` or anywhere
