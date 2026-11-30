@@ -124,9 +124,29 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: no
 Type: filesandordirs; Name: "{app}"
 
 [Code]
+// SEC-013: every program Setup runs is named by its full System32 path. Setup runs elevated, and a bare name would be
+// searched in the current directory (often Downloads) before System32.
+
 function InitializeSetup(): Boolean;
 begin
   Result := True;
+end;
+
+// SEC-013: "Install for me only" puts the program in a folder this Windows account can change, so the tray never runs
+// as Administrator from there (it refuses elevation and the elevated logon task itself). Say so before installing.
+procedure InitializeWizard();
+begin
+  if not IsAdminInstallMode then
+    CreateOutputMsgPage(wpInfoBefore,
+      'Installing for this account only',
+      'Administrator features need the all-users installation.',
+      'You chose to install Meta Quest Tray Tool for your account only. It goes into a folder your account can change,' + #13#10 +
+      'so the tray will run without Administrator rights: it will not ask for Administrator at start and will not' + #13#10 +
+      'create the elevated logon task. Everything that needs no Administrator rights works as usual.' + #13#10#13#10 +
+      'Not available in this installation: switching the OpenXR runtime, starting, stopping or restarting OVRService,' + #13#10 +
+      'its startup type, PreventDashLaunch, and changes from unelevated clients through the privileged bridge.' + #13#10#13#10 +
+      'To use them, install for all users instead (the default, in Program Files). If an installation for this account' + #13#10 +
+      'already exists, uninstall it first; your settings and profiles in %AppData%\MetaQuestTrayTool are kept.');
 end;
 
 // Close every running adb.exe so platform-tools\adb.exe can be replaced or removed. The tray leaves its ADB server
@@ -138,7 +158,7 @@ procedure CloseAllAdb();
 var
   ResultCode: Integer;
 begin
-  Exec('taskkill.exe', '/IM adb.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM adb.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   // Let Windows release the file handles of the ended processes before files are replaced.
   Sleep(500);
 end;
@@ -149,7 +169,7 @@ var
 begin
   Result := '';
   // Stop the tray (and its session helper, the same exe), then every adb.exe, before replacing installed files.
-  Exec('taskkill.exe', '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   CloseAllAdb();
 end;
 
@@ -160,8 +180,8 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'MetaQuestTrayTool');
-    Exec('schtasks.exe', '/Delete /TN "MetaQuestTrayTool" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Exec('taskkill.exe', '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "MetaQuestTrayTool" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     CloseAllAdb();
   end;
 end;

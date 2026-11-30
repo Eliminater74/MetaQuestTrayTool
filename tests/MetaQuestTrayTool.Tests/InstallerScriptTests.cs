@@ -16,7 +16,7 @@ public class InstallerScriptTests
     public void CloseAllAdbForceClosesEveryAdbProcess()
     {
         var body = ProcedureBody("procedure CloseAllAdb()");
-        Assert.Contains("Exec('taskkill.exe', '/IM adb.exe /F'", body);
+        Assert.Contains(@"Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM adb.exe /F'", body);
         Assert.Contains("Sleep(", body);
     }
 
@@ -52,6 +52,40 @@ public class InstallerScriptTests
     {
         // Inno Setup's Exec cannot time out; a wedged ADB server would leave Setup waiting forever.
         Assert.DoesNotContain("kill-server", Script, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void SetupRunsProgramsOnlyByTheirSystem32Path()
+    {
+        // SEC-013: Setup runs elevated; a bare program name is searched in the current directory (often Downloads)
+        // before System32, so a planted taskkill.exe would run as Administrator.
+        var calls = Regex.Matches(Script, @"\bExec\(\s*([^,]+),");
+        Assert.Equal(4, calls.Count);
+        foreach (Match call in calls)
+        {
+            Assert.Matches(@"^ExpandConstant\('\{sys\}\\[A-Za-z]+\.exe'\)$", call.Groups[1].Value.Trim());
+        }
+    }
+
+    [Fact]
+    public void SetupNeverLoosensThePermissionsOfTheInstallFolder()
+    {
+        // SEC-013: the all-users folder under Program Files must stay administrator-only; the tray refuses to run
+        // elevated from a folder standard users can change.
+        Assert.DoesNotMatch(@"(?im)^\s*Permissions\s*:", Script);
+        Assert.DoesNotMatch(@"(?im);\s*Permissions\s*:", Script);
+        Assert.Matches(@"(?m)^PrivilegesRequired=admin\s*$", Script);
+        Assert.Matches(@"(?m)^DefaultDirName=\{autopf\}\\", Script);
+    }
+
+    [Fact]
+    public void APerUserInstallationIsToldThatAdministratorFeaturesNeedTheAllUsersInstallation()
+    {
+        var body = ProcedureBody("procedure InitializeWizard()");
+        Assert.Contains("if not IsAdminInstallMode then", body);
+        Assert.Contains("CreateOutputMsgPage(", body);
+        Assert.Contains("install for all users", body);
+        Assert.Contains("settings and profiles", body);
     }
 
     private static string ProcedureBody(string signature)
