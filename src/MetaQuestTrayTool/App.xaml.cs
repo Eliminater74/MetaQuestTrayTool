@@ -28,6 +28,16 @@ public partial class App : System.Windows.Application
     private bool _isBridgeClient;
     private Mutex? _bridgeClientMutex;
     private bool _allowExitCleanup;
+
+    /// <summary>
+    /// Set when this copy hands over to another copy before any service has started (UAC hand-over, SEC-013 step-down).
+    /// Its exit then only releases the single-instance lock: there is nothing to restore, and running the full exit
+    /// sequence (Meta exit, power plan, …) from a copy that is only passing through could undo the user's state.
+    /// </summary>
+    private bool _handingOver;
+
+    /// <summary>SEC-013 notice shown once the tray icon exists, when the user asked for Administrator and it was refused.</summary>
+    private string? _installLocationNotice;
     private readonly UserExitRouter _userExit = new();
     private readonly MetaLinkExitCoordinator _metaExit = new();
     private TrayIconHost? _tray;
@@ -42,6 +52,12 @@ public partial class App : System.Windows.Application
     private DashToSteamVrService? _dashToSteamVr;
 
     public static App Instance => (App)Current;
+
+    static App()
+    {
+        // SEC-013: before any native library loads, take the current directory out of the DLL search order.
+        ProcessHardening.ApplyEarly();
+    }
 
     /// <summary>Set when the main tray's exit begins. Watchers must not start new automatic work after this.</summary>
     public bool IsShuttingDown { get; private set; }
@@ -262,11 +278,34 @@ public partial class App : System.Windows.Application
                 "settings.json could not be read and no usable backup was found. Using built-in defaults — changing options and quitting will create a fresh settings file.");
         }
 
+        // SEC-013: may this installation run as Administrator? An elevated start from a folder standard users can change
+        // hands over to an unelevated copy before anything else starts.
+        ProcessHardening.UseApplicationFolderAsCurrentDirectory(message => Log.Warn(message));
+        var installLocation = StartupRegistration.InstallLocation;
+        if (installLocation.Decision == ElevationLocationDecision.Allowed)
+        {
+            Log.Info(installLocation.Explanation);
+        }
+        else
+        {
+            Log.Warn(installLocation.Explanation);
+            if (Settings.Current.AutomaticElevation || Settings.Current.StartWithWindowsAsAdministrator)
+            {
+                _installLocationNotice = ElevationLocationGate.RefusalMessage;
+            }
+        }
+
+        if (StepDownFromUnprotectedElevation(e.Args))
+        {
+            return;
+        }
+
         if (StartupRegistration.TryEnterHandsFreeMode(
                 Settings.Current,
                 message => Log.Info(message),
                 (message, ex) => Log.Error(message, ex)))
         {
+            _handingOver = true;
             return;
         }
 
@@ -369,6 +408,11 @@ public partial class App : System.Windows.Application
 
         _tray = new TrayIconHost(this);
         _tray.Show();
+        if (_installLocationNotice is { } notice)
+        {
+            _installLocationNotice = null;
+            Dispatcher.BeginInvoke(() => TrayNotify("Administrator features are off", notice.Length > 240 ? notice[..237] + "…" : notice));
+        }
         if (_pendingShowShell)
         {
             _pendingShowShell = false;
@@ -705,6 +749,26 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        if (_handingOver)
+        {
+            // Nothing was started yet: release the single-instance lock for the copy that takes over, and leave.
+            Log.Info($"Handing over to the new tray copy (code {e.ApplicationExitCode}); nothing was started here, so there is nothing to restore.");
+            Settings.FlushPendingSave();
+            try
+            {
+                _singleInstanceMutex?.ReleaseMutex();
+            }
+            catch (ApplicationException)
+            {
+                // not owned
+            }
+
+            _singleInstanceMutex?.Dispose();
+            TryDeleteInstancePid();
+            base.OnExit(e);
+            return;
+        }
+
         IsShuttingDown = true;
         var exitClock = System.Diagnostics.Stopwatch.StartNew();
         Log.Info($"Meta Quest Tray Tool exiting (code {e.ApplicationExitCode}): shutdown requested — stopping automatic work, then restoring what the tray owns.");
@@ -860,6 +924,85 @@ public partial class App : System.Windows.Application
     }
 
     public static string GetVersion() => AppInfo.Version;
+
+    /// <summary>
+    /// SEC-013: this process is elevated, but its folder is not protected (and no development override applies).
+    /// Removes the elevated logon task if it starts this executable, then hands over to an unelevated copy. Returns true
+    /// when this process is exiting. A copy that is still elevated after such a hand-over (no lower token exists, for
+    /// example with UAC turned off) keeps running: there is no standard-user boundary to protect in that case.
+    /// </summary>
+    private bool StepDownFromUnprotectedElevation(string[] args)
+    {
+        var location = StartupRegistration.InstallLocation;
+        if (location.MayElevate || !StartupRegistration.IsProcessElevated)
+        {
+            return false;
+        }
+
+        try
+        {
+            Log.Info(StartupRegistration.RetireElevatedStartForThisExecutable(Settings.Current));
+            Settings.Save();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException
+                                       or OperationCanceledException or System.ComponentModel.Win32Exception)
+        {
+            Log.Warn("Could not remove the elevated logon task for this folder: " + ex.Message);
+        }
+
+        if (args.Any(arg => string.Equals(arg, StartupRegistrationService.SteppedDownArgument, StringComparison.OrdinalIgnoreCase)))
+        {
+            Log.Warn("Still elevated after starting unelevated: Windows gave no standard-user token (UAC may be off), so every "
+                     + "program of this account already runs as Administrator. Continuing; the elevated logon task stays off.");
+            return false;
+        }
+
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exe))
+        {
+            Log.Warn("Could not hand over to an unelevated copy: the program path is unknown.");
+            return false;
+        }
+
+        var arguments = "--restart --no-elevate " + StartupRegistrationService.SteppedDownArgument;
+        var detail = string.Empty;
+        // At logon a leftover task can start the tray before the Explorer shell exists; wait for it briefly.
+        for (var attempt = 0; attempt < 15; attempt++)
+        {
+            if (UnelevatedProcessLauncher.TryRestartSelfUnelevated(exe, arguments, AppContext.BaseDirectory, out detail))
+            {
+                Log.Info("SEC-013: started as Administrator from an unprotected folder; handed over to an unelevated copy (" + detail + ").");
+                _handingOver = true;
+                Shutdown();
+                return true;
+            }
+
+            if (!detail.Contains("shell", StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            Thread.Sleep(1000);
+        }
+
+        Log.Warn("Could not start an unelevated copy (" + detail + "); exiting instead of running as Administrator from this folder.");
+        try
+        {
+            System.Windows.MessageBox.Show(
+                ElevationLocationGate.RefusalMessage + "\n\nStart Meta Quest Tray Tool normally (not with Run as administrator).",
+                AppName,
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch
+        {
+            // A message box must never keep the process here.
+        }
+
+        _handingOver = true;
+        Shutdown();
+        return true;
+    }
 
     private static bool TryTakeSingleInstance(bool restarting, out Mutex? mutex)
     {

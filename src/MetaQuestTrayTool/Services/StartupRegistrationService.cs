@@ -26,6 +26,41 @@ public sealed class StartupRegistrationService
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "MetaQuestTrayTool";
 
+    /// <summary>
+    /// Passed to the unelevated copy an elevated start from an unprotected folder hands over to (SEC-013). If that copy
+    /// is still elevated, there is no lower token to step down to (for example with UAC turned off, where every program
+    /// of this account already runs as Administrator); it then keeps running instead of handing over again.
+    /// </summary>
+    public const string SteppedDownArgument = "--unelevated-restart";
+
+    private readonly Func<ElevationLocationResult> _evaluateLocation;
+    private ElevationLocationResult? _location;
+
+    public StartupRegistrationService()
+        : this(() => EvaluateLocation(Environment.ProcessPath, Environment.GetCommandLineArgs()))
+    {
+    }
+
+    internal StartupRegistrationService(Func<ElevationLocationResult> evaluateLocation)
+    {
+        _evaluateLocation = evaluateLocation;
+    }
+
+    /// <summary>
+    /// SEC-013: whether this installation may run as Administrator. Checked once per process (about 0.1 s for a
+    /// published tray) and again immediately before the elevated logon task is created.
+    /// </summary>
+    public ElevationLocationResult InstallLocation => _location ??= _evaluateLocation();
+
+    public ElevationLocationResult RefreshInstallLocation() => _location = _evaluateLocation();
+
+    internal static ElevationLocationResult EvaluateLocation(string? processPath, IEnumerable<string> arguments)
+    {
+        var folder = string.IsNullOrWhiteSpace(processPath) ? AppContext.BaseDirectory : Path.GetDirectoryName(processPath)!;
+        var inspection = InstallLocationTrustPolicy.Inspect(folder, new WindowsInstallLocationEnvironment());
+        return ElevationLocationGate.Evaluate(inspection, Updates.InstalledBuild.Current.IsDevelopmentBuild, arguments);
+    }
+
     public bool IsProcessElevated
     {
         get
@@ -52,17 +87,18 @@ public sealed class StartupRegistrationService
             ? "Running with Administrator rights."
             : "Running without Administrator rights.";
 
+        var location = InstallLocation.Decision == ElevationLocationDecision.Allowed ? string.Empty : " " + InstallLocation.Explanation;
         if (IsAdministratorTaskRegistered())
         {
-            return rights + " Logon start is an elevated scheduled task (no UAC after the one-time install).";
+            return rights + " Logon start is an elevated scheduled task (no UAC after the one-time install)." + location;
         }
 
         if (IsRunKeyEnabled())
         {
-            return rights + " Logon start is the standard user Startup entry.";
+            return rights + " Logon start is the standard user Startup entry." + location;
         }
 
-        return rights + " Not set to start with Windows.";
+        return rights + " Not set to start with Windows." + location;
     }
 
     /// <summary>
@@ -90,8 +126,17 @@ public sealed class StartupRegistrationService
             return false;
         }
 
+        var location = InstallLocation;
         if (IsProcessElevated)
         {
+            if (!location.MayRegisterElevatedTask)
+            {
+                // SEC-013: never make Administrator start persistent from a folder standard users can change. An elevated
+                // start from such a folder is handled by the caller (it hands over to an unelevated copy).
+                log("Elevated logon task not registered. " + location.Explanation);
+                return false;
+            }
+
             try
             {
                 var result = Apply(startWithWindows: true, asAdministrator: true);
@@ -112,6 +157,12 @@ public sealed class StartupRegistrationService
                 string.Equals(arg, "--no-elevate", StringComparison.OrdinalIgnoreCase)))
         {
             log("Automatic elevation skipped (debugger or --no-elevate). Admin actions will fail while the headset is on.");
+            return false;
+        }
+
+        if (!location.MayElevate)
+        {
+            log("Automatic elevation skipped (SEC-013). " + location.Explanation);
             return false;
         }
 
@@ -151,6 +202,11 @@ public sealed class StartupRegistrationService
             asAdministrator = false;
         }
 
+        if (asAdministrator && !RefreshInstallLocation().MayRegisterElevatedTask)
+        {
+            throw new ElevationRefusedException(InstallLocation.Explanation);
+        }
+
         var wasElevatedTask = IsAdministratorTaskRegistered();
 
         if (asAdministrator)
@@ -174,15 +230,26 @@ public sealed class StartupRegistrationService
 
     public void RestartElevated()
     {
+        if (!InstallLocation.MayElevate)
+        {
+            throw new ElevationRefusedException(InstallLocation.Explanation);
+        }
+
         var exePath = RequireExePath();
+        // A development run allowed by the override keeps it in the elevated copy (development builds only).
+        var arguments = InstallLocation.Decision == ElevationLocationDecision.AllowedForDevelopmentRun
+            ? "--restart " + ElevationLocationGate.DevelopmentOverrideArgument
+            : "--restart";
         try
         {
             Process.Start(new ProcessStartInfo
             {
                 FileName = exePath,
-                Arguments = "--restart",
+                Arguments = arguments,
                 UseShellExecute = true,
-                Verb = "runas"
+                Verb = "runas",
+                // SEC-013: the elevated copy starts in its own folder, never in a user folder it would otherwise inherit.
+                WorkingDirectory = Path.GetDirectoryName(exePath)!
             });
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
@@ -191,6 +258,101 @@ public sealed class StartupRegistrationService
         }
 
         System.Windows.Application.Current.Shutdown();
+    }
+
+    /// <summary>
+    /// SEC-013, for an elevated process whose folder is not protected: removes the elevated logon task if it starts
+    /// <b>this</b> executable (a task that starts another installation, such as the Program Files one beside a
+    /// development build, is left alone) and keeps Start with Windows as the standard Startup entry. The caller then
+    /// hands over to an unelevated copy. Returns what it did, for the log.
+    /// </summary>
+    public string RetireElevatedStartForThisExecutable(Models.AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var command = ReadAdministratorTaskCommand();
+        if (command is null)
+        {
+            settings.StartWithWindowsAsAdministrator = false;
+            return "No elevated logon task to remove.";
+        }
+
+        if (!IsSameExecutable(command, RequireExePath()))
+        {
+            return "The elevated logon task starts another installation; it was left unchanged.";
+        }
+
+        DeleteAdministratorTask();
+        settings.StartWithWindowsAsAdministrator = false;
+        if (settings.StartWithWindows)
+        {
+            SetRunKey(true);
+            return "Removed the elevated logon task for this unprotected folder; Start with Windows now uses the standard (unelevated) Startup entry.";
+        }
+
+        return "Removed the elevated logon task for this unprotected folder.";
+    }
+
+    internal static bool IsSameExecutable(string taskCommand, string executable)
+    {
+        var command = taskCommand.Trim().Trim('"');
+        try
+        {
+            return string.Equals(Path.GetFullPath(command), Path.GetFullPath(executable), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The executable the elevated logon task starts; null when there is no task or it cannot be read.</summary>
+    private static string? ReadAdministratorTaskCommand()
+    {
+        var start = new ProcessStartInfo
+        {
+            FileName = Path.Combine(Environment.SystemDirectory, "schtasks.exe"),
+            Arguments = $"/Query /TN \"{TaskName}\" /XML",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+
+        try
+        {
+            using var process = Process.Start(start);
+            if (process is null)
+            {
+                return null;
+            }
+
+            var stdout = process.StandardOutput.ReadToEndAsync();
+            _ = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(15_000) || process.ExitCode != 0 || !stdout.Wait(3_000))
+            {
+                return null;
+            }
+
+            return ParseTaskCommand(stdout.Result);
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        {
+            return null;
+        }
+    }
+
+    internal static string? ParseTaskCommand(string taskXml)
+    {
+        try
+        {
+            var document = System.Xml.Linq.XDocument.Parse(taskXml);
+            var command = document.Descendants().FirstOrDefault(e => e.Name.LocalName == "Command")?.Value;
+            return string.IsNullOrWhiteSpace(command) ? null : Environment.ExpandEnvironmentVariables(command.Trim());
+        }
+        catch (System.Xml.XmlException)
+        {
+            return null;
+        }
     }
 
     private void SetRunKey(bool enabled)
@@ -386,3 +548,6 @@ public sealed class StartupRegistrationService
         }
     }
 }
+
+/// <summary>SEC-013: Administrator start refused because the installation folder is not protected. The message says why and what to do.</summary>
+public sealed class ElevationRefusedException(string message) : InvalidOperationException(message);

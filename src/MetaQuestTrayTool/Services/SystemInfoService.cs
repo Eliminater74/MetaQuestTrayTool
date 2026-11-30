@@ -18,6 +18,7 @@ public static class SystemInfoService
         text.AppendLine($"Selected update channel: {ReleaseChannels.DisplayName(app.Settings.Current.Tray.SelectedUpdateChannel)}");
         text.AppendLine($"By {AppInfo.Author}");
         text.AppendLine($"Elevated: {app.StartupRegistration.IsProcessElevated}");
+        text.AppendLine($"Installation folder (SEC-013): {app.StartupRegistration.InstallLocation.Explanation}");
         text.AppendLine(app.OpenXr.Describe());
         text.AppendLine($"OpenXR JSON (64-bit): {app.OpenXr.ReadActivePath() ?? "(none)"}");
         text.AppendLine(app.Oculus.DescribeStatus());

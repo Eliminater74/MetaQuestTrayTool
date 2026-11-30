@@ -49,6 +49,17 @@ public static class UnelevatedProcessLauncher
         TryStart(fileName, arguments, workingDirectory, dropElevation, hideWindow: false, allowExplorerFallback: true, out detail);
 
     /// <summary>
+    /// SEC-013: start this app again on the shell's (unelevated) token, with a normal window state and its arguments.
+    /// Never via explorer.exe, which cannot pass arguments and would start a plain second copy.
+    /// </summary>
+    public static bool TryRestartSelfUnelevated(
+        string fileName,
+        string arguments,
+        string workingDirectory,
+        out string detail) =>
+        TryStart(fileName, arguments, workingDirectory, dropElevation: true, hideWindow: false, allowExplorerFallback: false, out detail);
+
+    /// <summary>
     /// Drop to the shell token only — never via explorer.exe (that would start a second
     /// GUI copy of this app if used to launch our own exe).
     /// </summary>

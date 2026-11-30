@@ -185,6 +185,7 @@ public sealed class SupportBundleService
         text.AppendLine($"Selected update channel: {ReleaseChannels.DisplayName(_app.Settings.Current.Tray.SelectedUpdateChannel)}");
         text.AppendLine($"Created: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
         text.AppendLine($"Elevated: {_app.StartupRegistration.IsProcessElevated}");
+        text.AppendLine($"Installation folder (SEC-013): {_app.StartupRegistration.InstallLocation.Explanation}");
         text.AppendLine($"App data: {AppPaths.AppDataDirectory}");
         text.AppendLine();
 

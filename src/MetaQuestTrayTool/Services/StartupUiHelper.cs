@@ -33,6 +33,13 @@ internal static class StartupUiHelper
             App.Instance.Log.Warn("Startup change cancelled at the UAC prompt.");
             return false;
         }
+        catch (ElevationRefusedException ex)
+        {
+            // SEC-013: expected, not an error; the message says why and what to do.
+            App.Instance.Log.Warn("Administrator start refused: " + ex.Message);
+            System.Windows.MessageBox.Show(owner, ex.Message, App.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
+            return false;
+        }
         catch (Exception ex)
         {
             App.Instance.Log.Error("Could not update Windows startup.", ex);
@@ -66,6 +73,11 @@ internal static class StartupUiHelper
         catch (OperationCanceledException)
         {
             App.Instance.Log.Warn("Restart as Administrator was cancelled.");
+        }
+        catch (ElevationRefusedException ex)
+        {
+            App.Instance.Log.Warn("Restart as Administrator refused: " + ex.Message);
+            System.Windows.MessageBox.Show(owner, ex.Message, App.AppName, MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
