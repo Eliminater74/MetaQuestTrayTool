@@ -47,6 +47,24 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) first. The rules below are the ones the 
   and planning files are branch-specific and describe only what that branch contains
   ([docs/BRANCHING-STRATEGY.md](docs/BRANCHING-STRATEGY.md#shared-and-branch-specific-documentation)).
 
+## Resources and privileges (every feature)
+
+Large feature set, small resource footprint: the tray runs all day next to VR games. The architecture document is
+`docs/RESOURCE-EFFICIENCY.md` on `experimental`.
+
+1. No unnecessary always-running services; do not initialize unused optional features at startup.
+2. No duplicate hardware or performance monitoring: one shared collector per source, consumers subscribe.
+3. Never render hidden VR interfaces continuously; never make continuous or unnecessary AI requests.
+4. No heavyweight dependency without a stated justification; no AI SDK or VR renderer in the always-running tray.
+5. Bound every history and cache; no unnecessary permanent companion processes.
+6. A module releases everything it owns (timers, handles, processes, subscriptions) when it becomes inactive.
+7. Measure significant resource changes before calling them an improvement; say when a saving is only by construction.
+   Never force garbage collection or trim the working set to make numbers look smaller.
+8. Keep the core lightweight; keep optional features independent of administrator rights. Optional modules run
+   unelevated and reach Administrator-only operations only through the privileged bridge's allowlist.
+9. Code that may run elevated starts programs by their full path (System32 or the protected install folder), never by
+   bare name, and never loads third-party DLLs; the tray must not run elevated from a folder standard users can change.
+
 ## Deleting files
 
 - **Never delete with wildcards, globs or recursive cleanups** (`rm TEMP/*.txt`, `rm -rf TEMP/*`,
