@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Principal;
 using System.Text;
 
 namespace MetaQuestTrayTool.Services;
@@ -373,7 +374,10 @@ public static class SessionHelperClient
         NamedPipeClientStream client;
         try
         {
-            client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            // SEC-010 hardening: the elevated tray is the client here. Identification level means whatever answers on
+            // this pipe name (the helper, or a process squatting the name) can learn who connected but can never act
+            // with the tray's elevated token. The helper never impersonates, so nothing else changes.
+            client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         }
         catch (Exception ex)
         {
