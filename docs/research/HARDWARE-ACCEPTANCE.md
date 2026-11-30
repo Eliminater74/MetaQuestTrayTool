@@ -216,8 +216,15 @@ Experimental prerelease exists; nothing here requires installing several prerele
 | 14 | On a Stable install, run the published Beta or Experimental Setup by hand | Setup's title shows the channel, "What's new" starts with the prerelease notice; after Setup the tray asks once "Switch the update channel to Beta?" (default No); No keeps Stable and is not asked again for that version; settings and profiles kept | Channel changes without Yes; asked at every start; two installed copies |
 | 15 | Compare the downloaded installer with its release | `Get-FileHash` equals the `.sha256.txt` and GitHub's digest; the installer's version resource and the installed `MetaQuestTrayTool.exe` product version are exactly the release version (no `+dev`) | Mismatch |
 
-Nothing in HW-033 has been run yet. Steps 1–3, 7, 10 and 11 can be run with a development build before any
-prerelease is published (they need no newer release). Development installers for all three channels were built and
+**Partial result, 2026-11-29 (release side only, from GitHub; nothing installed):** with
+[v1.3.0-experimental.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.3.0-experimental.1) published, step 12 passed (Latest stays v1.2.2, the release is a prerelease, the v1.2.2
+updater's rule sees nothing newer), step 13 passed (run 46343135785: ancestry, draft created and both assets verified,
+`prerelease true`, `make_latest false`, Latest unchanged, visible in the public list) after the first run failed in its
+pre-check (REL-014), and step 15's checksum and version part passed for the downloaded installer (the installed
+`MetaQuestTrayTool.exe` part needs an install). The channel decisions of steps 4, 5 and 7 were also simulated with the
+new updater code against the live API and behaved as specified, but that is not an in-app test. Steps 1–11 and 14 —
+everything that runs the app — have not been run. Steps 1–3, 7, 10 and 11 can be run with a development build; the
+first real Experimental-to-Experimental update needs v1.3.0-experimental.2. Development installers for all three channels were built and
 inspected locally on 2026-11-29 (REL-012); none was installed.
 
 ## Unsupported or not claimed

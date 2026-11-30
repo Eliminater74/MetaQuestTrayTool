@@ -4,6 +4,21 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 [RELEASE-CHANNELS.md](../RELEASE-CHANNELS.md) (policy), [BRANCHING-STRATEGY.md](../BRANCHING-STRATEGY.md) (branches),
 [RELEASE-CHECKLIST.md](../RELEASE-CHECKLIST.md) (procedure), [UPDATE-SYSTEM.md](../UPDATE-SYSTEM.md) (updater).
 
+## v1.3.0-experimental.1 release (2026-11-29, owner-authorized) — first Experimental release
+
+| Item | Value |
+| --- | --- |
+| Release | [https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.3.0-experimental.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.3.0-experimental.1) — GitHub prerelease, not a draft, published 2026-11-30 02:52 UTC; release id 462859881 |
+| Version and commit | `Version 1.3.0-experimental.1`, `AssemblyVersion` / `FileVersion` `1.3.0.0`; release commit `4414219` on `experimental`; annotated tag `v1.3.0-experimental.1` (tag object `27efad9`) → `4414219` |
+| Assets | `MetaQuestTrayTool-Setup-1.3.0-experimental.1.exe`, 79,707,558 bytes, SHA-256 `e509b77cc3e33898c59e9c550a56ced75f92a7ed2d32c0439473e8b7c1d9789e` (checksum file and GitHub digest agree); `MetaQuestTrayTool-Setup-1.3.0-experimental.1.exe.sha256.txt`, 116 bytes |
+| Installer metadata | product version `1.3.0-experimental.1` (no `+dev`), file version `1.3.0.0`; the workflow checked the tray and overlay report exactly `1.3.0-experimental.1` |
+| Pre-release checks | CI and CodeQL passed on `4414219` (runs 46326758580, 46326758544); local Debug / Release 0 warnings, 1366 / 1366 tests, coverage 30.01 %, no vulnerable packages; development installer of `4414219` built and inspected (no PDBs, What's new with Known issues) |
+| Release workflow | First run [46327147654](https://github.com/Eliminater74/MetaQuestTrayTool/actions/runs/46327147654) (tag push): validate and build passed, **publish failed** in its draft pre-check (quoted `jq` filter mangled by pwsh on Linux) before creating anything — no draft, no release, Latest unchanged. Fixed in `c19072e` (CI 46342729700 and CodeQL 46342729701 passed), then a manual run of the fixed workflow from `experimental` for the existing tag: [46343135785](https://github.com/Eliminater74/MetaQuestTrayTool/actions/runs/46343135785) — validate, build and publish passed; draft created, assets verified on GitHub, published as prerelease with `make_latest false`; Latest still v1.2.2; release visible in the public list with both assets. The tag was not moved |
+| Public verification (2026-11-29) | Unauthenticated API: prerelease, not draft, two uploaded assets, notes with the version, prerelease notice and Known issues (HW-032, HW-033). Installer downloaded to a separate folder (not run): size, SHA-256, checksum file and GitHub digest match; version resource as above |
+| Live discovery (simulated, new updater code against the public API, nothing installed) | 62 releases read, 16 valid. Installed 1.2.2: Stable → up to date; Beta → up to date; Experimental → **offers v1.3.0-experimental.1** with the right installer and checksum, and the updater's own download verified it end to end. Installed 1.3.0-experimental.1: Experimental → up to date (equal); Stable and Beta → installed build newer than the channel, nothing offered (no downgrade); installing it with Stable selected is refused |
+| Installed updaters | GitHub Latest is v1.2.2: the v1.2.2 updater sees nothing newer; v1.2.1 is offered v1.2.2; the v1.1.37 / v1.2.0-beta.1 rule accepts only the numeric Latest tag — none of them can see the prerelease |
+| Not yet tested | An in-app install of a published release, and an Experimental-to-Experimental update (needs v1.3.0-experimental.2): HW-033 |
+
 ## Three-tier release channels (2026-11-29, on `experimental`, not released)
 
 | Item | Value |
@@ -16,7 +31,8 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 | Version | unchanged: `1.2.2` (`1.2.2+dev` in development builds) |
 | Promoted | REL-011: release tooling and workflows on `main` (PR #33, merge `47861fb`), `beta` (`dac8aa4`) and `experimental` (`0512be8`) |
 | Promoted | REL-013: three-channel packaging pipeline on `main` (PR #34, merge `ec89e68`), release documentation on `main` (`4775c84`), carried forward to `beta` (`311da84`, Beta banner) and `experimental` (`f531d2f`) |
-| Pending | HW-033 (live channel / update checks, needs published prereleases); the first Experimental release (`v1.3.0-experimental.1`, owner authorization) |
+| Published | `v1.3.0-experimental.1` (first Experimental release, prerelease; see above) |
+| Pending | HW-033 (in-app installs and a real Experimental-to-Experimental update); REL-014 (carry the release-workflow fix `c19072e` to `beta` and `main`) |
 
 ## v1.2.2 release (2026-11-29, developer-authorized)
 
@@ -101,7 +117,7 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 - **Possible improvement (not implemented):** publish a detached signature or a hash in a second channel the attacker would also need to control, and verify it before launch.
 
 ### REL-009 · Channel-aware Release workflow, CI and CodeQL on all three branches
-- **Priority / Status:** P1 · AUTOMATED TESTS PASSED (static checks and script tests) · first live run pending (first published prerelease) · on `experimental`
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED (static checks and script tests) · first live run passed with v1.3.0-experimental.1 (after the fix in REL-014) · on all three branches
 - **Finding:** the previous `release.yml` published every pushed `v*` tag as GitHub Latest (that is how v1.2.0-beta.1 became Latest and a non-prerelease), and its manual mode created the tag on the default branch's head.
 - **Implementation:** `release.yml` takes only existing tags; `scripts/Resolve-ReleaseChannel.ps1` classifies the tag (same rules as the in-app parser, cross-checked by a test); the tagged commit must be reachable from `origin/main`, `origin/beta` or `origin/experimental` for its channel; `Directory.Build.props` and CHANGELOG must match; an existing release is never edited; build (read-only token) and publish (`contents: write`) are separate jobs; Stable is published with `make_latest: true`, prereleases with `prerelease: true`, `make_latest: false`, and the job verifies GitHub Latest afterwards; Stable releases serialize on one concurrency group. CI and CodeQL run on pushes and pull requests for `main`, `beta` and `experimental`; CI also checks the version and that its build is marked as a development build.
 - **Tests:** `ReleaseWorkflowTests`.
@@ -118,7 +134,7 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 - **Acceptance:** `git show origin/beta:.github/workflows/release.yml` and the same for `main` contain `Resolve-ReleaseChannel.ps1`; CI runs on a push to `beta`.
 
 ### REL-012 · One build, package and publish pipeline for all three channels
-- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · development installers built for all three channels · first live release run pending · on `experimental`
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED · development installers built for all three channels · first live release run passed with v1.3.0-experimental.1 (draft-first publish verified) · on all three branches
 - **Gaps found (audit 2026-11-29):** one shared `publish\win-x64` and `dist\` for every channel and development build; no branch, clean-tree or `-Channel` check; installers could not be test-packaged for another channel without editing `Directory.Build.props`; `installer\WHATSNEW.txt` (tracked) rewritten by every build; release notes and Setup's "What's new" built by two implementations; Stable not named in Setup; releases created public and filled afterwards.
 - **Implementation:** `build-installer.ps1 -Channel Stable|Beta|Experimental [-OfficialRelease]` is the one script. Official builds: channel's branch (or a tag commit on `origin/<branch>`), clean tree, version = props, Release configuration, output `publish\<channel>\` and `dist\<channel>\`. Development builds: `+dev.<branch>.<commit>[.dirty]`, `-dev.exe`, `publish\development\<channel>\`, `dist\development\`, `-Version` override for packaging tests, `-OutputRoot` for isolated folders, `-PlanOnly`. Checks tray, overlay and ADB presence, product and numeric file versions of both executables and Setup, no symbols. `scripts\New-ReleaseNotes.ps1` makes both the release body and the "What's new" page from the version's own CHANGELOG section (Known issues required for prereleases; prerelease and development notices). Setup names every channel; one AppId. `release.yml` builds with `-Channel … -OfficialRelease`, then creates a draft, verifies both assets on GitHub (names, state, size, digest = local SHA-256), publishes (Stable Latest, prereleases never), and checks the public list the updater reads. CI checks the README branch banner (`scripts\Test-BranchReadme.ps1`) and plans all three channels. The app offers, once, the channel of a prerelease installed by hand (default No).
 - **Validated locally (2026-11-29):** development installers `MetaQuestTrayTool-Setup-1.2.2-dev.exe`, `…-1.3.0-beta.1-dev.exe` and `…-1.3.0-experimental.1-dev.exe` built with ISCC into an isolated folder from version overrides (props unchanged); versions and labels inspected; nothing installed. Not validated: an official (`-OfficialRelease`) build outside a tag checkout, the draft-first publish against GitHub, an in-app update from a published prerelease (HW-033).
@@ -128,6 +144,12 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 - **Priority / Status:** P1 · COMPLETED (2026-11-29, owner-authorized). PR [#34](https://github.com/Eliminater74/MetaQuestTrayTool/pull/34) (CI and CodeQL passed) carried `90d34fe` as `625b8a6` and the Stable banner (`1a291d4`) into `main`, merge `ec89e68`. The owner also authorized the documentation-only promotion: the shared release and contributor docs (identical on all three branches, see BRANCHING-STRATEGY "Shared and branch-specific documentation") plus a Stable-accurate README and CHANGELOG went to `main` as `4775c84`; `main` was merged into `beta` with the Beta banner (`311da84`) and `beta` into `experimental` (`f531d2f`). The update-channel selector, the one-time channel offer and monitor sleep stay on `experimental`.
 - **Description:** REL-012's infrastructure commit `90d34fe` (workflows, `scripts\`, `installer\`) contains no application code and must reach `beta` and `main` before their next release, together with each branch's README banner (the CI banner check fails a branch without its banner). Proposed: one pull request into `main` with the infrastructure commit and the Stable banner, carried forward to `beta` (Beta banner) and `experimental` as in REL-011. The one-time channel offer is application code and stays on `experimental` until the update-channel feature is promoted.
 - **Acceptance:** CI, including `Test-BranchReadme.ps1`, passes on `main` and `beta`; `scripts\build-installer.ps1 -Channel Stable -PlanOnly` works on `main`.
+
+### REL-014 · Carry the release-workflow draft-check fix to `beta` and `main`
+- **Priority / Status:** P1 · PLANNED · needs owner authorization (change to Stable and Beta)
+- **Finding:** the publish job's leftover-draft check passed a quoted `jq` filter to `gh`; pwsh on the Linux runner sent the quotes as `\"`, so the first publish run of v1.3.0-experimental.1 failed before creating anything (run 46327147654).
+- **Fix:** `c19072e` filters the release list in PowerShell; `ReleaseWorkflowTests.NoNativeCommandArgumentCarriesEmbeddedQuotes` guards all workflows. It is on `experimental` only, so `release.yml` on `beta` and `main` still has the bug: a Beta or Stable release would fail the same way (also before creating anything).
+- **Acceptance:** `.github/workflows/release.yml` is byte-identical on all three branches again.
 
 ### REL-008 · Setup closes every adb.exe before install / uninstall
 - **Priority / Status:** P1 · AUTOMATED TESTS PASSED · shipped in v1.2.2 · HW pending

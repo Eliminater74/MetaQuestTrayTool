@@ -6,6 +6,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/). Versions use [Se
 
 The in-app updater and GitHub Releases show the notes for each version so you can decide whether to install.
 
+## [Unreleased]
+
+### Fixed
+- Release workflow: the publish job's check for a leftover draft could not run on GitHub's Linux runner (a quoted filter reached `gh` with escaped quotes). The first publish run of v1.3.0-experimental.1 stopped there before creating anything; v1.3.0-experimental.1 was then published by the fixed workflow from the same tagged commit.
+- Messages about Experimental builds say "an Experimental build" (they said "a Experimental build").
+
 ## [1.3.0-experimental.1] - 2026-11-29
 
 **First Experimental release — a prerelease for testers, not for everyday use.** It is published from the `experimental` branch as a GitHub prerelease and never becomes GitHub's Latest release, so installed Stable copies (v1.1.37 – v1.2.2) are not offered it; v1.2.2 stays the recommended release. It installs over an existing Meta Quest Tray Tool and keeps settings and profiles. The new features below are covered by automated tests but are **not hardware-validated** yet (see Known issues). It is also the first release published through the new channel-aware release pipeline.
