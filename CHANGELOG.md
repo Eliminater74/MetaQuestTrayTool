@@ -10,15 +10,21 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 
 ### Added
 - **Unelevated control through a privileged bridge (Experimental foundation for VR menus).** Service & Startup → *Unelevated control*. The elevated tray now answers status requests from its own unelevated programs over a secured local pipe, so SteamVR's desktop view and other unelevated tools can interact with them (Windows blocks unelevated input to elevated windows). First client: **Bridge Control** (*Open Bridge Control (unelevated)*), which shows the tray's status, what it allows and why, OVRService and OpenXR state, and a rejection self-test.
-  - Read-only by default. *Allow changes from unelevated clients* (off by default, never taken from an imported backup) enables exactly two changes: the OpenXR runtime (Meta or SteamVR, read back from the registry) and a confirmed OVRService restart (at most one a minute).
-  - Changes are refused during any PCVR session (except selecting the runtime that is rendering), while a game profile is active, in Observe Only, and when the tray is not elevated. Only programs running as you, in your Windows session, from the tray's folder are accepted; remote, sandboxed and other users' programs are refused.
+  - Read-only by default. *Allow changes from unelevated clients* (off by default, never taken from an imported backup) enables only: the OpenXR runtime (Meta or SteamVR), OVRService start, stop and restart (stop and restart confirmed, together at most one a minute), the OVRService startup type (Automatic or Manual, confirmed) and PreventDashLaunch for Air Link → SteamVR (On or Off, confirmed). Every change is read back before it is reported as done.
+  - Stopping or restarting OVRService is refused during any VR session or while a game profile is active; OpenXR changes during a PCVR session only to the runtime that is rendering; everything is refused in Observe Only and when the tray is not elevated. Bridge Control greys out what is not available and says why. Only programs running as you, in your Windows session, from the tray's folder are accepted; remote, sandboxed and other users' programs are refused.
   - No new elevated process, service or UAC prompt: the bridge runs inside the tray you already started. The tray's own windows still run elevated. Not hardware-tested yet (HW-034). Design and limits: docs/PRIVILEGED-BRIDGE.md.
-- Support bundles include a *Privileged bridge* section (state, refusals and outcomes; no identities or payloads).
+- Support bundles include a *Privileged bridge* section (state, refusals and outcomes; no identities or payloads) and an *OpenXR runtime check* line per runtime.
+
+### Changed
+- A SteamVR runtime that is neither registered with OpenXR by SteamVR itself nor in a folder only administrators can change (for example a custom Steam folder found only through Steam's own settings) is no longer registered; let SteamVR register itself (SteamVR → Settings → OpenXR → *Set SteamVR as OpenXR Runtime*). The default SteamVR install keeps working; its result notes that Steam's folder is writable by standard users.
 
 ### Security
 - The tray now connects to its own session helper with identification-level impersonation, so a program that answers on the helper's pipe name can never act with the elevated tray's token.
+- **OpenXR runtime check (SEC-011).** Every OpenXR switch — tray menu, hot keys, voice, game profiles and their restore, PCVR Ready, recovery, the automatic Steam Link switch and Bridge Control — now checks the runtime right before registering it machine-wide: where it was found (a location only administrators control, or one any program could have changed), that the manifest and its library are plain local files in the runtime's own folder with no junction or redirection, and who can modify them. Runtimes that fail are never registered, and the tray says why and what to do. The check never changes permissions or moves files.
+- **Overlay companion (SEC-012).** The SteamVR overlay companion now checks that the pipe really belongs to this tray, in this session, before it sends its access token, and the tray accepts only its own user's, session's and folder's processes on a pipe that no other process can take over.
 
 ### Fixed
+- The performance overlay's pipe dropped every connection (a timeout setting that asynchronous pipes do not support), so the SteamVR overlay companion never received the tray's telemetry. It now answers.
 - Release workflow: the publish job's check for a leftover draft could not run on GitHub's Linux runner (a quoted filter reached `gh` with escaped quotes). The first publish run of v1.3.0-experimental.1 stopped there before creating anything; v1.3.0-experimental.1 was then published by the fixed workflow from the same tagged commit.
 - Messages about Experimental builds say "an Experimental build" (they said "a Experimental build").
 

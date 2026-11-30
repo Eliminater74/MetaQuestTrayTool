@@ -56,10 +56,12 @@ SteamVR cannot click that tray — use HotKeys / voice. (Experimental builds als
 On the Experimental branch, **Unelevated control** lets the tray's own unelevated programs ask it for status through a secured local pipe (the privileged bridge). Windows blocks unelevated input to elevated windows, which is why SteamVR cannot click the tray; an unelevated window can be clicked. It is the groundwork for VR menus.
 
 - **Serve status to unelevated clients** (on): status, what is allowed and why, OVRService and OpenXR state, stored Link values. Read-only.
-- **Allow changes from unelevated clients** (off): adds the OpenXR runtime (Meta / SteamVR, read back from the registry) and a confirmed OVRService restart (at most one a minute). Refused during a VR session, a game profile or Observe Only, and when the tray is not elevated. A settings backup never turns this on.
+- **Allow changes from unelevated clients** (off): adds the OpenXR runtime (Meta / SteamVR, read back from the registry), OVRService start, a confirmed stop or restart (together at most one a minute), the OVRService startup type (Automatic / Manual) and PreventDashLaunch (On / Off), each confirmed and read back. Stop and restart are refused during a VR session or a game profile; everything is refused in Observe Only and when the tray is not elevated. Bridge Control greys out what is not available and says why. A settings backup never turns this on.
 - **Open Bridge Control (unelevated)** opens the demonstration window as your normal user (through the session helper). It never starts the tray and never asks for elevation. *Run rejection self-test* shows the tray refusing invalid requests.
 
-Only programs running as you, in your Windows session, from the tray's folder are accepted. The tray's own windows still run elevated. Not hardware-tested yet. Details: [PRIVILEGED-BRIDGE.md](https://github.com/Eliminater74/MetaQuestTrayTool/blob/experimental/docs/PRIVILEGED-BRIDGE.md).
+Only programs running as you, in your Windows session, from the tray's folder are accepted. The tray's own windows still run elevated. Not hardware-tested yet.
+
+**OpenXR runtime check:** every OpenXR switch (menu, hot keys, voice, profiles, automation, Bridge Control) now checks the runtime before registering it machine-wide. A SteamVR that SteamVR's own installer registered keeps working (the result notes that Steam's folder is writable by standard users); a runtime found only through user-writable settings, or behind a junction, is refused with the reason — let SteamVR register itself (SteamVR → Settings → OpenXR → *Set SteamVR as OpenXR Runtime*) and try again. Details: [PRIVILEGED-BRIDGE.md](https://github.com/Eliminater74/MetaQuestTrayTool/blob/experimental/docs/PRIVILEGED-BRIDGE.md).
 
 ## Related
 

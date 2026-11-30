@@ -15,7 +15,7 @@
 | [../CHANGELOG.md](../CHANGELOG.md) | What's new per release (also shown in Setup and the in-app updater) |
 | [media/README.md](media/README.md) | Screenshots and demo video |
 | [SECURITY.md](SECURITY.md) | Update verification, local-data privacy, and device/process safety |
-| [PRIVILEGED-BRIDGE.md](PRIVILEGED-BRIDGE.md) | **Privileged IPC bridge** (SEC-010, Experimental): unelevated clients and the elevated tray, privilege classification, protocol, allowlist, threat model, security review, HW-034 |
+| [PRIVILEGED-BRIDGE.md](PRIVILEGED-BRIDGE.md) | **Privileged IPC bridge** (SEC-010, Experimental): unelevated clients and the elevated tray, privilege classification, protocol 2, allowlist, OpenXR trust policy (SEC-011), overlay endpoint (SEC-012), threat model, client API, migration inventory, security reviews, HW-034 / HW-035 |
 | [RELEASE-CHANNELS.md](RELEASE-CHANNELS.md) | **Release channels** — Stable / Beta / Experimental, version and tag rules, version ordering, GitHub Latest, eligibility |
 | [BRANCHING-STRATEGY.md](BRANCHING-STRATEGY.md) | **Branches** — `main` (Stable), `beta`, `experimental`; promotion, hotfix propagation, recovery, protection recommendations |
 | [UPDATE-SYSTEM.md](UPDATE-SYSTEM.md) | **In-app updater** — channel setting, release discovery, verification, install safeguards, older updaters, downgrades |

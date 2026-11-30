@@ -231,8 +231,9 @@ inspected locally on 2026-11-29 (REL-012); none was installed.
 
 Feature: the privileged IPC bridge (SEC-010) and its unelevated **Bridge Control** window; design, threat model and
 the exact allowlist in [PRIVILEGED-BRIDGE.md](../PRIVILEGED-BRIDGE.md). Use a development build or a later
-Experimental build with the default per-machine install. Steps 1–5, 9–13 and 16–17 need no headset; 6–8 change real
-settings and are run only when the owner chooses to; 14–15 need a headset and a PCVR session. Useful evidence: Task
+Experimental build with the default per-machine install. Steps 1–5, 9–13, 16 and 24 need no headset; 6–8 and 19–22
+change real settings and are run only when the owner chooses to, with no VR session and no game running; 14, 15, 17
+and 23 need a headset and a PCVR session. Useful evidence: Task
 Manager → Details with the **Elevated** and **UAC virtualization**/integrity columns (or Process Explorer's
 *Integrity* column), the `Privileged bridge` lines in `app.log`, the *Privileged bridge* section of `summary.txt` in a
 support bundle, and Bridge Control's *Requests* box.
@@ -242,7 +243,7 @@ support bundle, and Bridge Control's *Requests* box.
 | 1 | Start the tray normally (hands-free elevation), open Service & Startup → **Open Bridge Control (unelevated)** | Bridge Control's *This window* says "not elevated", Medium integrity; Task Manager shows `MetaQuestTrayTool.exe --bridge-client` with Elevated = No | The window is elevated or High integrity |
 | 2 | Look at the tray process | The tray (no `--bridge-client`) is Elevated = Yes / High; `app.log` has "Privileged bridge ready … elevated" | Tray not elevated, or no bridge line |
 | 3 | In Bridge Control | "Connected — elevated backend verified (endpoint owned by Administrators)"; backend shows the tray's version, PID, High integrity | Untrusted, Refused or Unavailable while the tray runs |
-| 4 | Read the operation list | All read operations available; `ApplyApprovedSetting` and `RestartRuntimeService` show "changes turned off" (default) with a reason | Changes available without opting in; missing reasons |
+| 4 | Read the operation list | All read operations available; `ApplyApprovedSetting`, `RestartRuntimeService`, `StartRuntimeService` and `StopRuntimeService` show "changes turned off" (default) with a reason; the change buttons are disabled and their tooltips say why | Changes available without opting in; missing reasons |
 | 5 | Press **Refresh** and **Run rejection self-test** | Status, OVRService and OpenXR lines match the desktop pages; self-test "8 of 8 refusals as expected"; nothing changed (`app.log` has no change line) | A probe not refused; any setting or service changed |
 | 6 | *(owner's choice, no VR session, no game)* Tick **Allow changes**, press **OpenXR → SteamVR…** (or Meta) and confirm | `Success (verified by the tray)`, `read back: SteamVR`; `app.log`: "OpenXR switched through the privileged bridge"; the tray menu and Status page show the new runtime | "Success" without a read-back; desktop shows the old runtime |
 | 7 | Check the change | `HKLM\SOFTWARE\Khronos\OpenXR\1\ActiveRuntime` (regedit) names the selected runtime's JSON; switch back the same way and confirm the read-back again | Registry differs from the reported read-back |
@@ -255,12 +256,36 @@ support bundle, and Bridge Control's *Requests* box.
 | 14 | Put the headset on, start SteamVR (Air Link → SteamVR or Steam Link), open the SteamVR desktop view and use the laser on Bridge Control: click **Refresh** and scroll | Clicks and scrolling work (unelevated window); compare with the elevated tray's main window, which SteamVR cannot drive | Bridge Control cannot be clicked either (then UIPI is not the only cause) |
 | 15 | Repeat step 14 in **Meta Dash** (Quest Link desktop view), separately | Record whether Bridge Control and the elevated main window can be clicked in Meta Dash | — (record the result; Meta Dash is not assumed to behave like SteamVR) |
 | 16 | Turn on **Observe Only** (tray menu) with changes allowed, try OpenXR → … in Bridge Control | `BlockedObserveOnly`, nothing changed | Any change |
-| 17 | During a live PCVR session (Air Link or Steam Link) with changes allowed | **Restart OVRService…** → `BlockedActivePcvr`; OpenXR → the runtime that is not rendering → `BlockedActivePcvr`; the session continues undisturbed | OVRService restarts; the stream drops |
+| 17 | During a live PCVR session (Air Link or Steam Link) with changes allowed | **Restart OVRService…** and **Stop OVRService…** → `BlockedActivePcvr` (the buttons are disabled with that reason); OpenXR → the runtime that is not rendering → `BlockedActivePcvr`; the session continues undisturbed | OVRService stops or restarts; the stream drops |
 | 18 | Install the next Experimental (or a newer development) build over this one with Bridge Control closed, then open it again | The tray restarts with the bridge ("Privileged bridge ready"); Service & Startup keeps the *Unelevated control* choices; Bridge Control connects and verifies the elevated backend | Bridge missing after the update; choices reset; changes turned on by the update |
+| 19 | *(owner's choice)* **Stop OVRService…**, confirm; then press **Stop OVRService…** or **Restart OVRService…** again at once | First: `Success`, status before Running, after Stopped (`services.msc` agrees). Second: refused with the remaining cooldown (shared 60 s), nothing done | Stopped without confirmation; a second stop or restart inside 60 s |
+| 20 | **Start OVRService**; press it again | `Success`, after Running; the second press: success, "already running", nothing done | Start reported without the service running |
+| 21 | **Startup: Manual…** then **Startup: Automatic…** (confirm each) | `services.msc` shows OVRService Manual, then Automatic; Service & Startup's boot option matches after reopening the page and after a tray restart | Startup type and the desktop option disagree |
+| 22 | If you use Air Link → SteamVR: **PreventDashLaunch: On…** then **Off…** | `HKLM\SOFTWARE\WOW6432Node\Oculus VR, LLC\Oculus\Config` `PreventDashLaunch` = 1, then removed; the Service & Startup checkbox matches; CoreChannel unchanged unless *also set NO_UPDATES* is ticked on the desktop | Value or checkbox differs; CoreChannel changed although not chosen |
+| 23 | With the performance overlay enabled and SteamVR running, look at the overlay companion | The overlay shows live tray telemetry (before SEC-012 the tray never answered the overlay pipe); `app.log` has no repeated overlay pipe errors | Overlay empty; repeated pipe errors (record for OVL-001) |
+| 24 | Create a support bundle | `summary.txt` has *OpenXR runtime check (SEC-011)* with each runtime's verdict (on the owner's PC: Meta trusted, SteamVR trusted with a warning) and the *Privileged bridge* section shows protocol 2 | Missing lines; a refusal for a runtime that switches on the desktop |
 
 Also record: Windows build, whether the account is an administrator with UAC on (default) or a standard user, and
-the tray build. Nothing in HW-034 has been run yet; automated tests (194, `PrivilegedBridge*`) cover the protocol,
-policy and the real-pipe behaviour that one Windows account at one integrity level can exercise.
+the tray build. Nothing in HW-034 has been run yet; automated tests (328 across `PrivilegedBridge*`,
+`OpenXrRuntimeTrustTests` and `OverlayEndpointTests`) cover the protocol, policy, the real-pipe behaviour and the
+reduced-token client processes described in PRIVILEGED-BRIDGE.md, with every privileged operation mocked.
+
+## HW-035 — privileged bridge Windows boundaries (P2)
+
+Feature: the cases the automated mixed-integrity harness cannot create without other accounts, sessions or machines
+(SEC-010 to SEC-012). Nothing here changes a setting. Record the Windows build and which accounts were used. Not run
+yet.
+
+| Step | Action | Expected | Failure |
+| --- | --- | --- | --- |
+| 1 | From an **elevated** terminal in a source checkout, run `dotnet test tests\MetaQuestTrayTool.Tests --filter FullyQualifiedName~PrivilegedBridgeMixedIntegrityTests` | All pass, none skipped except the SMB test when the Server service is off: a real Medium client process drives a mocked High backend; a `GENERIC_WRITE` open is refused by Windows (privileged operations are mocked; nothing changes) | Any failure |
+| 2 | Second Windows account, **fast user switching** (account A's tray running elevated): in account B run `"C:\Program Files\Meta Quest Tray Tool\MetaQuestTrayTool.exe" --bridge-client` | B's Bridge Control finds no backend of its own and cannot use A's (access denied / refused, "different Windows user" or "another session"); A's `app.log` shows at most a refused client, no request | B sees A's status or values |
+| 3 | Same as step 2 through **Remote Desktop** into account B while A stays signed in at the console | As step 2 | As step 2 |
+| 4 | From a **second PC** on the network, with the first PC's account credentials, in PowerShell: `$p=[System.IO.Pipes.NamedPipeClientStream]::new('<first PC>','MetaQuestTrayTool.PrivilegedBridge.v1'); $p.Connect(3000)` | Refused (access denied) or times out; the tray's support bundle shows no accepted connection from it | Connected |
+| 5 | Steam installed in a **custom folder** (not `Program Files (x86)\Steam`): (a) let SteamVR register itself (SteamVR → Settings → OpenXR → *Set SteamVR as OpenXR Runtime*), then switch to Meta and back with the tray menu; (b) remove the AvailableRuntimes entry *only if you are comfortable doing so* and switch to SteamVR again | (a) Switch works, the result and support bundle say "trusted" or "trusted with a warning"; (b) refused with the reason and the remedy, ActiveRuntime unchanged | (a) refused; (b) registered |
+| 6 | With Bridge Control open: sleep and resume the PC, then lock and unlock | Bridge Control reconnects by itself within a minute; no UAC prompt, no tray restart | Stays disconnected; errors faster than every 5 s |
+| 7 | Open the support bundle after steps 2–4 | *Privileged bridge* lists refused clients by reason without account names | Account names or SIDs in the bundle |
+
 
 ## Unsupported or not claimed
 

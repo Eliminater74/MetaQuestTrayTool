@@ -30,8 +30,10 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 - [x] Release-workflow fix carried to `main` (PR #35, `f82d86d`), `beta` and `experimental`; `release.yml` identical on all three branches (REL-014, 2026-11-30).
 - [ ] Real-world updater validation with installs (HW-033); the first Experimental-to-Experimental update needs v1.3.0-experimental.2.
 - [x] Privileged IPC bridge and the unelevated Bridge Control window, read-only by default, with automated tests (SEC-010; [PRIVILEGED-BRIDGE.md](docs/PRIVILEGED-BRIDGE.md)). On `experimental`, not released; the tray's own UI still runs elevated.
-- [ ] Hardware and Windows acceptance of the bridge: unelevated client, SteamVR desktop and Meta Dash interaction, real OpenXR change with read-back, other-account refusal, lifecycle (HW-034).
-- [ ] Decide how the desktop and automatic OpenXR switches should treat SteamVR runtime paths that come from HKCU (SEC-011), and verify the overlay companion's pipe server before sending its token (SEC-012).
+- [x] Bridge protocol 2: OVRService start / stop / startup type and PreventDashLaunch behind the same opt-in, client status API, mixed-integrity test harness (SEC-010, 2026-11-30; on `experimental`).
+- [x] One trust policy for every OpenXR runtime registration (SEC-011) and a verified overlay endpoint, which also makes the overlay pipe answer again (SEC-012); automated tests, on `experimental`.
+- [ ] Hardware and Windows acceptance of the bridge: unelevated client, SteamVR desktop and Meta Dash interaction, real changes with read-back, lifecycle (HW-034); other account, other session, second PC, custom Steam folder (HW-035).
+- [ ] Decide how to handle a per-user installation running elevated (SEC-013).
 - [ ] Update-channel acceptance once an authorized prerelease exists (HW-033).
 
 - [ ] Post-fix physical regression validation from issue #4 and the open issue #11 bitrate report: verify 960 fixed bitrate, DBR enabled + DBRMax 960, OVRService restart and stream effects, Mobile ASW, legacy HUD/capture support, headset recording/download, performance sampling, reset live ADB defaults, experimental rendering props, and wireless/text actions on physical hardware.
