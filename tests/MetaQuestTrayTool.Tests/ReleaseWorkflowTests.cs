@@ -191,6 +191,27 @@ public class ReleaseWorkflowTests
     [InlineData("codeql.yml")]
     [InlineData("release.yml")]
     [InlineData("cleanup-workflow-runs.yml")]
+    public void NoNativeCommandArgumentCarriesEmbeddedQuotes(string workflow)
+    {
+        // v1.3.0-experimental.1's first publish run failed: pwsh on the Linux runner passed `"…`" inside an argument to
+        // gh as \"…\", so the jq filter did not parse. Filter JSON in PowerShell instead of quoting jq expressions.
+        var text = Read(".github", "workflows", workflow);
+        Assert.DoesNotContain("\\`\"", text);
+        foreach (Match jq in Regex.Matches(text, @"--jq\s+(\S+)"))
+        {
+            Assert.DoesNotContain("\"", jq.Groups[1].Value.Trim('"'));
+            Assert.DoesNotContain("'", jq.Groups[1].Value);
+        }
+
+        var release = Read(".github", "workflows", "release.yml");
+        Assert.Contains("Where-Object { $_.draft -and $_.tag_name -ceq $env:RELEASE_TAG }", release);
+    }
+
+    [Theory]
+    [InlineData("ci.yml")]
+    [InlineData("codeql.yml")]
+    [InlineData("release.yml")]
+    [InlineData("cleanup-workflow-runs.yml")]
     public void EveryActionIsPinnedToACommit(string workflow)
     {
         var text = Read(".github", "workflows", workflow);
