@@ -53,6 +53,7 @@
       <_OverlayFile Include="$(_OverlayBin)MetaQuestTrayTool.Overlay.dll" />
       <_OverlayFile Include="$(_OverlayBin)MetaQuestTrayTool.Overlay.deps.json" />
       <_OverlayFile Include="$(_OverlayBin)MetaQuestTrayTool.Overlay.runtimeconfig.json" />
+      <_OverlayFile Include="$(_OverlayBin)MetaQuestTrayTool.Bridge.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(_OverlayFile)" DestinationFolder="$(OutputPath)overlay\" SkipUnchangedFiles="true" Condition="'@(_OverlayFile)' != ''" />
   </Target>

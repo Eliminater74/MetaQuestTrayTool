@@ -254,32 +254,7 @@ public sealed class BridgeServer : IAsyncDisposable
     /// </summary>
     private static bool TryReset(NamedPipeServerStream instance, CancellationToken stop)
     {
-        if (stop.IsCancellationRequested)
-        {
-            return false;
-        }
-
-        try
-        {
-            instance.Disconnect();
-            return true;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException)
-        {
-            try
-            {
-                return BridgeNative.DisconnectNamedPipe(instance.SafePipeHandle)
-                       || System.Runtime.InteropServices.Marshal.GetLastWin32Error() == BridgeNative.ErrorPipeNotConnected;
-            }
-            catch (ObjectDisposedException)
-            {
-                return false;
-            }
-        }
-        catch (ObjectDisposedException)
-        {
-            return false;
-        }
+        return !stop.IsCancellationRequested && BridgePipeSecurity.TryResetServerInstance(instance);
     }
 
     private void Retire(string reason)

@@ -158,6 +158,38 @@ public static class BridgePipeSecurity
         }
     }
 
+    /// <summary>
+    /// Returns a server instance to the listening state for its next client without closing it (closing and
+    /// recreating would reopen a slot another process could take). .NET's Disconnect handles Connected and Broken;
+    /// when a client came and went before the wait completed .NET still considers the instance waiting and refuses,
+    /// so the instance is reset in Windows directly. False when the instance is unusable.
+    /// </summary>
+    public static bool TryResetServerInstance(NamedPipeServerStream instance)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        try
+        {
+            instance.Disconnect();
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        {
+            try
+            {
+                return BridgeNative.DisconnectNamedPipe(instance.SafePipeHandle)
+                       || Marshal.GetLastWin32Error() == BridgeNative.ErrorPipeNotConnected;
+            }
+            catch (ObjectDisposedException)
+            {
+                return false;
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Reads owner, DACL and label of a pipe handle as the operating system stores them.</summary>
     public static RawSecurityDescriptor ReadDescriptor(SafePipeHandle handle, bool includeLabel = true)
     {

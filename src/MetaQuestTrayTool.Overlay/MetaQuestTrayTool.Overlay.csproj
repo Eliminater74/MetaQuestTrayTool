@@ -10,4 +10,9 @@
     <Description>Isolated SteamVR dashboard overlay. The tray process does not load this assembly.</Description>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- SEC-012: verifies the tray's pipe before sending its token (BridgeEndpointVerifier). -->
+    <ProjectReference Include="..\MetaQuestTrayTool.Bridge\MetaQuestTrayTool.Bridge.csproj" />
+  </ItemGroup>
+
 </Project>

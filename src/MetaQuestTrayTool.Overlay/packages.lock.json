@@ -1,7 +1,11 @@
 {
   "version": 1,
   "dependencies": {
-    "net8.0-windows7.0": {},
+    "net8.0-windows7.0": {
+      "metaquesttraytool.bridge": {
+        "type": "Project"
+      }
+    },
     "net8.0-windows7.0/win-x64": {}
   }
 }

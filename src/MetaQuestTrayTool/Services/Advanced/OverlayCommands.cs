@@ -5,6 +5,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
+using MetaQuestTrayTool.Bridge.Security;
 
 namespace MetaQuestTrayTool.Services;
 
@@ -135,19 +136,59 @@ public static class OpenVrOverlayStatus
         + " physical-acceptance=not-performed";
 }
 
+/// <summary>
+/// The tray end of the overlay companion's pipe (OVL-001 / TEL-008), hardened by SEC-012:
+/// <list type="bullet">
+/// <item>One instance, created once (FILE_FLAG_FIRST_PIPE_INSTANCE: creation fails if anyone holds the name) and
+/// reused for every client, so there is no gap in which another process could take the name.</item>
+/// <item>DACL: NETWORK denied, the current user only; Medium no-write-up / no-read-up label so Low-integrity and
+/// AppContainer processes cannot open it.</item>
+/// <item>Each client's identity comes from its Windows token (same user, same session, Medium or higher, not
+/// AppContainer or restricted) and its executable must be in this app's folder; the 128-bit token is still required
+/// on every line.</item>
+/// <item>Reads and writes are bounded by cancellation (an asynchronous pipe has no ReadTimeout: setting one threw and
+/// dropped every connection before SEC-012).</item>
+/// </list>
+/// The companion verifies this endpoint before it sends the token (OverlayPipeClient).
+/// </summary>
 public sealed class OverlayIpcServer : IDisposable
 {
     public const string PipeName = "MetaQuestTrayTool.PerformanceOverlay";
+    public const int IoTimeoutMilliseconds = 2000;
+    public const string MediumIntegrityLabel = "S:(ML;;NWNR;;;ME)";
+
+    private readonly string _pipeName;
+    private readonly Func<string?, bool> _clientImageAllowed;
     private CancellationTokenSource? _cancel;
+    private Task? _loop;
     private Func<string>? _snapshot;
+    private Action<string>? _command;
+    private Action<SteamVrFrameBatch>? _frames;
     private string _token = string.Empty;
+    private long _rejected;
+
+    public OverlayIpcServer()
+        : this(PipeName, null)
+    {
+    }
+
+    internal OverlayIpcServer(string pipeName, Func<string?, bool>? clientImageAllowed)
+    {
+        _pipeName = pipeName;
+        _clientImageAllowed = clientImageAllowed ?? BridgeClientAuthorization.UnderDirectory(AppContext.BaseDirectory);
+    }
 
     public bool IsRunning { get; private set; }
 
     public string Token => _token;
 
-    private Action<string>? _command;
-    private Action<SteamVrFrameBatch>? _frames;
+    /// <summary>Clients refused by the token / session / integrity / image check.</summary>
+    public long RejectedClients => Interlocked.Read(ref _rejected);
+
+    public string? LastRejection { get; private set; }
+
+    /// <summary>Why the endpoint is not serving (for example the name is held by another process).</summary>
+    public string? LastError { get; private set; }
 
     public void Start(Func<string> snapshot, Action<string>? command = null, Action<SteamVrFrameBatch>? frames = null)
     {
@@ -160,7 +201,7 @@ public sealed class OverlayIpcServer : IDisposable
         _cancel = new CancellationTokenSource();
         IsRunning = true;
         var token = _cancel.Token;
-        Task.Run(() => Listen(token));
+        _loop = Task.Run(() => ListenAsync(token));
     }
 
     public void Stop()
@@ -174,66 +215,131 @@ public sealed class OverlayIpcServer : IDisposable
         {
         }
 
+        try
+        {
+            _loop?.Wait(TimeSpan.FromSeconds(3));
+        }
+        catch (AggregateException)
+        {
+        }
+
         _cancel?.Dispose();
         _cancel = null;
+        _loop = null;
     }
 
     public void Dispose() => Stop();
 
-    private void Listen(CancellationToken token)
+    private async Task ListenAsync(CancellationToken token)
     {
-        while (!token.IsCancellationRequested)
+        BridgeTokenIdentity self;
+        try
         {
-            try
-            {
-                using var server = CreateServer();
-                server.WaitForConnectionAsync(token).GetAwaiter().GetResult();
-                server.ReadTimeout = IoTimeoutMilliseconds;
-                server.WriteTimeout = IoTimeoutMilliseconds;
-                using var writer = new StreamWriter(server, leaveOpen: true) { AutoFlush = true };
-                var line = ReadBounded(server, OverlayCommands.MaxLineLength);
-                var response = OverlayCommands.Handle(line, _snapshot, _token, _frames);
-                if (response.StartsWith("OK benchmark-stop", StringComparison.OrdinalIgnoreCase))
-                {
-                    _command?.Invoke("benchmark-stop");
-                }
+            self = BridgeTokenInspector.CurrentProcess();
+        }
+        catch (InvalidOperationException ex)
+        {
+            LastError = "the tray's own token could not be read: " + ex.GetType().Name;
+            return;
+        }
 
-                writer.WriteLine(response);
-            }
-            catch (OperationCanceledException)
+        NamedPipeServerStream? server = null;
+        try
+        {
+            while (!token.IsCancellationRequested)
             {
-                break;
-            }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
-            {
-                if (token.IsCancellationRequested)
+                try
+                {
+                    server ??= CreateServer(_pipeName);
+                    await server.WaitForConnectionAsync(token).ConfigureAwait(false);
+                    await HandleAsync(server, self, token).ConfigureAwait(false);
+                    LastError = null;
+                }
+                catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
                     break;
                 }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException or OperationCanceledException or System.ComponentModel.Win32Exception)
+                {
+                    LastError = ex.GetType().Name;
+                }
 
-                Thread.Sleep(200);
+                if (server is not null && !BridgePipeSecurity.TryResetServerInstance(server))
+                {
+                    server.Dispose();
+                    server = null;
+                }
+
+                if (server is null)
+                {
+                    // Not created (name held elsewhere) or the instance broke: back off instead of spinning.
+                    try
+                    {
+                        await Task.Delay(500, token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                }
             }
+        }
+        finally
+        {
+            server?.Dispose();
         }
     }
 
-    private static string? ReadBounded(Stream stream, int maxLength)
+    private async Task HandleAsync(NamedPipeServerStream server, BridgeTokenIdentity self, CancellationToken token)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+        cts.CancelAfter(IoTimeoutMilliseconds);
+        var line = await ReadBoundedAsync(server, OverlayCommands.MaxLineLength, cts.Token).ConfigureAwait(false);
+
+        // Identity from the token Windows captured for this connection (data has been read, so Windows allows it).
+        var facts = BridgeClientAuthorization.CaptureClient(server.SafePipeHandle);
+        var rejection = BridgeClientAuthorization.Evaluate(facts, self, _clientImageAllowed);
+        string response;
+        if (rejection != BridgeClientRejection.None)
+        {
+            Interlocked.Increment(ref _rejected);
+            LastRejection = rejection.ToString();
+            response = "ERR client rejected";
+        }
+        else
+        {
+            response = OverlayCommands.Handle(line, _snapshot, _token, _frames);
+            if (response.StartsWith("OK benchmark-stop", StringComparison.OrdinalIgnoreCase))
+            {
+                _command?.Invoke("benchmark-stop");
+            }
+        }
+
+        // The pipe has no buffer, so the write completes once the client has read the reply.
+        var bytes = Encoding.UTF8.GetBytes(response + "\n");
+        await server.WriteAsync(bytes, cts.Token).ConfigureAwait(false);
+        await server.FlushAsync(cts.Token).ConfigureAwait(false);
+    }
+
+    /// <summary>One line of at most <paramref name="maxLength"/> bytes; null when longer.</summary>
+    private static async Task<string?> ReadBoundedAsync(Stream stream, int maxLength, CancellationToken token)
     {
         var buffer = new byte[maxLength + 1];
+        var one = new byte[1];
         var count = 0;
         while (count <= maxLength)
         {
-            var next = stream.ReadByte();
-            if (next < 0 || next == '\n')
+            if (await stream.ReadAsync(one, token).ConfigureAwait(false) == 0 || one[0] == '\n')
             {
                 break;
             }
 
-            if (next == '\r')
+            if (one[0] == '\r')
             {
                 continue;
             }
 
-            buffer[count++] = (byte)next;
+            buffer[count++] = one[0];
             if (count > maxLength)
             {
                 return null;
@@ -243,31 +349,37 @@ public sealed class OverlayIpcServer : IDisposable
         return Encoding.UTF8.GetString(buffer, 0, count);
     }
 
-    public const int IoTimeoutMilliseconds = 2000;
-
-    public const string MediumIntegrityLabel = "S:(ML;;NW;;;ME)";
-
+    /// <summary>NETWORK denied first, then the current user only.</summary>
     public static PipeSecurity CreatePipeSecurity()
     {
         var user = WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException("The current user has no SID. The overlay pipe was not created.");
         var security = new PipeSecurity();
-        security.SetSecurityDescriptorSddlForm($"D:(A;;GA;;;{user.Value})");
+        security.SetSecurityDescriptorSddlForm($"D:(D;;GA;;;NU)(A;;GA;;;{user.Value})");
         return security;
     }
 
-    private static NamedPipeServerStream CreateServer()
+    private static NamedPipeServerStream CreateServer(string pipeName)
     {
-        var security = CreatePipeSecurity();
+        // maxNumberOfServerInstances 1: .NET adds FILE_FLAG_FIRST_PIPE_INSTANCE, so this fails if the name is taken.
         var server = NamedPipeServerStreamAcl.Create(
-            PipeName,
+            pipeName,
             PipeDirection.InOut,
             1,
             PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous,
             0,
             0,
-            security);
-        AllowMediumIntegrity(server);
+            CreatePipeSecurity());
+        try
+        {
+            AllowMediumIntegrity(server);
+        }
+        catch
+        {
+            server.Dispose();
+            throw;
+        }
+
         return server;
     }
 

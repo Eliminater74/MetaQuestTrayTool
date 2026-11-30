@@ -259,20 +259,44 @@ internal static class Program
         return sequence;
     }
 
+    private static readonly OverlayPipeBackoff PipeBackoff = new();
+    private static readonly string ExpectedTray = OverlayPipeClient.ExpectedTrayPath(AppContext.BaseDirectory);
+    private static OverlayPipeOutcome? _lastReportedProblem;
+
+    /// <summary>
+    /// SEC-012: sends one authenticated command only after the endpoint is verified as this session's tray
+    /// (<see cref="OverlayPipeClient"/>). Failures back off (1 s doubling to 30 s) and are reported once per kind on
+    /// stderr, which the tray reads; neither the token nor the command is ever written there.
+    /// </summary>
     private static string ReadSnapshot(string token, string command = "snapshot")
     {
+        if (!PipeBackoff.MayTry)
+        {
+            return "pipe-waiting";
+        }
+
+        OverlayPipeResult result;
         try
         {
-            using var pipe = new NamedPipeClientStream(".", OverlayInteraction.PipeName, PipeDirection.InOut, PipeOptions.None);
-            pipe.Connect(500);
-            using var writer = new StreamWriter(pipe, leaveOpen: true) { AutoFlush = true };
-            using var reader = new StreamReader(pipe, leaveOpen: true);
-            writer.WriteLine(OverlayInteraction.AuthLine(token, command));
-            return reader.ReadLine() ?? "no-sample";
+            result = OverlayPipeClient.Send(OverlayInteraction.PipeName, token, command, ExpectedTray, TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(2));
         }
-        catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException)
+        catch (ArgumentException)
         {
             return "pipe-unavailable";
         }
+
+        PipeBackoff.Record(result.Outcome);
+        if (result.Outcome != OverlayPipeOutcome.Ok && result.Outcome != _lastReportedProblem)
+        {
+            Console.Error.WriteLine("overlay: " + result.Outcome + ": " + result.Detail);
+        }
+
+        _lastReportedProblem = result.Outcome == OverlayPipeOutcome.Ok ? null : result.Outcome;
+        return result.Outcome switch
+        {
+            OverlayPipeOutcome.Ok => result.Reply.Length == 0 ? "no-sample" : result.Reply,
+            OverlayPipeOutcome.Untrusted => "pipe-untrusted",
+            _ => "pipe-unavailable"
+        };
     }
 }

@@ -28,13 +28,15 @@ public class OverlayCompanionTests
         var sddl = security.GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access);
         var current = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
         var rules = security.GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier));
+        // SEC-012 added a deny entry for NETWORK; every allow entry is still the current user only.
         var identities = rules.Cast<System.IO.Pipes.PipeAccessRule>()
+            .Where(rule => rule.AccessControlType == System.Security.AccessControl.AccessControlType.Allow)
             .Select(rule => rule.IdentityReference)
             .Cast<System.Security.Principal.SecurityIdentifier>()
             .ToList();
         Assert.Contains(current, identities);
         Assert.All(identities, identity => Assert.Equal(current, identity));
-        Assert.Equal("S:(ML;;NW;;;ME)", OverlayIpcServer.MediumIntegrityLabel);
+        Assert.Equal("S:(ML;;NWNR;;;ME)", OverlayIpcServer.MediumIntegrityLabel);
         Assert.DoesNotContain("WD", sddl, StringComparison.Ordinal);
         Assert.DoesNotContain("BA", sddl, StringComparison.Ordinal);
     }
