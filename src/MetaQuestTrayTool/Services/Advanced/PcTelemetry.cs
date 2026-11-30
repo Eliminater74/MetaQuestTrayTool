@@ -44,6 +44,17 @@ public static class PcTelemetry
         return metrics;
     }
 
+    /// <summary>
+    /// One PC collection for the shared telemetry hub (<see cref="Modules.SharedTelemetryHub"/>): nvidia-smi when the
+    /// driver installed it, otherwise every GPU metric reported as unavailable. Starts at most one short process.
+    /// </summary>
+    public static Modules.TelemetrySample Sample()
+    {
+        var csv = TryQueryNvidiaSmi();
+        var error = csv is null ? "nvidia-smi returned no data. The GPU may be unsupported or the tool is not installed." : null;
+        return new Modules.TelemetrySample(FromProbe(csv, error, null, DateTimeOffset.Now), csv ?? error);
+    }
+
     public static string? TryQueryNvidiaSmi(string? fileName = null, int timeoutMs = 2000)
     {
         // SEC-013: never by bare name. CreateProcess would also search the current directory and PATH (which can hold

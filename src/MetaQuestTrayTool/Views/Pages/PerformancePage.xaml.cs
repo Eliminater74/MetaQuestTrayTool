@@ -10,13 +10,16 @@ namespace MetaQuestTrayTool.Views.Pages;
 
 public partial class PerformancePage : System.Windows.Controls.UserControl, IShellPage
 {
-    private readonly DispatcherTimer _timer;
+    // PC samples come from the shared telemetry hub (one collector for every consumer). This page holds a
+    // subscription only while monitoring runs and the page is visible; without it, nothing is collected for it.
+    private Services.Modules.TelemetrySubscription? _pcSubscription;
+    private TimeSpan _pcInterval = TimeSpan.FromSeconds(5);
+    private long _lastPcSequence;
     private readonly List<double> _gpuHistory = [];
     private readonly List<TelemetryMetric> _latest = [];
     private readonly List<TelemetryMetric> _shown = [];
     private readonly LivePerformanceMonitor _monitor = new();
     private bool _monitoring;
-    private bool _sampleInFlight;
     private int _headsetFlight;
     private bool _loading = true;
     private OverlayIpcServer? _overlay;
@@ -43,8 +46,6 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         ComparisonBox.Items.Add(new ComboBoxItem { Content = "PC GPU A/B", Tag = ComparisonOrder.Ab });
         ComparisonBox.Items.Add(new ComboBoxItem { Content = "PC GPU ABBA", Tag = ComparisonOrder.Abba });
         ComparisonBox.SelectedIndex = 0;
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        _timer.Tick += (_, _) => _ = SamplePcAsync();
         _framesTimer.Tick += (_, _) => ShowSteamVrTiming();
         _loading = false;
         IsVisibleChanged += (_, _) =>
@@ -65,7 +66,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         {
             _monitoring = false;
             _monitor.Stop();
-            _timer.Stop();
+            SyncTimer();
             _framesTimer.Stop();
             _benchmark?.Cancel();
             OverlayProcessHost.Stop();
@@ -77,7 +78,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
     public void CancelOwnedSessions()
     {
         _monitoring = false;
-        _timer.Stop();
+        SyncTimer();
         _framesTimer.Stop();
         _monitor.Stop();
         _benchmark?.Cancel();
@@ -494,16 +495,10 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
 
     private static double? SampleGpuOnce()
     {
-        try
-        {
-            var csv = PcTelemetry.TryQueryNvidiaSmi();
-            var metrics = PcTelemetry.FromProbe(csv, csv is null ? "nvidia-smi unavailable" : null, null, DateTimeOffset.UtcNow);
-            return metrics.FirstOrDefault(metric => metric.Name == "PcGpuUtilization")?.Value;
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            return null;
-        }
+        // The benchmark samples about once a second; a result the monitor took within the last 0.5 s is reused
+        // instead of starting a second nvidia-smi, and two probes never run at once.
+        var snapshot = App.Instance.Telemetry.SampleNow(TimeSpan.FromMilliseconds(500));
+        return snapshot?.Metrics.FirstOrDefault(metric => metric.Name == "PcGpuUtilization")?.Value;
     }
 
     private void Interval_Changed(object sender, SelectionChangedEventArgs e)
@@ -513,60 +508,68 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
             return;
         }
 
-        _timer.Interval = TimeSpan.FromSeconds(seconds);
+        _pcInterval = TimeSpan.FromSeconds(seconds);
+        _pcSubscription?.ChangeInterval(_pcInterval);
     }
 
+    /// <summary>Subscribes to shared PC telemetry while monitoring runs and the page is visible; otherwise lets go.</summary>
     private void SyncTimer()
     {
         if (_monitoring && IsVisible)
         {
-            _timer.Start();
+            _pcSubscription ??= App.Instance.Telemetry.Subscribe(
+                "Performance page",
+                _pcInterval,
+                snapshot => Dispatcher.BeginInvoke(() => ApplyPcSnapshot(snapshot)));
         }
         else
         {
-            _timer.Stop();
+            _pcSubscription?.Dispose();
+            _pcSubscription = null;
         }
     }
 
     private async Task SamplePcAsync()
     {
-        if (_sampleInFlight)
+        // The Sample button: a fresh collection (or the one already running), shared with other consumers.
+        var snapshot = await Task.Run(() => App.Instance.Telemetry.SampleNow(TimeSpan.Zero));
+        if (snapshot is not null)
+        {
+            ApplyPcSnapshot(snapshot);
+        }
+    }
+
+    private void ApplyPcSnapshot(Services.Modules.TelemetrySnapshot snapshot)
+    {
+        // A subscription callback and the Sample button can deliver the same snapshot; record it once.
+        if (snapshot.Sequence <= _lastPcSequence)
         {
             return;
         }
 
-        _sampleInFlight = true;
-        try
+        _lastPcSequence = snapshot.Sequence;
+        _latest.Clear();
+        _latest.AddRange(snapshot.Metrics);
+        var gpu = _latest.FirstOrDefault(metric => metric.Name == "PcGpuUtilization" && metric.Value is not null)?.Value;
+        if (gpu is double value)
         {
-            var csv = await Task.Run(() => PcTelemetry.TryQueryNvidiaSmi());
-            var error = csv is null ? "nvidia-smi returned no data. The GPU may be unsupported or the tool is not installed." : null;
-            _latest.Clear();
-            _latest.AddRange(PcTelemetry.FromProbe(csv, error, null, DateTimeOffset.Now));
-            var gpu = _latest.FirstOrDefault(metric => metric.Name == "PcGpuUtilization" && metric.Value is not null)?.Value;
-            if (gpu is double value)
+            _gpuHistory.Add(value);
+            if (_gpuHistory.Count > 120)
             {
-                _gpuHistory.Add(value);
-                if (_gpuHistory.Count > 120)
-                {
-                    _gpuHistory.RemoveAt(0);
-                }
-
-                DrawChart();
+                _gpuHistory.RemoveAt(0);
             }
 
-            var now = DateTimeOffset.Now;
-            if (_monitor.State == MonitorState.Running)
-            {
-                _monitor.TryRecord(_latest, EvidenceKind.LiveSample, now);
-                MaybeSampleHeadset(now);
-            }
+            DrawChart();
+        }
 
-            Show(LivePerformanceMonitor.Label(_latest, EvidenceKind.LiveSample, now), csv ?? error ?? "No PC sample.", EvidenceKind.LiveSample);
-        }
-        finally
+        var now = DateTimeOffset.Now;
+        if (_monitor.State == MonitorState.Running)
         {
-            _sampleInFlight = false;
+            _monitor.TryRecord(_latest, EvidenceKind.LiveSample, now);
+            MaybeSampleHeadset(now);
         }
+
+        Show(LivePerformanceMonitor.Label(_latest, EvidenceKind.LiveSample, now), snapshot.Detail ?? "No PC sample.", EvidenceKind.LiveSample);
     }
 
     private void MaybeSampleHeadset(DateTimeOffset now)

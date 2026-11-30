@@ -105,6 +105,15 @@ public partial class App : System.Windows.Application
     /// <summary>Privileged IPC bridge for unelevated clients (SEC-010); hosted only by the main tray instance.</summary>
     public PrivilegedBridgeHost Bridge { get; }
 
+    /// <summary>Optional modules that hold resources only while a consumer needs them (docs/RESOURCE-EFFICIENCY.md).</summary>
+    public Services.Modules.ModuleRegistry Modules { get; } = new();
+
+    /// <summary>
+    /// Shared PC telemetry: one collector for every consumer (Performance page, benchmark, future VR menus and
+    /// analysis). Holds nothing and starts no process until someone subscribes.
+    /// </summary>
+    public Services.Modules.SharedTelemetryHub Telemetry { get; }
+
     public ProcessWatcherService? ProcessWatcher => _processWatcher;
     public PowerWatchService? PowerWatch => _powerWatcher;
     public AudioSwitchWatcher? AudioWatch => _audioWatcher;
@@ -159,6 +168,8 @@ public partial class App : System.Windows.Application
         SessionFlightRecorder.Current = SessionTrace;
         Automation = new AutomationPolicy(message => Log.Info(message));
         Bridge = new PrivilegedBridgeHost(this);
+        Telemetry = new Services.Modules.SharedTelemetryHub("PC telemetry", PcTelemetry.Sample, message => Log.Info(message));
+        Modules.Register(Telemetry.Host);
     }
 
     protected override void OnStartup(StartupEventArgs e)
@@ -860,6 +871,8 @@ public partial class App : System.Windows.Application
         // Session watchers were stopped first, so stopping OVRService does not fire exit toasts / audio restore races.
         _headsetWatcher?.Dispose();
         _audioWatcher?.Dispose();
+        // Optional modules release their timers, processes and handles (each release is bounded by the module).
+        Modules.Dispose();
         HotKeys.Dispose();
         Voice.Dispose();
         ExperimentalMsfsVr.Dispose();

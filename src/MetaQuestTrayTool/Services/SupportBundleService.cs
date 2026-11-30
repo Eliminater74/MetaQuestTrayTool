@@ -186,6 +186,10 @@ public sealed class SupportBundleService
         text.AppendLine($"Created: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
         text.AppendLine($"Elevated: {_app.StartupRegistration.IsProcessElevated}");
         text.AppendLine($"Installation folder (SEC-013): {_app.StartupRegistration.InstallLocation.Explanation}");
+        foreach (var module in _app.Modules.Describe())
+        {
+            text.AppendLine("Module: " + module);
+        }
         text.AppendLine($"App data: {AppPaths.AppDataDirectory}");
         text.AppendLine();
 
