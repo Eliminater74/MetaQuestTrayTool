@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Privileged IPC bridge (SEC-010): the versioned protocol, the strict serializer, the secured named-pipe transport,
+    the backend server core and the unelevated client. No WPF, no OpenVR and no Meta dependency, so the desktop
+    client, the overlay companion and future VR menus can share it. Docs: docs/PRIVILEGED-BRIDGE.md.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>MetaQuestTrayTool.Bridge</AssemblyName>
+    <RootNamespace>MetaQuestTrayTool.Bridge</RootNamespace>
+    <Description>Privileged IPC bridge between unelevated Meta Quest Tray Tool clients and the tray backend.</Description>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MetaQuestTrayTool.Tests" />
+  </ItemGroup>
+
+</Project>
