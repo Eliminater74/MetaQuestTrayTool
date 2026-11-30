@@ -4,9 +4,28 @@ using MetaQuestTrayTool.Models;
 
 namespace MetaQuestTrayTool.Services;
 
+/// <summary>A candidate manifest and where its path came from.</summary>
+public readonly record struct RuntimeCandidate(string Path, RuntimeManifestSource Source);
+
+/// <summary>
+/// The runtime chosen for one registry view: the first candidate the policy did not refuse, plus every inspection made
+/// (so a refusal can explain itself).
+/// </summary>
+public sealed record RuntimeResolution(RuntimeManifestInspection? Chosen, IReadOnlyList<RuntimeManifestInspection> Inspected)
+{
+    public bool Found => Chosen is not null;
+
+    /// <summary>The reason nothing could be registered (the first refusal, or "not found").</summary>
+    public string RefusalSummary => Inspected.FirstOrDefault(i => i.Verdict == RuntimeTrustVerdict.Refused)?.Describe()
+                                    ?? "no runtime manifest was found";
+}
+
 /// <summary>
 /// Switches the Windows OpenXR active runtime between Meta / Oculus and SteamVR.
 /// Writes HKLM\SOFTWARE\Khronos\OpenXR\1\ActiveRuntime through explicit 64-bit and 32-bit registry views.
+/// Every write — from any page, menu, hot key, voice command, automation, profile, recovery or the privileged bridge —
+/// goes through <see cref="SetResult(OpenXrRuntimeKind)"/>, which registers only manifests that pass
+/// <see cref="OpenXrRuntimeTrustPolicy"/>, checked immediately before writing (SEC-011).
 /// </summary>
 public sealed class OpenXrRuntimeService
 {
@@ -14,7 +33,25 @@ public sealed class OpenXrRuntimeService
     public const string WowRegistryPath = @"SOFTWARE\WOW6432Node\Khronos\OpenXR\1";
     public const string ValueName = "ActiveRuntime";
 
+    /// <summary>Availability for status displays is cached briefly; writes never use the cache.</summary>
+    internal static readonly TimeSpan AvailabilityCacheLifetime = TimeSpan.FromSeconds(10);
+
+    private readonly IOpenXrRuntimeEnvironment _environment;
+    private readonly Func<DateTime> _utcNow;
+    private readonly object _cacheSync = new();
+    private readonly Dictionary<OpenXrRuntimeKind, (DateTime At, RuntimeResolution Resolution)> _availability = new();
     private string? _capturedBeforeProfile;
+
+    public OpenXrRuntimeService()
+        : this(new WindowsOpenXrRuntimeEnvironment())
+    {
+    }
+
+    internal OpenXrRuntimeService(IOpenXrRuntimeEnvironment environment, Func<DateTime>? utcNow = null)
+    {
+        _environment = environment ?? throw new ArgumentNullException(nameof(environment));
+        _utcNow = utcNow ?? (() => DateTime.UtcNow);
+    }
 
     public OpenXrRuntimeKind? ReadActiveKind() => ReadActiveKind(RegistryView.Registry64);
 
@@ -26,19 +63,7 @@ public sealed class OpenXrRuntimeService
 
     public string? ReadActivePath() => ReadActivePath(RegistryView.Registry64);
 
-    internal string? ReadActivePath(RegistryView view)
-    {
-        try
-        {
-            using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
-            using var key = root.OpenSubKey(RegistryPath, writable: false);
-            return key?.GetValue(ValueName) as string;
-        }
-        catch
-        {
-            return null;
-        }
-    }
+    internal string? ReadActivePath(RegistryView view) => _environment.ReadActiveRuntime(view);
 
     public string Describe() => DescribeViews(ReadRuntimeView(RegistryView.Registry64), ReadRuntimeView(RegistryView.Registry32));
 
@@ -64,15 +89,20 @@ public sealed class OpenXrRuntimeService
         return $"OpenXR: {DescribeView(x64)}; {DescribeView(x86)}";
     }
 
-    public bool IsAvailable(OpenXrRuntimeKind kind) => !string.IsNullOrWhiteSpace(ResolveJson(kind, RegistryView.Registry64));
+    /// <summary>Whether <paramref name="kind"/> has a 64-bit manifest the trust policy would register (cached briefly).</summary>
+    public bool IsAvailable(OpenXrRuntimeKind kind) => CachedResolution(kind).Found;
 
-    /// <summary>
-    /// SEC-010: whether <paramref name="kind"/> can be found through administrator-controlled sources only (HKLM
-    /// AvailableRuntimes and the vendors' default install paths), never through HKCU. The privileged bridge uses only
-    /// these, so a same-user program cannot steer which runtime JSON the elevated tray registers machine-wide.
-    /// </summary>
-    public bool IsAvailableFromAdministratorSources(OpenXrRuntimeKind kind) =>
-        !string.IsNullOrWhiteSpace(ResolveJson(kind, RegistryView.Registry64, includeUserConfiguredPaths: false));
+    /// <summary>One line per runtime for diagnostics: which manifest would be registered, with any warning or refusal.</summary>
+    public string DescribeTrust()
+    {
+        static string Line(OpenXrRuntimeKind kind, RuntimeResolution resolution) => resolution.Chosen is { } chosen
+            ? $"{Label(kind)}: {chosen.Describe()}"
+            : $"{Label(kind)}: not registrable — {resolution.RefusalSummary}";
+
+        return Line(OpenXrRuntimeKind.Meta, CachedResolution(OpenXrRuntimeKind.Meta))
+               + Environment.NewLine
+               + Line(OpenXrRuntimeKind.SteamVr, CachedResolution(OpenXrRuntimeKind.SteamVr));
+    }
 
     public string Set(OpenXrRuntimeKind kind) => SetResult(kind).Summary;
 
@@ -104,52 +134,52 @@ public sealed class OpenXrRuntimeService
         return matches;
     }
 
-    public ProfileStepResult SetResult(OpenXrRuntimeKind kind) => SetResult(kind, includeUserConfiguredPaths: true);
-
     /// <summary>
-    /// Writes the active runtime. With <paramref name="includeUserConfiguredPaths"/> false (the privileged bridge,
-    /// SEC-010) the runtime JSON comes only from administrator-controlled sources; the HKCU Steam path is not used.
+    /// Registers <paramref name="kind"/> as the active runtime. The manifest for each view is chosen and inspected by
+    /// <see cref="OpenXrRuntimeTrustPolicy"/> right here, immediately before the write; a refused manifest is never
+    /// written, and nothing is written when the 64-bit view has no acceptable manifest.
     /// </summary>
-    public ProfileStepResult SetResult(OpenXrRuntimeKind kind, bool includeUserConfiguredPaths)
+    public ProfileStepResult SetResult(OpenXrRuntimeKind kind)
     {
         if (kind is OpenXrRuntimeKind.Inherit)
         {
             return new("OpenXR", ProfileStepStatus.Skipped, "OpenXR inherit - no registry change.");
         }
 
-        var json64 = ResolveJson(kind, RegistryView.Registry64, includeUserConfiguredPaths);
-        if (string.IsNullOrWhiteSpace(json64) || !File.Exists(json64))
+        var resolution64 = Resolve(kind, RegistryView.Registry64);
+        if (resolution64.Chosen is not { } chosen64)
         {
-            return new("OpenXR", ProfileStepStatus.Failed, kind == OpenXrRuntimeKind.SteamVr
-                ? includeUserConfiguredPaths
+            var refused = resolution64.Inspected.Any(i => i.Verdict == RuntimeTrustVerdict.Refused);
+            SessionFlightRecorder.Mutation("openxr", "ActiveRuntime.Refused", $"kind={kind} {resolution64.RefusalSummary}", nameof(OpenXrRuntimeService));
+            return new("OpenXR", ProfileStepStatus.Failed, refused
+                ? $"OpenXR was not changed: the {Label(kind)} runtime did not pass the tray's safety checks — {resolution64.RefusalSummary} {RemedyFor(kind)}"
+                : kind == OpenXrRuntimeKind.SteamVr
                     ? "SteamVR OpenXR JSON was not found. Install SteamVR."
-                    : "SteamVR's OpenXR JSON is not registered under HKLM AvailableRuntimes or in the default Steam folder, so the bridge did not change it. Use the tray's own OpenXR menu."
-                : "Meta OpenXR JSON was not found. Install the Meta Quest / Oculus PC software.");
+                    : "Meta OpenXR JSON was not found. Install the Meta Quest / Oculus PC software.");
         }
 
-        var json32 = ResolveJson(kind, RegistryView.Registry32, includeUserConfiguredPaths);
-        if (string.IsNullOrWhiteSpace(json32) || !File.Exists(json32))
-        {
-            json32 = null;
-        }
-
-        var write = WriteActiveRuntimes(json64, json32);
+        var resolution32 = Resolve(kind, RegistryView.Registry32);
+        var json32 = resolution32.Chosen?.ManifestPath;
+        var write = WriteActiveRuntimes(chosen64.ManifestPath, json32);
         SessionFlightRecorder.Mutation(
             "openxr",
             "ActiveRuntime",
-            $"kind={kind} succeeded={write.Succeeded} {write.Summary}",
+            $"kind={kind} succeeded={write.Succeeded} verdict={chosen64.Verdict} {write.Summary}",
             nameof(OpenXrRuntimeService));
         var active64 = ReadRuntimeView(RegistryView.Registry64);
         var active32 = ReadRuntimeView(RegistryView.Registry32);
         var view32Matches = json32 is null
             ? string.IsNullOrWhiteSpace(active32.Path)
             : active32.Kind == kind;
+        var warning = chosen64.Verdict == RuntimeTrustVerdict.TrustedWithWarning
+            ? $" Note: {chosen64.Describe()}"
+            : string.Empty;
         if (active64.Kind == kind && view32Matches && write.Succeeded)
         {
             return new(
                 "OpenXR",
                 ProfileStepStatus.Succeeded,
-                $"OpenXR runtime set to {Label(kind)}. Restart the game / SteamVR / Link session to pick it up. {write.Summary}");
+                $"OpenXR runtime set to {Label(kind)}. Restart the game / SteamVR / Link session to pick it up. {write.Summary}{warning}");
         }
 
         return new(
@@ -163,6 +193,11 @@ public sealed class OpenXrRuntimeService
         _capturedBeforeProfile ??= ReadActivePath();
     }
 
+    /// <summary>
+    /// Restores the runtime that was active before a profile changed it. Only the captured runtime's kind is kept;
+    /// the manifest is chosen again through the trust policy, so a path captured from the registry is never written
+    /// back as-is.
+    /// </summary>
     public string RestoreAfterProfile(OpenXrRuntimeKind globalPreferred)
     {
         if (!string.IsNullOrWhiteSpace(_capturedBeforeProfile))
@@ -209,103 +244,135 @@ public sealed class OpenXrRuntimeService
         return OpenXrRuntimeKind.Inherit;
     }
 
-    private string? ResolveJson(OpenXrRuntimeKind kind, RegistryView view, bool includeUserConfiguredPaths = true)
+    private RuntimeResolution CachedResolution(OpenXrRuntimeKind kind)
     {
-        foreach (var candidate in EnumerateCandidates(kind, view, includeUserConfiguredPaths))
+        var now = _utcNow();
+        lock (_cacheSync)
         {
-            if (File.Exists(candidate))
+            if (_availability.TryGetValue(kind, out var cached) && now - cached.At < AvailabilityCacheLifetime)
             {
-                return candidate;
+                return cached.Resolution;
             }
         }
 
-        return null;
+        var resolution = Resolve(kind, RegistryView.Registry64);
+        lock (_cacheSync)
+        {
+            _availability[kind] = (now, resolution);
+        }
+
+        return resolution;
     }
 
-    internal IEnumerable<string> EnumerateCandidates(OpenXrRuntimeKind kind, RegistryView view, bool includeUserConfiguredPaths = true)
+    /// <summary>Inspects every existing candidate in order and picks the first that is not refused.</summary>
+    internal RuntimeResolution Resolve(OpenXrRuntimeKind kind, RegistryView view)
     {
-        foreach (var registered in ReadAvailableRuntimes(view))
+        var inspected = new List<RuntimeManifestInspection>();
+        foreach (var candidate in EnumerateCandidates(kind, view))
         {
-            var classified = Classify(registered);
-            if (classified != kind)
+            if (!_environment.FileExists(candidate.Path))
             {
                 continue;
             }
 
-            if (view == RegistryView.Registry64 && IsLikely32BitRuntimeJson(registered))
+            var inspection = OpenXrRuntimeTrustPolicy.Inspect(candidate.Path, candidate.Source, _environment);
+            inspected.Add(inspection);
+            if (inspection.Verdict != RuntimeTrustVerdict.Refused)
             {
-                continue;
+                return new RuntimeResolution(inspection, inspected);
             }
-
-            if (view == RegistryView.Registry32 && IsLikely64BitRuntimeJson(registered))
-            {
-                continue;
-            }
-
-            yield return registered;
         }
 
+        return new RuntimeResolution(null, inspected);
+    }
+
+    /// <summary>
+    /// Candidates in order of trust. A path that appears in several sources keeps its most trusted one. HKLM
+    /// AvailableRuntimes counts as administrator-registered only when the Khronos keys are administrator-only; vendor
+    /// default paths must be protected to be used; Steam's
+    /// <c>InstallPath</c> key and HKCU <c>SteamPath</c> are user-configured unless the key's ACL proves otherwise
+    /// (Steam grants BUILTIN\Users Full Control on its HKLM key on common installs).
+    /// </summary>
+    internal IReadOnlyList<RuntimeCandidate> EnumerateCandidates(OpenXrRuntimeKind kind, RegistryView view)
+    {
+        var candidates = new List<RuntimeCandidate>();
+        void Add(string? path, RuntimeManifestSource source)
+        {
+            if (string.IsNullOrWhiteSpace(path)
+                || candidates.Any(c => string.Equals(c.Path, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+
+            candidates.Add(new RuntimeCandidate(path, source));
+        }
+
+        var keySecurity = _environment.AvailableRuntimesKeySecurity(view);
+        var registeredSource = keySecurity.Count > 0 && keySecurity.All(OpenXrRuntimeTrustPolicy.IsKeyProtected)
+            ? RuntimeManifestSource.AdministratorRegistered
+            : RuntimeManifestSource.UserConfigured;
+
+        // The current ActiveRuntime is deliberately not a candidate: an earlier tray build (before SEC-011) could have
+        // been led to write a user-planted path there, and re-using it would approve that path again.
+
+        foreach (var registered in _environment.ReadAvailableRuntimes(view))
+        {
+            if (Classify(registered) != kind
+                || (view == RegistryView.Registry64 && IsLikely32BitRuntimeJson(registered))
+                || (view == RegistryView.Registry32 && IsLikely64BitRuntimeJson(registered)))
+            {
+                continue;
+            }
+
+            Add(registered, registeredSource);
+        }
+
+        var programFiles = _environment.ProgramFiles;
+        var programFilesX86 = _environment.ProgramFilesX86;
         if (kind == OpenXrRuntimeKind.Meta)
         {
-            yield return view == RegistryView.Registry64
-                ? @"C:\Program Files\Oculus\Support\oculus-runtime\oculus_openxr_64.json"
-                : @"C:\Program Files\Oculus\Support\oculus-runtime\oculus_openxr_32.json";
+            var file = view == RegistryView.Registry64 ? "oculus_openxr_64.json" : "oculus_openxr_32.json";
+            Add(Path.Combine(programFiles, "Meta Horizon", "Support", "oculus-runtime", file), RuntimeManifestSource.VendorDefault);
+            Add(Path.Combine(programFiles, "Oculus", "Support", "oculus-runtime", file), RuntimeManifestSource.VendorDefault);
         }
         else if (kind == OpenXrRuntimeKind.SteamVr && view == RegistryView.Registry64)
         {
-            // HKCU\Software\Valve\Steam SteamPath is writable by any program of this user: never a source for the
-            // privileged bridge (includeUserConfiguredPaths false).
-            var steam = includeUserConfiguredPaths ? new SteamLibraryService().DetectSteamRoot() : null;
-            if (!string.IsNullOrWhiteSpace(steam))
+            const string relative = @"steamapps\common\SteamVR\steamxr_win64.json";
+            Add(Path.Combine(programFilesX86, "Steam", relative), RuntimeManifestSource.VendorDefault);
+            var (installPath, steamKeySecurity) = _environment.ReadSteamInstallPath();
+            if (!string.IsNullOrWhiteSpace(installPath))
             {
-                yield return Path.Combine(steam, "steamapps", "common", "SteamVR", "steamxr_win64.json");
+                Add(Path.Combine(installPath, relative),
+                    OpenXrRuntimeTrustPolicy.IsKeyProtected(steamKeySecurity) ? RuntimeManifestSource.AdministratorRegistered : RuntimeManifestSource.UserConfigured);
             }
 
-            yield return @"C:\Program Files (x86)\Steam\steamapps\common\SteamVR\steamxr_win64.json";
+            var userPath = _environment.ReadSteamUserPath();
+            if (!string.IsNullOrWhiteSpace(userPath))
+            {
+                Add(Path.Combine(userPath, relative), RuntimeManifestSource.UserConfigured);
+            }
         }
+
+        return candidates;
     }
 
-    private static IReadOnlyList<string> ReadAvailableRuntimes(RegistryView view)
-    {
-        var runtimes = new List<string>();
-        try
-        {
-            using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
-            using var key = root.OpenSubKey(RegistryPath + @"\AvailableRuntimes", writable: false);
-            if (key is null)
-            {
-                return runtimes;
-            }
+    private static string RemedyFor(OpenXrRuntimeKind kind) => kind == OpenXrRuntimeKind.SteamVr
+        ? "Let SteamVR register itself (SteamVR → Settings → OpenXR → Set SteamVR as OpenXR Runtime), then try again; the tray registers an unprotected runtime only when an administrator registered it."
+        : "Repair or reinstall the Meta Quest Link PC software so its runtime is registered by its installer.";
 
-            foreach (var name in key.GetValueNames())
-            {
-                if (!string.IsNullOrWhiteSpace(name))
-                {
-                    runtimes.Add(name);
-                }
-            }
-        }
-        catch
-        {
-            // Best-effort diagnostics. SetResult still reports write/read-back failures.
-        }
-
-        return runtimes;
-    }
-
-    private static (bool Succeeded, string Summary) WriteActiveRuntimes(string json64, string? json32)
+    private (bool Succeeded, string Summary) WriteActiveRuntimes(string json64, string? json32)
     {
         try
         {
-            WriteKey(RegistryView.Registry64, json64);
+            _environment.WriteActiveRuntime(RegistryView.Registry64, json64);
             if (!string.IsNullOrWhiteSpace(json32))
             {
-                WriteKey(RegistryView.Registry32, json32);
+                _environment.WriteActiveRuntime(RegistryView.Registry32, json32);
                 return (true, "Wrote 64-bit and 32-bit HKLM OpenXR ActiveRuntime values.");
             }
 
-            ClearActiveRuntime(RegistryView.Registry32);
-            return (true, "Wrote 64-bit HKLM OpenXR ActiveRuntime and cleared stale 32-bit ActiveRuntime because no matching 32-bit runtime JSON was found.");
+            _environment.ClearActiveRuntime(RegistryView.Registry32);
+            return (true, "Wrote 64-bit HKLM OpenXR ActiveRuntime and cleared stale 32-bit ActiveRuntime because no matching 32-bit runtime JSON passed the checks.");
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
         {
@@ -316,22 +383,6 @@ public sealed class OpenXrRuntimeService
         {
             return (false, $"Could not write OpenXR ActiveRuntime: {ex.Message}");
         }
-    }
-
-    private static void WriteKey(RegistryView view, string jsonPath)
-    {
-        using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
-        using var key = root.OpenSubKey(RegistryPath, writable: true)
-                        ?? root.CreateSubKey(RegistryPath, writable: true)
-                        ?? throw new UnauthorizedAccessException($"Could not open HKLM\\{RegistryPath} in {ViewLabel(view)} view.");
-        key.SetValue(ValueName, jsonPath, RegistryValueKind.String);
-    }
-
-    private static void ClearActiveRuntime(RegistryView view)
-    {
-        using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
-        using var key = root.OpenSubKey(RegistryPath, writable: true);
-        key?.DeleteValue(ValueName, throwOnMissingValue: false);
     }
 
     private static string DescribeView(OpenXrRuntimeViewState view) => string.IsNullOrWhiteSpace(view.Path)

@@ -9,8 +9,8 @@ public sealed record BridgeSessionFacts(bool Active, string Kind);
 public sealed record BridgeServiceFacts(bool Exists, string Status, string BootStartMode, bool MutationInProgress);
 
 /// <summary>
-/// OpenXR runtime facts read from HKLM for the call. Availability counts only runtimes found through
-/// administrator-controlled sources (HKLM AvailableRuntimes, vendor default paths), never the HKCU Steam path.
+/// OpenXR runtime facts read from HKLM for the call. Availability means the OpenXR trust policy (SEC-011) would
+/// register that runtime now.
 /// </summary>
 public sealed record BridgeOpenXrFacts(
     OpenXrRuntimeKind? Active64,

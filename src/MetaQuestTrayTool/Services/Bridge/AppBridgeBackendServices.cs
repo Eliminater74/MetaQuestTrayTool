@@ -62,8 +62,8 @@ internal sealed class AppBridgeBackendServices : IBridgeBackendServices
             x64.Kind,
             x86.Kind,
             !string.IsNullOrWhiteSpace(x86.Path),
-            _app.OpenXr.IsAvailableFromAdministratorSources(OpenXrRuntimeKind.Meta),
-            _app.OpenXr.IsAvailableFromAdministratorSources(OpenXrRuntimeKind.SteamVr),
+            _app.OpenXr.IsAvailable(OpenXrRuntimeKind.Meta),
+            _app.OpenXr.IsAvailable(OpenXrRuntimeKind.SteamVr),
             _app.Settings.Current.OpenXr.PreferredRuntime);
     }
 
@@ -81,8 +81,9 @@ internal sealed class AppBridgeBackendServices : IBridgeBackendServices
             _app.Settings.Current.OpenXr.PreferredRuntime = target;
             _app.Settings.Save();
         }, DispatcherPriority.Normal, CancellationToken.None, UiTimeout);
-        // Administrator-controlled runtime sources only: see OpenXrRuntimeService.IsAvailableFromAdministratorSources.
-        var result = _app.OpenXr.SetResult(target, includeUserConfiguredPaths: false);
+        // The same OpenXR trust policy (SEC-011) as every other caller: OpenXrRuntimeService.SetResult inspects the
+        // manifest immediately before writing.
+        var result = _app.OpenXr.SetResult(target);
         SessionFlightRecorder.Mutation("bridge", "OpenXrActiveRuntime", $"target={target} status={result.Status}", source);
         _app.Log.Info($"OpenXR switched through the privileged bridge ({source}): {result.Summary}");
         _app.Dispatcher.BeginInvoke(() => _app.RefreshTrayUi());

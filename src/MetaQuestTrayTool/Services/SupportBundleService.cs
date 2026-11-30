@@ -217,6 +217,11 @@ public sealed class SupportBundleService
             text.AppendLine($"  Link active: {snapshot.Link.SessionActive}");
             text.AppendLine($"  Link detail: {snapshot.Link.Detail ?? "none"}");
             text.AppendLine($"  OpenXR: {_app.OpenXr.Describe()}");
+            foreach (var line in _app.OpenXr.DescribeTrust().Split(Environment.NewLine))
+            {
+                text.AppendLine($"  OpenXR runtime check (SEC-011): {line}");
+            }
+
             text.AppendLine($"  OpenXR path (64-bit): {snapshot.OpenXrPath ?? "none"}");
             text.AppendLine($"  SteamVR installed: {snapshot.SteamVr.IsInstalled}");
             text.AppendLine($"  SteamVR running: {snapshot.SteamVr.IsRunning}");

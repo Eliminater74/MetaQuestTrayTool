@@ -13,34 +13,27 @@ namespace MetaQuestTrayTool.Tests;
 public class PrivilegedBridgeSecurityReviewTests
 {
     /// <summary>
-    /// Finding B-1 (High, fixed): the tray resolved SteamVR's OpenXR JSON from HKCU\Software\Valve\Steam when HKLM
-    /// AvailableRuntimes did not list it, then wrote that path to machine-wide HKLM ActiveRuntime. Through the bridge,
-    /// any same-user program could have planted a runtime and asked the elevated tray to register it. Bridge switches
-    /// now use administrator-controlled sources only. (Reads the real HKLM AvailableRuntimes; writes nothing.)
+    /// Finding B-1 (High, fixed; generalized by SEC-011): the tray resolved SteamVR's OpenXR JSON from
+    /// HKCU\Software\Valve\Steam when HKLM AvailableRuntimes did not list it, then wrote that path to machine-wide HKLM
+    /// ActiveRuntime. Every caller, the bridge included, now goes through the same trust policy: a runtime found only
+    /// through user-changeable settings is registered only when its files are protected.
     /// </summary>
     [Fact]
-    public void BridgeOpenXrSwitchesNeverUseTheUserWritableSteamPath()
+    public void BridgeOpenXrSwitchesNeverRegisterAPlantedRuntime()
     {
-        var service = new OpenXrRuntimeService();
-        var strict = service.EnumerateCandidates(OpenXrRuntimeKind.SteamVr, RegistryView.Registry64, includeUserConfiguredPaths: false).ToList();
-        const string defaultPath = @"C:\Program Files (x86)\Steam\steamapps\common\SteamVR\steamxr_win64.json";
+        var env = new FakeRuntimeEnvironment();
+        const string planted = @"C:\Users\Person\AppData\Local\Temp\x\steamapps\common\SteamVR\steamxr_win64.json";
+        env.Runtime(planted, @"bin\vrclient_x64.dll", FakeRuntimeEnvironment.UserWritable());
+        env.SteamUserPath = @"C:\Users\Person\AppData\Local\Temp\x";
+        var service = new OpenXrRuntimeService(env);
 
-        Assert.Equal(defaultPath, strict[^1]);
-        var steamRoot = new SteamLibraryService().DetectSteamRoot();
-        if (steamRoot is not null)
-        {
-            var userDerived = Path.Combine(steamRoot, "steamapps", "common", "SteamVR", "steamxr_win64.json");
-            if (!string.Equals(userDerived, defaultPath, StringComparison.OrdinalIgnoreCase))
-            {
-                Assert.DoesNotContain(userDerived, strict, StringComparer.OrdinalIgnoreCase);
-                // The tray's own (desktop and automation) switch keeps its existing behaviour.
-                Assert.Contains(userDerived, service.EnumerateCandidates(OpenXrRuntimeKind.SteamVr, RegistryView.Registry64).ToList(), StringComparer.OrdinalIgnoreCase);
-            }
-        }
+        Assert.Equal(RuntimeManifestSource.UserConfigured, Assert.Single(service.EnumerateCandidates(OpenXrRuntimeKind.SteamVr, RegistryView.Registry64), c => c.Path == planted).Source);
+        Assert.Equal(ProfileStepStatus.Failed, service.SetResult(OpenXrRuntimeKind.SteamVr).Status);
+        Assert.Empty(env.Writes);
     }
 
     [Fact]
-    public void TheBridgeBackendUsesOnlyAdministratorSourcesForOpenXr()
+    public void TheBridgeBackendUsesTheSharedOpenXrPolicy()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "MetaQuestTrayTool.sln")))
@@ -49,10 +42,9 @@ public class PrivilegedBridgeSecurityReviewTests
         }
 
         var source = File.ReadAllText(Path.Combine(dir!.FullName, "src", "MetaQuestTrayTool", "Services", "Bridge", "AppBridgeBackendServices.cs"));
-        Assert.Contains("SetResult(target, includeUserConfiguredPaths: false)", source);
-        Assert.Contains("IsAvailableFromAdministratorSources(OpenXrRuntimeKind.SteamVr)", source);
+        Assert.Contains("_app.OpenXr.SetResult(target)", source);
+        Assert.Contains("_app.OpenXr.IsAvailable(OpenXrRuntimeKind.SteamVr)", source);
         Assert.DoesNotContain("OpenXr.Set(", source);
-        Assert.DoesNotContain(".IsAvailable(", source);
     }
 
     /// <summary>Finding B-2 (Medium, fixed): a same-user client could restart OVRService back to back, dropping the headset each time.</summary>
