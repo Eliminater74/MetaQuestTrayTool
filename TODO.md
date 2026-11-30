@@ -27,7 +27,7 @@ Check items off as they land. Keep this in sync with [ROADMAP.md](ROADMAP.md).
 - [x] One build, package and publish pipeline for Stable, Beta and Experimental: `build-installer.ps1 -Channel`, per-channel output folders, clean-tree and branch checks, one release-notes generator, draft-first publishing, README channel banners, one-time channel offer after a manual prerelease install (REL-012). Development installers of all three channels built locally.
 - [x] Packaging pipeline, README banners and the shared release documentation promoted to `main` (PR #34) and carried forward to `beta` and `experimental` (REL-013).
 - [x] First Experimental release [v1.3.0-experimental.1](https://github.com/Eliminater74/MetaQuestTrayTool/releases/tag/v1.3.0-experimental.1) published 2026-11-29 (prerelease; GitHub Latest stays v1.2.2).
-- [ ] Carry the release-workflow fix `c19072e` to `beta` and `main` (REL-014, owner authorization).
+- [x] Release-workflow fix carried to `main` (PR #35, `f82d86d`), `beta` and `experimental`; `release.yml` identical on all three branches (REL-014, 2026-11-30).
 - [ ] Real-world updater validation with installs (HW-033); the first Experimental-to-Experimental update needs v1.3.0-experimental.2.
 - [x] Privileged IPC bridge and the unelevated Bridge Control window, read-only by default, with automated tests (SEC-010; [PRIVILEGED-BRIDGE.md](docs/PRIVILEGED-BRIDGE.md)). On `experimental`, not released; the tray's own UI still runs elevated.
 - [ ] Hardware and Windows acceptance of the bridge: unelevated client, SteamVR desktop and Meta Dash interaction, real OpenXR change with read-back, other-account refusal, lifecycle (HW-034).

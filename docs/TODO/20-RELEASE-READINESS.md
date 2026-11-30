@@ -32,7 +32,7 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 | Promoted | REL-011: release tooling and workflows on `main` (PR #33, merge `47861fb`), `beta` (`dac8aa4`) and `experimental` (`0512be8`) |
 | Promoted | REL-013: three-channel packaging pipeline on `main` (PR #34, merge `ec89e68`), release documentation on `main` (`4775c84`), carried forward to `beta` (`311da84`, Beta banner) and `experimental` (`f531d2f`) |
 | Published | `v1.3.0-experimental.1` (first Experimental release, prerelease; see above) |
-| Pending | HW-033 (in-app installs and a real Experimental-to-Experimental update); REL-014 (carry the release-workflow fix `c19072e` to `beta` and `main`) |
+| Pending | HW-033 (in-app installs and a real Experimental-to-Experimental update). REL-014 completed 2026-11-30: `release.yml` is identical on all three branches |
 
 ## v1.2.2 release (2026-11-29, developer-authorized)
 
@@ -146,7 +146,7 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 - **Acceptance:** CI, including `Test-BranchReadme.ps1`, passes on `main` and `beta`; `scripts\build-installer.ps1 -Channel Stable -PlanOnly` works on `main`.
 
 ### REL-014 · Carry the release-workflow draft-check fix to `beta` and `main`
-- **Priority / Status:** P1 · PLANNED · needs owner authorization (change to Stable and Beta)
+- **Priority / Status:** P1 · COMPLETED (2026-11-30, owner-authorized): PR [#35](https://github.com/Eliminater74/MetaQuestTrayTool/pull/35) (`b4bd150`, the same change as `c19072e`) merged into `main` as `f82d86d` after its CI, CodeQL and GitGuardian checks passed; carried forward to `beta` (`9436583`) and `experimental` (`ac92008`, which keeps experimental's own CHANGELOG — its `[Unreleased]` already records the fix). CI and CodeQL passed on all three merge commits. `git rev-parse <branch>:.github/workflows/release.yml` is `e1288b0` on `main`, `beta` and `experimental`; the README banner check passed on each branch. Releases unchanged: v1.2.2 is still GitHub Latest, v1.3.0-experimental.1 is still a prerelease, no Beta release exists. No application code was part of the promotion.
 - **Finding:** the publish job's leftover-draft check passed a quoted `jq` filter to `gh`; pwsh on the Linux runner sent the quotes as `\"`, so the first publish run of v1.3.0-experimental.1 failed before creating anything (run 46327147654).
 - **Fix:** `c19072e` filters the release list in PowerShell; `ReleaseWorkflowTests.NoNativeCommandArgumentCarriesEmbeddedQuotes` guards all workflows. It is on `experimental` only, so `release.yml` on `beta` and `main` still has the bug: a Beta or Stable release would fail the same way (also before creating anything).
 - **Acceptance:** `.github/workflows/release.yml` is byte-identical on all three branches again.
