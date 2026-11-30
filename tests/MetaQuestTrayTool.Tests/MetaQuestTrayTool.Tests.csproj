@@ -7,6 +7,14 @@
 
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+
+    <!--
+      Lists the framework reference assemblies (WPF's PresentationFramework among them) in this project's deps.json.
+      Coverlet resolves an instrumented module's dependencies only through deps.json libraries, so without this it
+      cannot instrument MetaQuestTrayTool.dll ("Unable to instrument module") and the coverage report silently covers
+      only the Bridge and Overlay assemblies.
+    -->
+    <PreserveCompilationContext>true</PreserveCompilationContext>
   </PropertyGroup>
 
   <ItemGroup>

@@ -109,6 +109,7 @@ Each request needs: headset model, Horizon OS build (`getprop ro.build.version.i
 ### TST-002 · Coverage floor
 - **Priority / Status:** P3 · PLANNED
 - **Description:** `scripts/Test-Coverage.ps1` enforces 8 %; measured coverage was ~16 % in the previous review. Raise the floor gradually, starting with `Services/Advanced`, with per-namespace targets rather than one number.
+- **2026-11-30 (`experimental`):** the bridge phase 2 commits (`3581d10`) added an optional parameter with a WPF enum default (`MessageBoxImage image = MessageBoxImage.Question`). Coverlet could not resolve `PresentationFramework` while writing the instrumented module, skipped `MetaQuestTrayTool.dll` with only a diagnostic message, and CI reported 38.7 % for the Bridge and Overlay assemblies alone. Fixed: the test project sets `PreserveCompilationContext` so coverlet can resolve framework assemblies, and `Test-Coverage.ps1` now fails when the report lacks the `MetaQuestTrayTool` assembly. Measured after the fix (Release): 34.4 % overall; MetaQuestTrayTool 33.8 %, MetaQuestTrayTool.Bridge 90.5 %, MetaQuestTrayTool.Overlay 8.0 %.
 
 ### TST-003 · Thermal guard timing tests without sleeps
 - **Priority / Status:** P3 · COMPLETED
