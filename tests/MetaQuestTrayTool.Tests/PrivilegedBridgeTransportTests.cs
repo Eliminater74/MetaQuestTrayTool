@@ -118,21 +118,30 @@ public class PrivilegedBridgeTransportTests
         using var handle = OpenAsBridgeClient(pipe);
         Assert.False(handle.IsInvalid, "the bridge client access mask must be enough to open the pipe");
 
+        // Read the ACEs themselves, not SDDL text: Windows writes some account SIDs as aliases (the built-in
+        // Administrator account, which CI runners use, appears as "LA").
         var descriptor = BridgePipeSecurity.ReadDescriptor(handle);
-        var sddl = descriptor.GetSddlForm(AccessControlSections.Owner | AccessControlSections.Access);
         var user = WindowsIdentity.GetCurrent().User!;
-        Assert.Contains("(D;;", sddl);
-        Assert.Contains(";;;NU)", sddl);
-        Assert.DoesNotContain(";;;WD)", sddl);
-        Assert.DoesNotContain(";;;AN)", sddl);
-        Assert.Contains(user.Value, sddl);
+        var network = new SecurityIdentifier(WellKnownSidType.NetworkSid, null);
+        var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        var aces = descriptor.DiscretionaryAcl!.Cast<GenericAce>().Cast<CommonAce>().ToList();
+
+        Assert.Equal(AceQualifier.AccessDenied, aces[0].AceQualifier);
+        Assert.Equal(network, aces[0].SecurityIdentifier);
+        Assert.DoesNotContain(aces, ace => ace.SecurityIdentifier == new SecurityIdentifier(WellKnownSidType.WorldSid, null));
+        Assert.DoesNotContain(aces, ace => ace.SecurityIdentifier == new SecurityIdentifier(WellKnownSidType.AnonymousSid, null));
+        var userAce = Assert.Single(aces, ace => ace.SecurityIdentifier == user && ace.AceQualifier == AceQualifier.AccessAllowed);
         if (BridgeTestSupport.ProcessElevated)
         {
-            Assert.Equal(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), descriptor.Owner);
+            // Elevated layout: owner Administrators; the user may only read/write data, read attributes and the descriptor.
+            Assert.Equal(administrators, descriptor.Owner);
+            Assert.Equal(0x120083, userAce.AccessMask);
+            Assert.Contains(aces, ace => ace.SecurityIdentifier == administrators && ace.AceQualifier == AceQualifier.AccessAllowed);
         }
         else
         {
             Assert.Equal(user, descriptor.Owner);
+            Assert.DoesNotContain(aces, ace => ace.SecurityIdentifier == administrators);
         }
 
         // The mandatory label as Windows stored it: Medium (S-1-16-8192), no-write-up and no-read-up (mask 0x3).
