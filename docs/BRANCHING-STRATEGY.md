@@ -100,7 +100,7 @@ own promotion, Git sees the cherry-picked changes as already applied.
 
 | Into | Required |
 | --- | --- |
-| `experimental` | CI (locked restore, build, all tests, coverage floor, vulnerable-package check, publish smoke) and CodeQL pass |
+| `experimental` | CI (locked restore, build, all tests, coverage floor with every `src` project measured, vulnerable-package check, publish smoke) and CodeQL pass |
 | `beta` | The above; feature complete and reviewed; documentation and CHANGELOG `[Unreleased]` updated; owner authorization |
 | `main` | The above; Beta validated by the community or the owner; hardware acceptance items for the promoted features run or explicitly accepted as pending by the owner; owner authorization |
 
