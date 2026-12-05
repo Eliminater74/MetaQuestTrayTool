@@ -329,6 +329,8 @@ Feature: optional modules hold nothing until used; one shared PC telemetry colle
 
 ## DOC-010 / REC-001 — Update Recovery Center
 
+The [consolidated installed-system checklist](RECOVERY-INSTALLED-ACCEPTANCE.md) pins the two installer fingerprints, the mixed-integrity and teardown checks, the exact elevated bridge command, and the outstanding portions of SEC-015, HW-036 and HW-037.
+
 The standard-token isolated host fixture uses the packaged companion and tray launcher module. The Debug rehearsal separately exercises failed update, fresh-consent restoration and successful verification in isolated app data. An interrupted journal can be reopened in the fixture. That models recovery after a restart and leaves an actual Windows reboot and interrupted installer to the disposable-machine check.
 
 | Pending gate | Procedure on disposable Windows |
@@ -338,7 +340,7 @@ The standard-token isolated host fixture uses the packaged companion and tray la
 | PCVR and elevated bridge | Run the three elevated bridge scenarios. Confirm the diagnostic companion leaves active PCVR uninterrupted. Exercise service and PCVR interlocks for any future approved vendor procedure. |
 | Approved live REC-001 | Use a disposable affected Windows/PTC installation and an approved signed procedure. Verify vendor update, runtime, Casting and safe restoration. Confirm a newer signed installation remains intact after a failed or interrupted attempt. |
 
-No tests against the owner’s installed tray or working Meta installation are required for the fixture stages. [Recovery compatibility and limitations](../UPDATE-RECOVERY-CENTER.md)
+Phase 5 observed no Recovery companion in 20 passive process samples over 60 seconds beside the earlier `b0a5d7b` installation. The current candidate was absent from that desktop. Installed-candidate HW-037 and active-PCVR measurements remain open. [Recovery compatibility and limitations](../UPDATE-RECOVERY-CENTER.md)
 
 ## Unsupported or not claimed
 

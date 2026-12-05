@@ -36,6 +36,7 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 
 ### Known issues
 - **Not hardware-validated.** The privileged bridge (HW-034, HW-035), the installation-folder check (HW-036) and the module and resource changes (HW-037) have automated tests only.
+- **Update Recovery Center** has passed isolated packaged-file checks. Installed launch, mixed integrity, upgrade, uninstall and active PCVR still require acceptance. The retained December 4 Meta-signed Daybreak original is research evidence. Live REC-001 repair remains disabled, independently of diagnostics-only release qualification.
 - **Per-user installations lose Administrator features** on purpose (see Changed). Development builds run from a build folder do too; testers can start one with `--dev-allow-unprotected-elevation` for a single elevated run.
 
 ## [1.3.0-experimental.1] - 2026-11-29
