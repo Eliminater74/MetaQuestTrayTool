@@ -64,6 +64,21 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
 - **Tests:** `OverlayCloseRequiresSessionAndPathOwnership`, `SteamVrRestartStopsOnlyRuntimeProcessesInThisSession`.
 - **Manual:** confirm RTSS/Afterburner still close on Link connect and that a SteamVR restart still works from the default and a non-default Steam library folder.
 
+### SEC-015 · Start system programs by their full path
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · hotfix on `hotfix/sec-015-program-paths` (pull request into `main`)
+- **Description (found in the `experimental` SEC-013 audit, 2026-11-30):** the tray, which normally runs elevated,
+  started `sc.exe` (OVRService boot setting) and `powercfg.exe` (power plans) by bare name, and `nvidia-smi` (Performance
+  page) by bare name; elevated Setup started `taskkill.exe` and `schtasks.exe` by bare name. CreateProcess looks for a bare
+  name in the current directory before System32, and nvidia-smi could fall through to PATH, which can hold user folders,
+  so a planted program could run as Administrator.
+- **Fix:** `Path.Combine(Environment.SystemDirectory, …)` for `sc.exe` and `powercfg.exe`; `PcTelemetry.ResolveNvidiaSmi`
+  uses only System32 or `Program Files\NVIDIA Corporation\NVSMI` (else the GPU probe is unavailable) and an explicit
+  path must be fully qualified; Setup's `Exec` calls use `{sys}\…`. Nothing else changes.
+- **Tests:** `ProgramPathTests` (no bare program name in `src`, the two System32 paths, nvidia-smi resolution and
+  rejection), `InstallerScriptTests` (every `Exec` by `{sys}` path; Setup sets no `Permissions:`; all-users default).
+- **Acceptance:** OVRService boot setting, power-plan switching, the Performance page GPU sample and an upgrade or
+  uninstall with Setup still work on a real PC.
+
 ## Resource use (tray runs all day)
 
 ### RES-001 · Measure idle CPU and memory

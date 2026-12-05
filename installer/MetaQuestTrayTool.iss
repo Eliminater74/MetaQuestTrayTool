@@ -124,6 +124,9 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: no
 Type: filesandordirs; Name: "{app}"
 
 [Code]
+// SEC-013: every program Setup runs is named by its full System32 path. Setup runs elevated, and a bare name would be
+// searched in the current directory (often Downloads) before System32.
+
 function InitializeSetup(): Boolean;
 begin
   Result := True;
@@ -138,7 +141,7 @@ procedure CloseAllAdb();
 var
   ResultCode: Integer;
 begin
-  Exec('taskkill.exe', '/IM adb.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM adb.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   // Let Windows release the file handles of the ended processes before files are replaced.
   Sleep(500);
 end;
@@ -149,7 +152,7 @@ var
 begin
   Result := '';
   // Stop the tray (and its session helper, the same exe), then every adb.exe, before replacing installed files.
-  Exec('taskkill.exe', '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   CloseAllAdb();
 end;
 
@@ -160,8 +163,8 @@ begin
   if CurUninstallStep = usUninstall then
   begin
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'MetaQuestTrayTool');
-    Exec('schtasks.exe', '/Delete /TN "MetaQuestTrayTool" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Exec('taskkill.exe', '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "MetaQuestTrayTool" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
     CloseAllAdb();
   end;
 end;

@@ -14,6 +14,9 @@ The in-app updater and GitHub Releases show the notes for each version so you ca
 - Installers built outside the Release workflow are development builds: their product version ends in `+dev…` and the Setup file in `-dev.exe`, so they cannot pass for a published release.
 - Releases are uploaded as drafts and published only after the installer and its checksum are verified on GitHub, so the in-app updater never sees a release with missing assets.
 
+### Security
+- Programs the tray and Setup start by a fixed name are now started from their own folder, never looked up in the current directory or PATH: `sc.exe` (OVRService boot setting) and `powercfg.exe` (power plans) from System32, `nvidia-smi` only from System32 or `Program Files\NVIDIA Corporation\NVSMI` (otherwise the Performance page reports the GPU probe as unavailable), and Setup's `taskkill.exe` and `schtasks.exe` from System32. Windows looks for a bare program name in the current folder (for example Downloads) before System32, and the tray and Setup run as Administrator (SEC-015).
+
 ### Fixed
 - Release workflow: the publish step's check for a leftover draft could not run on GitHub's Linux runner (a quoted filter reached `gh` with escaped quotes). It stopped the first publish run of v1.3.0-experimental.1 on the `experimental` branch before anything was created; the release list is now filtered in PowerShell. No published release was affected.
 
