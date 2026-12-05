@@ -166,7 +166,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | SEC-003 | Validate names and values in `AdbService.SetProp` | P3 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-008 | Imported command lines and kill lists are inert until approved | P1 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-009 | Name-matched process termination requires identity | P2 | AUTOMATED TESTS PASSED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
-| SEC-015 | Start system programs by their full path (tray and Setup) | P2 | AUTOMATED TESTS PASSED · on main and beta · PC acceptance open | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-015 | Start system programs by their full path (tray and Setup) | P2 | AUTOMATED TESTS PASSED · GitHub main e9a47c1 has the source · 2026-12-04 local beta carry was not on GitHub beta 191126b · not in published v1.2.2 · PC acceptance open | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-004 | Redact custom command lines in logs and support bundles | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-005 | Authenticode signing of releases | P3 | BLOCKED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-006 | Keep ADB off the UI thread at startup | P3 | IMPLEMENTED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |

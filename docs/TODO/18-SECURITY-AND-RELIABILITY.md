@@ -65,7 +65,7 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
 - **Manual:** confirm RTSS/Afterburner still close on Link connect and that a SteamVR restart still works from the default and a non-default Steam library folder.
 
 ### SEC-015 · Start system programs by their full path
-- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · on `main` (PR #38) and `beta` · real-PC acceptance still open
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · real-PC acceptance still open
 - **Description (found in the `experimental` SEC-013 audit, 2026-11-30):** the tray, which normally runs elevated,
   started `sc.exe` (OVRService boot setting) and `powercfg.exe` (power plans) by bare name, and `nvidia-smi` (Performance
   page) by bare name; elevated Setup started `taskkill.exe` and `schtasks.exe` by bare name. CreateProcess looks for a bare
@@ -77,8 +77,11 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
 - **Tests:** `ProgramPathTests` (no bare program name in `src`, the two System32 paths, nvidia-smi resolution and
   rejection), `InstallerScriptTests` (every `Exec` by `{sys}` path; Setup sets no `Permissions:`; all-users default).
 - **Acceptance:** OVRService boot setting, power-plan switching, the Performance page GPU sample and an upgrade or
-  uninstall with Setup still work on a real PC. That PC check has not been run. The published v1.2.2 installer does
-  not contain this fix; it is on the `main` and `beta` branches only.
+  uninstall with Setup still work on a real PC. That PC check has not been run.
+- **Where it is (2026-12-04):** GitHub `main` has the source (`e9a47c1`, PR #38). The published v1.2.2 installer does
+  not (`1f24c53`). GitHub `beta` is `191126b` and does not have this carry; the local `beta` commits do. No Beta
+  release has been published. The published Experimental installer v1.3.0-experimental.1 (`4414219`) also predates
+  these path checks.
 
 ## Resource use (tray runs all day)
 
