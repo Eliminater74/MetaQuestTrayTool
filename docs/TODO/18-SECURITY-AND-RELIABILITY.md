@@ -201,8 +201,9 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
   by source scan; nvidia-smi resolution; a real user folder and a real junction; a read-only report of this machine),
   `InstallerScriptTests` (System32 paths, no `Permissions:`, the per-user page).
 - **Acceptance:** the tray never runs elevated from a folder a standard user can modify (except the explicit
-  development switch), and the user is told why; HW-036 has not been run. The program-path subset is on `main` and
-  `beta` (SEC-015). The installation-folder gate itself is still on `experimental` only.
+  development switch), and the user is told why; HW-036 has not been run. The program-path subset is in GitHub `main`
+  (`e9a47c1`) and, as of 2026-12-04, in the local `beta` carry; GitHub `beta` (`191126b`) does not have it yet
+  (SEC-015). The installation-folder gate itself is on GitHub `experimental` and is not in a published installer.
 - **Files:** `Services/InstallationTrust.cs`, `Services/FileSystemProtection.cs`, `Services/ProcessHardening.cs`,
   `Services/StartupRegistrationService.cs`, `Services/StartupUiHelper.cs`, `Services/UnelevatedProcessLauncher.cs`,
   `Services/OpenXrRuntimeTrust.cs`, `Services/OculusRuntimeService.cs`, `Services/PowerPlanService.cs`,
@@ -219,11 +220,12 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
 - **Acceptance:** an elevated tray never starts an `adb.exe` from a folder a standard user can change.
 
 ### SEC-015 · Carry the SEC-013 program-path hardening to Stable and Beta
-- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · on `main` (PR #38), `beta` and `experimental` · real-PC acceptance still open
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · real-PC acceptance still open
 - **Description:** The published v1.2.2 installer still starts `sc.exe`, `powercfg.exe` and `nvidia-smi` (tray) and
   `taskkill.exe` / `schtasks.exe` (elevated Setup) by bare name. The fixes are the program-path subset of SEC-013
-  (commits `62287d4` for Setup, part of `d116b19` and `22a0b5a` for the tray). They were merged to `main` in PR #38
-  (`e9a47c1`) and carried onto `beta` and `experimental`. `experimental` already had those path checks inside SEC-013,
+  (commits `62287d4` for Setup, part of `d116b19` and `22a0b5a` for the tray). They were merged to GitHub `main` in
+  PR #38 (`e9a47c1`). The local `beta` and `experimental` carries include them; see Where it is below for what GitHub
+  and the published installers actually contain. `experimental` already had those path checks inside SEC-013,
   including the installation-folder gate, DLL search hardening and the shared PC collector; this carry does not remove
   them.
 - **Fix on Stable and Beta:** `Path.Combine(Environment.SystemDirectory, …)` for `sc.exe` and `powercfg.exe`;
@@ -233,8 +235,12 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
   rejection), `InstallerScriptTests` (every `Exec` by `{sys}` path; Setup sets no `Permissions:`; all-users default;
   the per-user page).
 - **Acceptance:** OVRService boot setting, power-plan switching, the Performance page GPU sample and an upgrade or
-  uninstall with Setup still work on a real PC. That PC check has not been run. The published v1.2.2 installer does
-  not contain this fix.
+  uninstall with Setup still work on a real PC. That PC check has not been run.
+- **Where it is (2026-12-04):** GitHub `main` has the hotfix source (`e9a47c1`, PR #38). GitHub `experimental` at
+  `5ba7e18` already has the SEC-013 path checks, the installation-folder gate, DLL search hardening and the shared PC
+  collector; `ProgramPathTests` and this note are in the local carry and were not on GitHub `experimental` yet. GitHub
+  `beta` is `191126b` and does not have the hotfix; the local `beta` commits do. Published installers do not: v1.2.2
+  is `1f24c53`, and v1.3.0-experimental.1 is `4414219` (before SEC-013). No release has been cut from the carry.
 
 ## Resource use (tray runs all day)
 

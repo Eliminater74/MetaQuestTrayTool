@@ -109,8 +109,10 @@ when enabled, registers the task again by itself on the first elevated start).
 - **Steam's folder** stays user-writable by Steam's design; SteamVR runtimes keep their SEC-011 "trusted with warning"
   verdict, and the overlay companion that loads `openvr_api.dll` from it is never elevated.
 - **ADB fallback** from user folders when the bundled ADB is missing (SEC-014, Low).
-- **Program paths (SEC-015):** the bare-name starts are still in the published v1.2.2 installer. The fixes are on
-  `main` (PR #38), `beta` and `experimental`. The real-PC check has not been run. The installation-folder gate remains
-  experimental only.
+- **Program paths (SEC-015):** as of 2026-12-04, GitHub `main` has the hotfix (`e9a47c1`, PR #38) and GitHub
+  `experimental` (`5ba7e18`) already has the SEC-013 path checks. GitHub `beta` (`191126b`) does not; the local `beta`
+  carry does. The published installers do not: v1.2.2 is `1f24c53`, and v1.3.0-experimental.1 is `4414219`. The
+  real-PC check has not been run. The installation-folder gate remains experimental only and is not in a published
+  installer.
 - **Windows acceptance (HW-036)** — per-user install, task replacement, the hand-over at logon, Setup's page, an
   all-users reinstall — has not been run. Mocked tests do not prove Windows behaviour.
