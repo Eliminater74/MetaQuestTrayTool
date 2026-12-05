@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using MetaQuestTrayTool.Bridge.Client;
+using MetaQuestTrayTool.Bridge.Recovery;
 using MetaQuestTrayTool.Bridge.Security;
 using Microsoft.Win32.SafeHandles;
 
@@ -20,6 +21,28 @@ void Print(string kind, object value) =>
     Console.WriteLine(JsonSerializer.Serialize(new { kind, value }));
 
 var self = BridgeTokenInspector.CurrentProcess();
+if (mode == "recovery-host")
+{
+    // An independent, disposable host for Recovery Center IPC tests. Bootstrap bytes go through
+    // inherited stdin, and only readiness is reported on stdout.
+    using var lifetime = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    using var bootstrap = Console.OpenStandardInput();
+    var launch = await RecoveryLaunchWire.ReadAsync(bootstrap, TimeSpan.FromSeconds(4), lifetime.Token);
+    if (launch is null || launch.HostPid != Environment.ProcessId
+        || !int.TryParse(options.GetValueOrDefault("--client"), out var expectedClient))
+        return 1;
+
+    using var server = BridgePipeSecurity.CreateServerInstances(launch.PipeName,
+        BridgePipeSecurity.BuildSddl(BridgePipeSecurity.LayoutFor(self), self.User), 1).Single();
+    Console.WriteLine("listening");
+    await server.WaitForConnectionAsync(lifetime.Token);
+    var offered = await RecoveryLaunchWire.ReadAsync(server, TimeSpan.FromSeconds(3), lifetime.Token);
+    var authorization = new RecoveryLaunchAuthorization(launch, expectedClient, expected, self);
+    if (!authorization.TryAccept(BridgeClientAuthorization.CaptureClient(server.SafePipeHandle), offered, DateTimeOffset.UtcNow))
+        return 2;
+    await server.WriteAsync(RecoveryLaunchWire.ServerProof(launch.Secret), lifetime.Token);
+    return await server.ReadAsync(new byte[1], lifetime.Token) == 0 ? 0 : 3;
+}
 Print("self", new { integrity = self.IntegrityLevel, rid = self.IntegrityRid, elevated = self.Elevated, session = self.SessionId, restricted = self.Restricted, pid = Environment.ProcessId });
 
 var client = new BridgeClient(new BridgeClientOptions

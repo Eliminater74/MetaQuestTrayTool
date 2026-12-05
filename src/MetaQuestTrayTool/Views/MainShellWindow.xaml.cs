@@ -147,6 +147,9 @@ public partial class MainShellWindow : Window
     private void Donate_Click(object sender, RoutedEventArgs e) =>
         Services.DonateService.Open(this);
 
+    private void OpenRecoveryCenter_Click(object sender, RoutedEventArgs e) =>
+        App.Instance.RecoveryCenter.Open(this);
+
     private void About_Click(object sender, RoutedEventArgs e)
     {
         var about = new AboutWindow { Owner = this };

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>..\MetaQuestTrayTool\Resources\Icons\App.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Description>PureFusion VR Update Recovery Center, an integrated MetaQuestTrayTool companion.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\MetaQuestTrayTool.Bridge\MetaQuestTrayTool.Bridge.csproj" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.1" />
+    <None Include="..\..\LICENSE.txt" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="MetaQuestTrayTool.Tests" />
+  </ItemGroup>
+</Project>

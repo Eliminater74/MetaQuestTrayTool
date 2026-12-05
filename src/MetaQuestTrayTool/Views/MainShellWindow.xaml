@@ -104,6 +104,8 @@
             <RadioButton x:Name="NavHeadset" Content="Headset" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="Headset"
                          ToolTip="ADB tweaks for your trusted Quest. Props do not survive reboot — apply on connect."/>
+            <Button Content="Update Recovery Center…" Style="{StaticResource GhostButtonStyle}"
+                    HorizontalContentAlignment="Left" Margin="0,2,0,2" Click="OpenRecoveryCenter_Click"/>
             <RadioButton x:Name="NavPerformance" Content="Performance" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="Performance"
                          ToolTip="Advisory performance samples, PC GPU history, and bottleneck notes. Does not change settings."/>

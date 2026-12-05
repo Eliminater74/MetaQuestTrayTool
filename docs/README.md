@@ -23,6 +23,7 @@
 | [RELEASE-CHANNELS.md](RELEASE-CHANNELS.md) | **Release channels** — Stable / Beta / Experimental, version and tag rules, version ordering, GitHub Latest, eligibility |
 | [BRANCHING-STRATEGY.md](BRANCHING-STRATEGY.md) | **Branches** — `main` (Stable), `beta`, `experimental`; promotion, hotfix propagation, recovery, protection recommendations |
 | [UPDATE-SYSTEM.md](UPDATE-SYSTEM.md) | **In-app updater** — channel setting, release discovery, verification, install safeguards, older updaters, downgrades |
+| [UPDATE-RECOVERY-CENTER.md](UPDATE-RECOVERY-CENTER.md) | **Update Recovery Center** (Experimental) for Meta Horizon Link diagnostics, REC-001 compatibility, vendor guidance, and the draft recovery disclaimer |
 | [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) | **Release procedure** for the owner and agents (publishing needs owner authorization) |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) · [../CLAUDE.md](../CLAUDE.md) | Contributor and coding-agent instructions |
 | [channels/](channels/) | Per-channel pages for users: [Stable](channels/STABLE.md), [Beta](channels/BETA.md), [Experimental](channels/EXPERIMENTAL.md) (download, expectations, reporting bugs, returning to Stable), and the [README banners](channels/README-BANNERS.md) of each branch |

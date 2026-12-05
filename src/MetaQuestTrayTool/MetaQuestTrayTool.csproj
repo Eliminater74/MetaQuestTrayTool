@@ -28,6 +28,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MetaQuestTrayTool.Bridge\MetaQuestTrayTool.Bridge.csproj" />
+    <ProjectReference Include="..\MetaQuestTrayTool.Recovery\MetaQuestTrayTool.Recovery.csproj"
+                      ReferenceOutputAssembly="false" Private="false" />
   </ItemGroup>
 
   <ItemGroup>
@@ -67,4 +69,24 @@
     <MSBuild Projects="$(_OverlayProject)" Targets="Restore;Publish" Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true;PublishDir=$(_OverlayPublish);RestoreLockedMode=true" />
   </Target>
 
+  <Target Name="CopyRecoveryCompanion" AfterTargets="Build">
+    <PropertyGroup>
+      <_RecoveryRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)\</_RecoveryRid>
+      <_RecoveryBin>$(MSBuildThisFileDirectory)..\MetaQuestTrayTool.Recovery\bin\$(Configuration)\net8.0-windows\$(_RecoveryRid)</_RecoveryBin>
+    </PropertyGroup>
+    <ItemGroup>
+      <_RecoveryFiles Include="$(_RecoveryBin)*.dll;$(_RecoveryBin)*.exe;$(_RecoveryBin)*.json;$(_RecoveryBin)LICENSE.txt" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_RecoveryFiles)" DestinationFolder="$(OutputPath)recovery\" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="PublishRecoveryCompanion" AfterTargets="Publish">
+    <PropertyGroup>
+      <_RecoveryProject>$(MSBuildThisFileDirectory)..\MetaQuestTrayTool.Recovery\MetaQuestTrayTool.Recovery.csproj</_RecoveryProject>
+      <_RecoveryPublish>$([System.IO.Path]::GetFullPath('$(PublishDir)recovery\', '$(MSBuildProjectDirectory)'))</_RecoveryPublish>
+    </PropertyGroup>
+    <MSBuild Projects="$(_RecoveryProject)" Targets="Restore;Publish"
+             Properties="Configuration=$(Configuration);RuntimeIdentifier=win-x64;SelfContained=true;PublishDir=$(_RecoveryPublish);RestoreLockedMode=true"
+             RemoveProperties="PublishSingleFile;PublishReadyToRun;OutputPath" />
+  </Target>
 </Project>

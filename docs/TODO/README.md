@@ -28,7 +28,7 @@ Created during the independent engineering audit on **2026-11-25** (starting com
 | [09-USB-DIAGNOSTICS.md](09-USB-DIAGNOSTICS.md) | USB | USB Link diagnostics |
 | [10-WINDOWS-OPTIMIZATION.md](10-WINDOWS-OPTIMIZATION.md) | WIN | Windows diagnostics and reversible session changes |
 | [11-AUTOTUNE.md](11-AUTOTUNE.md) | AT | PureFusion AutoTune (working name) |
-| [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) | DOC | Diagnosis and guided repair |
+| [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) | DOC, REC | Diagnosis, guided repair, and Meta Link update recovery |
 | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) | OXR, OVL | OpenXR runtimes and layers, SteamVR overlay companion |
 | [14-BENCHMARKING.md](14-BENCHMARKING.md) | BEN | Benchmark laboratory |
 | [15-GAME-AND-COMMUNITY-PROFILES.md](15-GAME-AND-COMMUNITY-PROFILES.md) | PRF | Game profiles and community profiles |

@@ -62,6 +62,34 @@ public static class BridgePipeSecurity
     public static BridgeEndpointLayout LayoutFor(BridgeTokenIdentity backend) =>
         backend.Elevated ? BridgeEndpointLayout.ElevatedBackend : BridgeEndpointLayout.UnelevatedBackend;
 
+    // GENERIC_WRITE would include FILE_CREATE_PIPE_INSTANCE and is refused by the elevated layout.
+    // Identification lets the server read the client's token without granting impersonation rights.
+    public static NamedPipeClientStream? OpenLocalClient(string pipeName, out int error)
+    {
+        var handle = BridgeNative.CreateFile(@"\\.\pipe\" + pipeName, BridgeNative.ClientAccess, 0, IntPtr.Zero,
+            BridgeNative.OpenExisting,
+            BridgeNative.FileFlagOverlapped | BridgeNative.SecuritySqosPresent | BridgeNative.SecurityIdentification, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            error = Marshal.GetLastWin32Error();
+            handle.Dispose();
+            return null;
+        }
+        try
+        {
+            error = 0;
+            return new NamedPipeClientStream(PipeDirection.InOut, isAsync: true, isConnected: true, handle);
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
+        }
+    }
+
+    public static bool ClientDisconnected(IOException exception) =>
+        (exception.HResult & 0xffff) is 109 or 232 or 233; // ERROR_BROKEN_PIPE, ERROR_NO_DATA, ERROR_PIPE_NOT_CONNECTED
+
     /// <summary>
     /// Creates all <paramref name="count"/> instances of <paramref name="pipeName"/> now. The first uses
     /// FILE_FLAG_FIRST_PIPE_INSTANCE, so creation fails if any other process already holds the name; once all

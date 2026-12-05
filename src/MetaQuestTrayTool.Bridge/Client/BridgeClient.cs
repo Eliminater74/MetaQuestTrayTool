@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO.Pipes;
-using System.Runtime.InteropServices;
 using MetaQuestTrayTool.Bridge.Protocol;
 using MetaQuestTrayTool.Bridge.Security;
 using MetaQuestTrayTool.Bridge.Serialization;
@@ -356,21 +355,9 @@ public sealed class BridgeClient
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var handle = BridgeNative.CreateFile(
-                path,
-                BridgeNative.ClientAccess,
-                0,
-                IntPtr.Zero,
-                BridgeNative.OpenExisting,
-                BridgeNative.FileFlagOverlapped | BridgeNative.SecuritySqosPresent | BridgeNative.SecurityIdentification,
-                IntPtr.Zero);
-            if (!handle.IsInvalid)
-            {
-                return new ConnectAttempt(Wrap(handle), BridgeConnectionState.Connected, BridgeStatus.Success, string.Empty);
-            }
-
-            var error = Marshal.GetLastWin32Error();
-            handle.Dispose();
+            var client = BridgePipeSecurity.OpenLocalClient(_options.PipeName, out var error);
+            if (client is not null)
+                return new ConnectAttempt(client, BridgeConnectionState.Connected, BridgeStatus.Success, string.Empty);
             switch (error)
             {
                 case BridgeNative.ErrorFileNotFound:
@@ -398,19 +385,6 @@ public sealed class BridgeClient
                     return new ConnectAttempt(null, BridgeConnectionState.Unavailable, BridgeStatus.BackendUnavailable,
                         "The bridge could not be reached: " + BridgeProcessInfo.Win32Message(error) + ".");
             }
-        }
-    }
-
-    private static NamedPipeClientStream Wrap(SafePipeHandle handle)
-    {
-        try
-        {
-            return new NamedPipeClientStream(PipeDirection.InOut, isAsync: true, isConnected: true, handle);
-        }
-        catch
-        {
-            handle.Dispose();
-            throw;
         }
     }
 

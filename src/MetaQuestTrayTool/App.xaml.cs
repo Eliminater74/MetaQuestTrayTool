@@ -107,6 +107,8 @@ public partial class App : System.Windows.Application
 
     /// <summary>Optional modules that hold resources only while a consumer needs them (docs/RESOURCE-EFFICIENCY.md).</summary>
     public Services.Modules.ModuleRegistry Modules { get; } = new();
+    private Services.Modules.RecoveryCenterLauncher? _recoveryCenter;
+    internal Services.Modules.RecoveryCenterLauncher RecoveryCenter => _recoveryCenter ??= new(this);
 
     /// <summary>
     /// Shared PC telemetry: one collector for every consumer (Performance page, benchmark, future VR menus and

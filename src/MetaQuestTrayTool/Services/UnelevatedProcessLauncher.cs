@@ -79,7 +79,8 @@ public static class UnelevatedProcessLauncher
         string? workingDirectory,
         SafeHandle standardInput,
         out int processId,
-        out string detail)
+        out string detail,
+        bool hideWindow = true)
     {
         processId = 0;
         ArgumentNullException.ThrowIfNull(standardInput);
@@ -151,7 +152,7 @@ public static class UnelevatedProcessLauncher
                         var command = new StringBuilder();
                         command.Append(Quote(fileName));
                         var startup = new StartupInfo { cb = Marshal.SizeOf<StartupInfo>() };
-                        startup.dwFlags = StartfUseShowWindow | StartfUseStdHandles;
+                        startup.dwFlags = StartfUseStdHandles | (hideWindow ? StartfUseShowWindow : 0);
                         startup.wShowWindow = SwHide;
                         startup.hStdInput = standardInput.DangerousGetHandle();
                         startup.hStdOutput = nullWrite;

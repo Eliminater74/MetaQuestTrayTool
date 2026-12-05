@@ -6,10 +6,10 @@ Generated from the category files on 2026-11-25 and resynchronized after the Pha
 
 | Measure | Count |
 | --- | --- |
-| Items tracked (category items + hardware validation requests) | 224 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031; the Setup ADB fix added REL-008; automatic monitor sleep added 2: WIN-009, HW-032; the three-tier release channels added 4: REL-009, REL-010, REL-011, HW-033; the three-channel packaging pipeline added 2: REL-012, REL-013; the first Experimental release added REL-014; the privileged bridge added 4: SEC-010, SEC-011, SEC-012, HW-034; its second phase added 2: SEC-013, HW-035; installation security and the modular foundation added 9: SEC-014, SEC-015, RES-004…RES-008, HW-036, HW-037) |
+| Items tracked (category items + hardware validation requests) | 226 (147 at the first audit; Phase 2 added 6; Phase 3 added 25; Phase 4 added 13; the P0 window / instance investigation added 3: WIN-001, INST-001, HW-029; the Air Link Stability preset added 2: ENC-006, HW-030; the v1.2.1 exit-hang fix added 3: EXIT-004, EXIT-005, HW-031; the Setup ADB fix added REL-008; automatic monitor sleep added 2: WIN-009, HW-032; the three-tier release channels added 4: REL-009, REL-010, REL-011, HW-033; the three-channel packaging pipeline added 2: REL-012, REL-013; the first Experimental release added REL-014; the privileged bridge added 4: SEC-010, SEC-011, SEC-012, HW-034; its second phase added 2: SEC-013, HW-035; installation security and the modular foundation added 9: SEC-014, SEC-015, RES-004…RES-008, HW-036, HW-037; Update Recovery Center added DOC-010 and REC-001) |
 | Completed | 9 (GPU-005, TST-003, TST-004, TST-005, EXIT-004, HW-031, REL-011, REL-013, REL-014) |
-| Open (anything not COMPLETED) | 215 |
-| Open by priority | P0: 3 · P1: 47 · P2: 78 · P3: 62 · P4: 25 (REL-006 moved from P4 to P2 when it was implemented) |
+| Open (anything not COMPLETED) | 217 |
+| Open by priority | P0: 3 · P1: 47 · P2: 80 · P3: 62 · P4: 25 (REL-006 moved from P4 to P2 when it was implemented) |
 | Implemented with host tests, awaiting hardware or in-app confirmation | 52 (statuses ending "· HW pending") plus 18 `AUTOMATED TESTS PASSED` without a hardware dependency, plus SEC-015 (automated tests passed, real-PC check still open), and PERSIST-001 (evidence needed) |
 | Needs physical hardware validation | 38 tracked as `HARDWARE VALIDATION REQUIRED` (HW-001…HW-030, HW-032…HW-037, GPU-011, OVL-001); HW-030 is partially verified on the owner's Quest 3 |
 | P0 items | WIN-001 and INST-001 (duplicate main windows, abandoned single-instance mutex): fixed with automated tests; HW-029 confirms them in the running app. EXIT-004 (Exit hang) was confirmed fixed in the installed v1.2.1 (HW-031). No other critical defect open. |
@@ -38,6 +38,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | 11 | Benchmarking expansion | BEN-001, BEN-002, BEN-003, BEN-004, BEN-006 | TEL-008, TEL-004 | Per-frame data and complete metadata make comparisons meaningful. |
 | 12 | AutoTune | AT-002, AT-005, AT-001, AT-003, AT-004, AT-006 | Stages 5–11, WIN-001 | Needs safe restore, real measurements, and a defined search space. |
 | 13 | PCVR Doctor | DOC-001, DOC-002, DOC-004, DOC-008, then DOC-003/005/007/006/009 | Stages 6–10 feed checks | Turns diagnostics into guided fixes. |
+| 13a | Meta Horizon Link update recovery | DOC-010, REC-001 | Companion and diagnostic foundation implemented locally | Paired desktop acceptance and redacted field-log validation precede any experimental repair work. |
 | 14 | SteamVR overlay expansion | OVL-002, OVL-003 | OVL-001 | Only after physical acceptance. |
 | 15 | OpenXR expansion | OXR-002, OXR-001, OXR-003, OXR-004 (research) | — | Layer conflicts are a common failure; extensions need a helper process. |
 | 16 | Community profiles | PRF-001, PRF-006, PRF-003, PRF-002, PRF-004, PRF-005 | SEC-002 (done), BEN-001 | Untrusted input rules must be in place first. |
@@ -137,6 +138,8 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | DOC-007 | Repair actions | P3 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | DOC-008 | Exportable support report | P2 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | DOC-009 | Diagnostic history | P4 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-010 | Isolated Meta Horizon Link Update Recovery Center | P2 | AUTOMATED TESTS PASSED · integrated desktop acceptance pending | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| REC-001 | Meta Daybreak hot-swap failure | P2 | AUTOMATED TESTS PASSED for detection and compatibility · RESEARCH REQUIRED for binary repair | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | OXR-001 | Installed runtime inventory | P3 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OXR-002 | API layer inventory and conflict detection | P2 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OXR-003 | Extension discovery | P4 | RESEARCH REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |

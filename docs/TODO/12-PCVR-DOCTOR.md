@@ -44,3 +44,14 @@ Principles: one-click scan, categorized findings with severity and plain explana
 ### DOC-009 · Diagnostic history
 - **Priority / Status:** P4 · PLANNED
 - **Description:** Keep the last 20 scan results locally for comparison; bounded size.
+
+### DOC-010 · Meta Horizon Link Update Recovery Center
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED · integrated desktop acceptance pending
+- **Scope:** On-demand, unelevated companion with authenticated tray launch, version and service overview, bounded log and DLL checks, vendor guidance, diagnostic report export, and recovery history.
+- **Acceptance:** Exercise the packaged module from medium and elevated trays, single-window focus, direct-launch denial, host and child termination, export, and title-specific field-log detection. Exercise recovery journals and restoration only with synthetic files until a procedure is approved.
+- **Relationship:** This focused companion can provide evidence for DOC-002 and DOC-008. Those broader PCVR Doctor items retain their original scope and priorities.
+
+### REC-001 · Meta Daybreak hot-swap failure
+- **Priority / Status:** P2 · AUTOMATED TESTS PASSED for detection and compatibility · RESEARCH REQUIRED for binary repair
+- **Scope:** Correlate the Windows, Meta PTC version, and Daybreak failure evidence reported on November 29 and December 4, 2026. Preserve the owner’s two reported recoveries as research observations.
+- **Remaining:** Validate redacted field logs, package and publisher identity, licensing, backup and restoration on an isolated installation, and an exact, gameplay-gated bridge operation before enabling a binary repair. [Recovery Center procedure and disclaimer](../UPDATE-RECOVERY-CENTER.md)
