@@ -109,8 +109,8 @@ when enabled, registers the task again by itself on the first elevated start).
 - **Steam's folder** stays user-writable by Steam's design; SteamVR runtimes keep their SEC-011 "trusted with warning"
   verdict, and the overlay companion that loads `openvr_api.dll` from it is never elevated.
 - **ADB fallback** from user folders when the bundled ADB is missing (SEC-014, Low).
-- **Not carried to Stable or Beta:** the bare-name program starts (`sc.exe`, `powercfg.exe`, `nvidia-smi`, Setup's
-  `taskkill.exe` / `schtasks.exe`) are still present in v1.2.2 and on `main` / `beta`; carrying the fixes is SEC-015 and
-  needs the owner's authorization.
+- **Program paths (SEC-015):** the bare-name starts are still in the published v1.2.2 installer. The fixes are on
+  `main` (PR #38), `beta` and `experimental`. The real-PC check has not been run. The installation-folder gate remains
+  experimental only.
 - **Windows acceptance (HW-036)** — per-user install, task replacement, the hand-over at logon, Setup's page, an
   all-users reinstall — has not been run. Mocked tests do not prove Windows behaviour.

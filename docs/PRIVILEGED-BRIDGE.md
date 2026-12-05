@@ -499,7 +499,7 @@ Self-review of SEC-013 and the module foundation against the bridge (not an inde
 | ID | Severity | Finding | Resolution |
 | --- | --- | --- | --- |
 | D-1 | Medium (fixed) | P-1: elevated tray from user-writable folders. | SEC-013 gate; step-down; Setup page. |
-| D-2 | Medium (fixed) | Elevated code started `sc.exe`, `powercfg.exe` and `nvidia-smi` by bare name (current directory searched before System32; nvidia-smi could fall through to PATH); Setup did the same with `taskkill.exe` / `schtasks.exe`. | Full System32 / driver paths; source test. Stable / Beta still affected (SEC-015). |
+| D-2 | Medium (fixed) | Elevated code started `sc.exe`, `powercfg.exe` and `nvidia-smi` by bare name (current directory searched before System32; nvidia-smi could fall through to PATH); Setup did the same with `taskkill.exe` / `schtasks.exe`. | Full System32 / driver paths; source test. On `main`, `beta` and `experimental` (SEC-015); not in the published v1.2.2 installer. Real-PC check not run. |
 | D-3 | Low (fixed) | The current directory was in the elevated tray's DLL search order. | `SetDllDirectory("")` first; `DefaultDllImportSearchPaths(System32)`; current directory set to the app folder. |
 | D-4 | Low (open) | An elevated tray falls back to ADB from user folders if the bundled ADB is missing. | SEC-014. |
 | D-5 | Info | Optional modules (RES-004) run in the tray's process and therefore with its token. | Rule: a module that does not need Administrator must move to an unelevated companion before it loads third-party code; no third-party DLL is loaded into the elevated tray; AI and VR modules are planned unelevated and reach Administrator only through this allowlist (RESOURCE-EFFICIENCY.md). |

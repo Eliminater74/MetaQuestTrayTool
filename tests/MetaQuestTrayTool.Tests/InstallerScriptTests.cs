@@ -70,8 +70,9 @@ public class InstallerScriptTests
     [Fact]
     public void SetupNeverLoosensThePermissionsOfTheInstallFolder()
     {
-        // SEC-013: the all-users folder under Program Files must stay administrator-only; the tray refuses to run
-        // elevated from a folder standard users can change.
+        // SEC-013 / SEC-015: the all-users folder under Program Files must stay administrator-only. The elevated
+        // tray and its logon task run code from it, and the tray refuses to run elevated from a folder standard
+        // users can change.
         Assert.DoesNotMatch(@"(?im)^\s*Permissions\s*:", Script);
         Assert.DoesNotMatch(@"(?im);\s*Permissions\s*:", Script);
         Assert.Matches(@"(?m)^PrivilegesRequired=admin\s*$", Script);
