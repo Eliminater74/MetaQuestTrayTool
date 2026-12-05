@@ -6,6 +6,17 @@ namespace MetaQuestTrayTool.Tests;
 
 public sealed class UpdateRecoveryTests
 {
+    // Reconstructed from the December 4 field lines. Process IDs and package build IDs are synthetic.
+    private const string FieldMismatch = """
+        04/12 21:10:53.092 [ 1000] {INFO} [OVRServer] Starting Oculus Runtime Service OVRServer. Version: [Stable Runtime] (Release) 1.210.0 (210.0.0.99.541)
+        04/12 21:10:54.151 [ 1000] {!ERROR!} [PackageManager] Upgrade failed, package version mispatch for oculus-redistributable-installer after an upgrade. Current version: 210.0.0.99.541 (10001), expected version: 210.0.0.139.541 (10002)
+        04/12 21:10:54.151 [ 1000] {!ERROR!} [PackageManager] Upgrade failed, package version mispatch for oculus-runtime after an upgrade. Current version: 210.0.0.99.541 (10001), expected version: 210.0.0.139.541 (10002)
+        04/12 21:10:56.921 [ 1000] {INFO} [Analytics] addEvent: event=oculus_waterfall, fields={flow=core_upgrade, newVersion=210.0.0.139.541, oldVersion=210.0.0.99.541, step=download_finished}
+        """;
+
+    private const string FieldUpdatedRuntime =
+        "04/12 21:27:40.188 [ 1000] {INFO} [OVRServer] Starting Oculus Runtime Service OVRServer. Version: [Stable Runtime] (Release) 1.210.0 (210.0.0.139.541)";
+
     private const string Failure = """
         Beginning update InstalledVersion=210.0.0.99.541 StagedVersion=210.0.0.139.541 Channel=PTC
         System.ComponentModel.Win32Exception: Win32 error 3: The system cannot find the path specified: bin\Casting\assets\a.dll
@@ -61,6 +72,82 @@ public sealed class UpdateRecoveryTests
         Assert.True(parsed.LastAttemptSucceeded);
         Assert.Equal(RecoveryMatch.HistoricalEvidence, RecoveryRegistry.Daybreak.Evaluate(
             new WindowsBuild(26320, 10022), "210.0.0.99.541", "210.0.0.139.541", MetaUpdateChannel.PublicTest, parsed));
+    }
+
+    [Fact]
+    public void FieldMispatchCountsAsOneCoreUpgradeFailureWithoutAssumingDaybreakOrPtc()
+    {
+        var evidence = MetaUpdateLog.Parse(FieldMismatch, default);
+
+        Assert.Equal(1, evidence.FailedAttempts);
+        Assert.Equal(0, evidence.DaybreakAttempts);
+        Assert.Equal("210.0.0.99.541", evidence.InstalledVersion);
+        Assert.Equal("210.0.0.139.541", evidence.StagedVersion);
+        Assert.False(evidence.LastAttemptSucceeded);
+        Assert.Equal(MetaUpdateChannel.Unknown, evidence.Channel);
+    }
+
+    [Fact]
+    public void NovemberIconRollbackAndUnrelatedExitSuccessDoNotImplyACoreUpgrade()
+    {
+        var evidence = MetaUpdateLog.Parse("""
+            [Debug] [11/29/2026 9:55:03 AM] Operation failed.  Rolling back changes.
+            [Error] [11/29/2026 9:55:03 AM] Exception in PerformBlockInTransaction():
+            System.Exception: Block returned ErrorExtractingIcons.
+            at Daybreak.Core.TxF.PerformBlockInTransaction[T](Func block, Nullable existingTransaction)
+            at Daybreak.OVRLibraryService.Libraries.LibraryController.PerformBlockInTransactionDeprecated(Func block)
+            [Debug] [11/29/2026 9:55:03 AM] Exiting with code 49 (ErrorExtractingIcons).
+            [Debug] [12/2/2026 7:14:59 AM] Exiting with code 0 (Success).
+            """, default);
+
+        Assert.True(evidence.Signals.HasFlag(UpdateSignals.TransactionRollback));
+        Assert.False(evidence.HasAttempt);
+        Assert.Equal(0, evidence.DaybreakAttempts);
+    }
+
+    [Fact]
+    public async Task NewerRuntimeHeaderOnExactTargetMakesEarlierFailuresHistorical()
+    {
+        using var fixture = new RecoveryTestDirectory();
+        var older = Path.Combine(fixture.Path, "Service_2026-12-04_21.10.53.txt");
+        var newer = Path.Combine(fixture.Path, "Service_2026-12-04_21.27.40.txt");
+        await File.WriteAllTextAsync(older, FieldMismatch + "\n" + new string('y', 650000) + "\nidle\n");
+        // A real Service log can have megabytes after its version header.
+        await File.WriteAllTextAsync(newer, FieldUpdatedRuntime + "\n" + new string('x', 600000) + "\nidle\n");
+        var scanAt = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero);
+        // Reversed LastWriteTime proves health is based on the vendor session chronology.
+        File.SetLastWriteTimeUtc(older, scanAt.UtcDateTime.AddMinutes(-2));
+        File.SetLastWriteTimeUtc(newer, scanAt.UtcDateTime.AddHours(-4));
+        var sources = new RecoveryDiagnosticSources([], [fixture.Path],
+            new WindowsBuild(26320, 10137), "Windows 11 26H2", MetaUpdateChannel.Unknown, _ => "Running");
+
+        var report = await RecoveryDiagnostics.CheckAsync(sources, false, scanAt, default);
+
+        Assert.Equal(1, report.FailureCount);
+        Assert.Equal("210.0.0.139.541", report.InstalledVersion);
+        Assert.Null(report.StagedVersion);
+        Assert.Contains("Historical", report.UpdateStatus, StringComparison.Ordinal);
+        Assert.DoesNotContain("repair recommended", report.Render(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task AFailureAfterTheTargetRuntimeStartedRemainsUnconfirmed()
+    {
+        using var fixture = new RecoveryTestDirectory();
+        var runtime = Path.Combine(fixture.Path, "Service_2026-12-04_21.27.40.txt");
+        var failed = Path.Combine(fixture.Path, "Service_2026-12-04_22.10.53.txt");
+        await File.WriteAllTextAsync(runtime, FieldUpdatedRuntime);
+        await File.WriteAllTextAsync(failed, FieldMismatch.Replace("04/12 21:", "04/12 22:"));
+        var scanAt = new DateTimeOffset(2026, 12, 5, 10, 0, 0, TimeSpan.Zero);
+        File.SetLastWriteTimeUtc(runtime, scanAt.UtcDateTime.AddMinutes(-2));
+        File.SetLastWriteTimeUtc(failed, scanAt.UtcDateTime.AddHours(-4));
+        var sources = new RecoveryDiagnosticSources([], [fixture.Path],
+            new WindowsBuild(26320, 10137), "Windows 11 26H2", MetaUpdateChannel.Unknown, _ => "Running");
+
+        var report = await RecoveryDiagnostics.CheckAsync(sources, false, scanAt, default);
+
+        Assert.Contains("resolution is unconfirmed", report.UpdateStatus, StringComparison.Ordinal);
+        Assert.Equal("210.0.0.139.541", report.StagedVersion);
     }
 
     [Theory]
@@ -148,15 +235,21 @@ public sealed class UpdateRecoveryTests
     {
         var now = DateTimeOffset.UtcNow;
         var issue = RecoveryRegistry.Daybreak;
+        var id = Guid.NewGuid();
+        const RecoveryConsentPurpose purpose = RecoveryConsentPurpose.Backup;
         var incomplete = RecoveryAcknowledgments.All & ~RecoveryAcknowledgments.Backups;
-        Assert.Null(RecoveryConsent.Capture(issue, incomplete, now));
-        var consent = Assert.IsType<RecoveryConsent>(RecoveryConsent.Capture(issue, RecoveryAcknowledgments.All, now));
-        Assert.Throws<InvalidOperationException>(() => consent.Consume("REC-002", now));
-        Assert.Throws<InvalidOperationException>(() => consent.Consume(issue.Id, now.AddMinutes(6)));
-        var record = consent.Consume(issue.Id, now);
+        Assert.Null(RecoveryConsent.Capture(issue, id, purpose, incomplete, now));
+        var consent = Assert.IsType<RecoveryConsent>(RecoveryConsent.Capture(issue, id, purpose, RecoveryAcknowledgments.All, now));
+        Assert.Throws<InvalidOperationException>(() => consent.Consume("REC-002", id, purpose, now));
+        Assert.Throws<InvalidOperationException>(() => consent.Consume(issue.Id, Guid.NewGuid(), purpose, now));
+        Assert.Throws<InvalidOperationException>(() => consent.Consume(issue.Id, id, RecoveryConsentPurpose.Restore, now));
+        Assert.Throws<InvalidOperationException>(() => consent.Consume(issue.Id, id, purpose, now.AddMinutes(6)));
+        var record = consent.Consume(issue.Id, id, purpose, now);
         Assert.Equal(issue.Id, record.RecoveryId);
         Assert.Equal(now, record.AcceptedAtUtc);
         Assert.Equal(RecoveryConsent.DisclaimerVersion, record.DisclaimerVersion);
-        Assert.Throws<InvalidOperationException>(() => consent.Consume(issue.Id, now));
+        Assert.Equal(id, record.OperationId);
+        Assert.Equal(purpose, record.Purpose);
+        Assert.Throws<InvalidOperationException>(() => consent.Consume(issue.Id, id, purpose, now));
     }
 }

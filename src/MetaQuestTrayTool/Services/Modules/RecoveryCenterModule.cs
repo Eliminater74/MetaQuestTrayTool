@@ -19,7 +19,22 @@ internal sealed class RecoveryCenterModule : IOnDemandModule
 
     private static string Executable => Path.Combine(AppContext.BaseDirectory, RecoveryLaunchWire.DirectoryName, RecoveryLaunchWire.ExeName);
 
-    public string? CheckAvailability() => File.Exists(Executable) ? null : "The integrated Recovery Center executable is missing.";
+    public string? CheckAvailability() => CheckCompanion(Executable, RecoveryLaunchWire.BuildOf(typeof(App).Assembly));
+
+    internal static string? CheckCompanion(string executable, string hostBuild)
+    {
+        if (!File.Exists(executable))
+            return "The integrated Recovery Center executable is missing.";
+        try
+        {
+            return string.Equals(FileVersionInfo.GetVersionInfo(executable).ProductVersion, hostBuild, StringComparison.Ordinal)
+                ? null : "The Recovery Center executable is from a different or unrecognized build. Reinstall the matching tray and companion package.";
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            return "The Recovery Center build could not be verified.";
+        }
+    }
 
     internal void Focus()
     {

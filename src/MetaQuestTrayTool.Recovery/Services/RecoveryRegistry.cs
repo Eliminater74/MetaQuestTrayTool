@@ -77,7 +77,15 @@ internal enum RecoveryAcknowledgments
     All = Independent | ThirdPartyChanges | Risk | Backups | Authorization
 }
 
-internal sealed record RecoveryConsentRecord(string RecoveryId, string DisclaimerVersion, DateTimeOffset AcceptedAtUtc);
+internal enum RecoveryConsentPurpose { Backup, Restore }
+
+internal sealed record RecoveryConsentRecord(string RecoveryId, Guid OperationId, RecoveryConsentPurpose Purpose,
+    string DisclaimerVersion, DateTimeOffset AcceptedAtUtc)
+{
+    internal bool Matches(RecoveryRecord entry, RecoveryConsentPurpose purpose) =>
+        RecoveryId == entry.RecoveryId && OperationId == entry.Id && Purpose == purpose
+        && DisclaimerVersion == RecoveryConsent.DisclaimerVersion && AcceptedAtUtc != default && AcceptedAtUtc <= entry.UpdatedAtUtc;
+}
 
 internal sealed class RecoveryConsent
 {
@@ -87,15 +95,18 @@ internal sealed class RecoveryConsent
 
     private RecoveryConsent(RecoveryConsentRecord record) => _record = record;
 
-    internal static RecoveryConsent? Capture(RecoveryDefinition definition, RecoveryAcknowledgments acknowledgments, DateTimeOffset now) =>
-        definition.Consent == RecoveryConsentKind.PerOperationDisclaimer && acknowledgments == RecoveryAcknowledgments.All
-            ? new(new RecoveryConsentRecord(definition.Id, DisclaimerVersion, now.ToUniversalTime()))
+    internal static RecoveryConsent? Capture(RecoveryDefinition definition, Guid operationId, RecoveryConsentPurpose purpose,
+        RecoveryAcknowledgments acknowledgments, DateTimeOffset now) =>
+        definition.Consent == RecoveryConsentKind.PerOperationDisclaimer && operationId != Guid.Empty
+        && Enum.IsDefined(purpose) && acknowledgments == RecoveryAcknowledgments.All
+            ? new(new RecoveryConsentRecord(definition.Id, operationId, purpose, DisclaimerVersion, now.ToUniversalTime()))
             : null;
 
-    internal RecoveryConsentRecord Consume(string recoveryId, DateTimeOffset now)
+    internal RecoveryConsentRecord Consume(string recoveryId, Guid operationId, RecoveryConsentPurpose purpose, DateTimeOffset now)
     {
         var age = now - _record.AcceptedAtUtc;
-        if (_record.RecoveryId != recoveryId || age < TimeSpan.Zero || age > TimeSpan.FromMinutes(5)
+        if (_record.RecoveryId != recoveryId || _record.OperationId != operationId || _record.Purpose != purpose
+            || age < TimeSpan.Zero || age > TimeSpan.FromMinutes(5)
             || Interlocked.Exchange(ref _used, 1) != 0)
             throw new InvalidOperationException("The operation requires fresh consent.");
         return _record;

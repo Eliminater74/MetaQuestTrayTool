@@ -59,6 +59,72 @@ public sealed class RecoveryStoreTests
     }
 
     [Fact]
+    public async Task ReplacingBothBackupAndJournalCannotSubstituteAnUnapprovedOriginal()
+    {
+        using var fixture = new RecoveryTestDirectory();
+        var target = fixture.File("test.bin", "original");
+        var store = fixture.Store();
+        var record = await store.BackupAsync("TEST-001", "test.bin", Hash("original"), Hash("changed"), default);
+        File.WriteAllText(target, "changed");
+        var directory = Path.Combine(fixture.Path, "history", record.Id.ToString("N"));
+        var journal = Path.Combine(directory, "journal.json");
+        File.WriteAllText(Path.Combine(directory, "original.bin"), "substitute");
+        File.WriteAllText(journal, File.ReadAllText(journal).Replace(Hash("original"), Hash("substitute")));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            store.RestoreAsync(record.Id, new(record.Id), () => false, default));
+        Assert.Equal(RecoveryState.Unreadable, Assert.Single(store.ReadHistory()).State);
+        Assert.Equal("changed", File.ReadAllText(target));
+    }
+
+    [Fact]
+    public void LegacyVendorHistoryIsReadableAndDuplicateJournalFieldsAreRejected()
+    {
+        using var fixture = new RecoveryTestDirectory();
+        var store = fixture.Store();
+        store.RecordVendorGuidanceOpened();
+        var entry = Assert.Single(store.ReadHistory());
+        var journal = Path.Combine(fixture.Path, "history", entry.Id.ToString("N"), "journal.json");
+        var legacy = File.ReadAllText(journal).Replace(",\n  \"SchemaVersion\": 1", "");
+        File.WriteAllText(journal, legacy);
+        Assert.Equal(RecoveryState.VendorGuidanceOpened, Assert.Single(store.ReadHistory()).State);
+        File.WriteAllText(journal, legacy.Insert(1, "\n  \"State\": \"Restored\","));
+        Assert.Equal(RecoveryState.Unreadable, Assert.Single(store.ReadHistory()).State);
+    }
+
+    [Fact]
+    public async Task RestorationPermissionExpiresBeforeAnyFileIsReplaced()
+    {
+        using var fixture = new RecoveryTestDirectory();
+        var target = fixture.File("test.bin", "original");
+        var store = fixture.Store();
+        var record = await store.BackupAsync("TEST-001", "test.bin", Hash("original"), Hash("changed"), default);
+        File.WriteAllText(target, "changed");
+        var stale = new RecoveryRestorePermit(record.Id, DateTimeOffset.UtcNow.AddMinutes(-6));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.RestoreAsync(record.Id, stale, () => false, default));
+        Assert.Equal("changed", File.ReadAllText(target));
+    }
+
+    [Fact]
+    public async Task PcvrBecomingActiveWhileStagingPreventsReplacementAndAllowsRetry()
+    {
+        using var fixture = new RecoveryTestDirectory();
+        var target = fixture.File("test.bin", "original");
+        var store = fixture.Store();
+        var record = await store.BackupAsync("TEST-001", "test.bin", Hash("original"), Hash("changed"), default);
+        File.WriteAllText(target, "changed");
+        var checks = 0;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.RestoreAsync(record.Id, new(record.Id), () => ++checks >= 2, default));
+        Assert.Equal("changed", File.ReadAllText(target));
+        Assert.Equal(RecoveryState.Interrupted, Assert.Single(store.ReadHistory()).State);
+        Assert.Equal(RecoveryState.Restored,
+            (await store.RestoreAsync(record.Id, new(record.Id), () => false, default)).State);
+    }
+
+    [Fact]
     public async Task InterruptedRestoreIsRecognizedAndRequiresAFreshPermit()
     {
         using var fixture = new RecoveryTestDirectory();
@@ -140,10 +206,12 @@ public sealed class RecoveryStoreTests
         using var fixture = new RecoveryTestDirectory();
         fixture.File("test.bin", "original");
         var store = new RecoveryStore(Path.Combine(fixture.Path, "history"),
-            new RecoveryTarget("REC-001", Path.Combine(fixture.Path, "target"), "test.bin"));
-        var consent = RecoveryConsent.Capture(RecoveryRegistry.Daybreak, RecoveryAcknowledgments.All, DateTimeOffset.UtcNow);
+            new RecoveryTarget("REC-001", Path.Combine(fixture.Path, "target"), "test.bin", Hash("original"), Hash("changed")));
+        var id = Guid.NewGuid();
+        var consent = RecoveryConsent.Capture(RecoveryRegistry.Daybreak, id, RecoveryConsentPurpose.Backup,
+            RecoveryAcknowledgments.All, DateTimeOffset.UtcNow);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            store.BackupAsync("REC-001", "test.bin", Hash("original"), Hash("changed"), default, consent));
+            store.BackupAsync("REC-001", "test.bin", Hash("original"), Hash("changed"), default, consent, id));
         Assert.Empty(store.ReadHistory());
     }
 
@@ -158,7 +226,7 @@ public sealed class RecoveryStoreTests
         Assert.DoesNotContain(store.ReadHistory(), entry => entry.State == RecoveryState.BackupVerified);
     }
 
-    private static string Hash(string content) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+    internal static string Hash(string content) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
 }
 
 internal sealed class RecoveryTestDirectory : IDisposable
@@ -176,7 +244,8 @@ internal sealed class RecoveryTestDirectory : IDisposable
     }
 
     public RecoveryStore Store() => new(System.IO.Path.Combine(Path, "history"),
-        new RecoveryTarget("TEST-001", System.IO.Path.Combine(Path, "target"), "test.bin"));
+        new RecoveryTarget("TEST-001", System.IO.Path.Combine(Path, "target"), "test.bin",
+            RecoveryStoreTests.Hash("original"), RecoveryStoreTests.Hash("changed")));
 
     public void Dispose() => Directory.Delete(Path, recursive: true);
 }

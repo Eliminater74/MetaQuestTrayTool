@@ -12,6 +12,16 @@ namespace MetaQuestTrayTool.Tests;
 public sealed class RecoveryLaunchTests
 {
     [Fact]
+    public void CompanionPreflightRequiresMatchingWindowsBuildMetadata()
+    {
+        var executable = Environment.ProcessPath!;
+        var productVersion = FileVersionInfo.GetVersionInfo(executable).ProductVersion!;
+        Assert.False(string.IsNullOrWhiteSpace(productVersion));
+        Assert.Null(RecoveryCenterModule.CheckCompanion(executable, productVersion));
+        Assert.Contains("different or unrecognized build", RecoveryCenterModule.CheckCompanion(executable, productVersion + ".incompatible"));
+    }
+
+    [Fact]
     public void OnlyTheExpectedProcessInThisWindowsSessionCanRedeemATicketOnce()
     {
         var self = BridgeTokenInspector.CurrentProcess();

@@ -61,7 +61,7 @@
         <TextBlock Text="Known Issues" Style="{StaticResource Section}"/>
         <TextBlock x:Name="Issue" Foreground="#D0D0D0"/>
         <TextBlock Text="Available Recovery Procedures" Style="{StaticResource Section}"/>
-        <TextBlock Text="Use Meta’s official support instructions to troubleshoot or repair Horizon Link. Finish any PCVR session before running vendor setup." Margin="0,0,0,7"/>
+        <TextBlock x:Name="Guidance" Margin="0,0,0,7"/>
         <WrapPanel>
           <Button x:Name="Vendor" Content="Open Meta’s repair guidance" Click="Vendor_Click"/>
           <Button Content="View experimental recovery disclaimer…" Click="Disclaimer_Click"/>
@@ -73,7 +73,7 @@
                  AutomationProperties.Name="Recovery History"/>
         <WrapPanel>
           <Button Content="Restore Original Files…" IsEnabled="False"/>
-          <TextBlock VerticalAlignment="Center" Text="Unavailable until an approved operation creates restorable backups."/>
+          <TextBlock x:Name="BackupStatus" VerticalAlignment="Center" Text="Meta file restoration requires an approved recovery and a verified backup."/>
         </WrapPanel>
       </StackPanel>
     </ScrollViewer>

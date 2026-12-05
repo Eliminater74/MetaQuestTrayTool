@@ -12,6 +12,7 @@ internal sealed record DllFingerprint(string Sha256, int SignatureStatus);
 internal static class RecoveryFiles
 {
     internal const int LogTailLimit = 512 * 1024;
+    internal const int LogHeadLimit = 128 * 1024;
     internal const long ArtifactLimit = 64 * 1024 * 1024;
 
     internal static string LocalPath(string path)
@@ -64,16 +65,19 @@ internal static class RecoveryFiles
         }
     }
 
-    internal static async Task<string> ReadLogTailAsync(string path, CancellationToken token)
+    internal static async Task<string> ReadLogTailAsync(string path, CancellationToken token) =>
+        (await ReadLogAsync(path, token).ConfigureAwait(false)).Tail;
+
+    internal static async Task<(string Header, string Tail, bool Split)> ReadLogAsync(string path, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         await using var stream = OpenRead(path, growing: true);
-        var header = new byte[3];
-        var headerLength = await stream.ReadAsync(header, token);
+        var header = new byte[LogHeadLimit];
+        var headerLength = await stream.ReadAtLeastAsync(header, header.Length, false, token);
         var encoding = headerLength >= 2 && header[0] == 0xff && header[1] == 0xfe ? Encoding.Unicode
             : headerLength >= 2 && header[0] == 0xfe && header[1] == 0xff ? Encoding.BigEndianUnicode : Encoding.UTF8;
         var length = stream.Length;
-        var start = Math.Max(0, length - LogTailLimit);
+        var start = length <= LogHeadLimit + LogTailLimit ? 0 : length - LogTailLimit;
         if (encoding != Encoding.UTF8)
             start -= start % 2;
         stream.Position = start;
@@ -88,10 +92,13 @@ internal static class RecoveryFiles
         }
 
         var text = encoding.GetString(bytes, 0, read);
+        var prefix = encoding.GetString(header, 0, headerLength).TrimStart('\uFEFF');
         if (start == 0)
-            return text.TrimStart('\uFEFF');
+            return (prefix, text.TrimStart('\uFEFF'), false);
         var newline = text.IndexOf('\n');
-        return newline < 0 ? string.Empty : text[(newline + 1)..];
+        var endOfPrefix = prefix.LastIndexOf('\n');
+        return (endOfPrefix < 0 ? string.Empty : prefix[..endOfPrefix],
+            newline < 0 ? string.Empty : text[(newline + 1)..], true);
     }
 
     internal static async Task<DllFingerprint> InspectDllAsync(string path, CancellationToken token)

@@ -11,22 +11,31 @@ internal enum RecoveryState
 
 // A future implementation supplies these from compiled code. The journal cannot select a root,
 // introduce a target, grant elevation or turn on a recovery definition.
-internal sealed record RecoveryTarget(string RecoveryId, string Directory, string FileName);
+internal sealed record RecoveryTarget(string RecoveryId, string Directory, string FileName,
+    string OriginalSha256, string ExpectedChangedSha256)
+{
+    internal bool Accepts(string? original, string? changed) =>
+        RecoveryFiles.HashEquals(OriginalSha256, original) && RecoveryFiles.HashEquals(ExpectedChangedSha256, changed);
+}
 
 internal sealed record RecoveryRecord(Guid Id, string RecoveryId, string? FileName, RecoveryState State,
     DateTimeOffset UpdatedAtUtc, string? OriginalSha256 = null, string? ExpectedChangedSha256 = null,
-    RecoveryConsentRecord? Consent = null, RecoveryConsentRecord? RestoreConsent = null, Guid? StagingId = null)
+    RecoveryConsentRecord? Consent = null, RecoveryConsentRecord? RestoreConsent = null, Guid? StagingId = null,
+    int SchemaVersion = 1)
 {
     [JsonIgnore] public bool CanRestore { get; init; }
 }
 
-internal sealed class RecoveryRestorePermit(Guid operationId)
+internal sealed class RecoveryRestorePermit(Guid operationId, DateTimeOffset? issuedAt = null)
 {
+    private readonly DateTimeOffset _issuedAt = issuedAt ?? DateTimeOffset.UtcNow;
     private int _used;
 
     internal void Consume(Guid id)
     {
-        if (id != operationId || Interlocked.Exchange(ref _used, 1) != 0)
+        var age = DateTimeOffset.UtcNow - _issuedAt;
+        if (id != operationId || age < TimeSpan.Zero || age > TimeSpan.FromMinutes(5)
+            || Interlocked.Exchange(ref _used, 1) != 0)
             throw new InvalidOperationException("Confirm this restoration before continuing.");
     }
 }
@@ -41,6 +50,7 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
     private static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         Converters = { new JsonStringEnumConverter<RecoveryState>(allowIntegerValues: false) }
     };
 
@@ -63,7 +73,7 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
                     entries.Add(item with
                     {
                         State = interrupted ? RecoveryState.Interrupted : item.State,
-                        CanRestore = IsRestorable(item) && TryTarget(item.RecoveryId, item.FileName) is not null
+                        CanRestore = IsRestorable(item)
                     });
                 }
                 catch (Exception ex) when (RecoveryFiles.IsFileError(ex) || ex is JsonException)
@@ -87,23 +97,26 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
     }
 
     internal async Task<RecoveryRecord> BackupAsync(string id, string fileName, string originalSha256,
-        string expectedChangedSha256, CancellationToken token, RecoveryConsent? consent = null)
+        string expectedChangedSha256, CancellationToken token, RecoveryConsent? consent = null, Guid? operationId = null)
     {
         var target = TryTarget(id, fileName) ?? throw new InvalidOperationException("This recovery target is unavailable.");
-        if (!RecoveryFiles.IsSha256(originalSha256) || !RecoveryFiles.IsSha256(expectedChangedSha256))
-            throw new InvalidDataException("Both file fingerprints are required.");
+        if (!target.Accepts(originalSha256, expectedChangedSha256))
+            throw new InvalidDataException("The target requires its approved before and after fingerprints.");
         token.ThrowIfCancellationRequested();
         using var root = RecoveryFiles.PinDirectory(historyRoot, create: true);
         using var gate = OpenGate();
         using var targetDirectory = RecoveryFiles.PinDirectory(target.Directory);
+        var entryId = operationId ?? Guid.NewGuid();
+        var directory = OperationDirectory(entryId, create: true);
+        if (entryId == Guid.Empty || Directory.Exists(directory) || File.Exists(directory))
+            throw new InvalidOperationException("The recovery operation identity is unavailable.");
         var definition = RecoveryRegistry.KnownIssues.SingleOrDefault(item => item.Id == id);
         var consentRecord = definition?.Consent == RecoveryConsentKind.PerOperationDisclaimer
             ? (consent ?? throw new InvalidOperationException("Fresh experimental recovery consent is required."))
-                .Consume(id, DateTimeOffset.UtcNow)
+                .Consume(id, entryId, RecoveryConsentPurpose.Backup, DateTimeOffset.UtcNow)
             : null;
-        var entry = new RecoveryRecord(Guid.NewGuid(), id, fileName, RecoveryState.BackupPreparing, DateTimeOffset.UtcNow,
+        var entry = new RecoveryRecord(entryId, id, fileName, RecoveryState.BackupPreparing, DateTimeOffset.UtcNow,
             originalSha256, expectedChangedSha256, consentRecord);
-        var directory = OperationDirectory(entry.Id, create: true);
         using var pinned = RecoveryFiles.PinDirectory(directory, create: true);
         WriteRecord(entry);
         try
@@ -142,7 +155,7 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
             && item.Consent == RecoveryConsentKind.PerOperationDisclaimer))
         {
             entry = entry with { RestoreConsent = (consent ?? throw new InvalidOperationException("Fresh experimental recovery consent is required."))
-                .Consume(entry.RecoveryId, DateTimeOffset.UtcNow) };
+                .Consume(entry.RecoveryId, operationId, RecoveryConsentPurpose.Restore, DateTimeOffset.UtcNow) };
         }
 
         var destination = Path.Combine(target.Directory, target.FileName);
@@ -240,15 +253,40 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
         return RecoveryFiles.OpenGate(path, create);
     }
 
-    private static RecoveryRecord ReadRecord(Guid id, string directory)
+    private RecoveryRecord ReadRecord(Guid id, string directory)
     {
         using var stream = RecoveryFiles.OpenRead(Path.Combine(directory, JournalName));
         if (stream.Length is 0 or > JournalLimit)
             throw new InvalidDataException("Invalid recovery journal size.");
-        var item = JsonSerializer.Deserialize<RecoveryRecord>(stream, Json);
-        if (item is null || item.Id != id || string.IsNullOrWhiteSpace(item.RecoveryId) || item.UpdatedAtUtc == default)
+        using var document = JsonDocument.Parse(stream);
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException("Invalid recovery journal.");
+        var fields = new HashSet<string>(StringComparer.Ordinal);
+        if (document.RootElement.EnumerateObject().Any(property => !fields.Add(property.Name)))
+            throw new InvalidDataException("Duplicate recovery journal field.");
+        var item = document.RootElement.Deserialize<RecoveryRecord>(Json);
+        if (item is null || item.Id != id || item.Id == Guid.Empty || item.SchemaVersion != 1 || item.UpdatedAtUtc == default
+            || item.UpdatedAtUtc > DateTimeOffset.UtcNow.AddMinutes(5) || !HasValidOperation(item))
+            throw new InvalidDataException("The recovery journal failed validation.");
         return item;
+    }
+
+    private bool HasValidOperation(RecoveryRecord item)
+    {
+        if (item.State == RecoveryState.VendorGuidanceOpened)
+            return item.RecoveryId == RecoveryRegistry.VendorProcedureId && item.FileName is null && item.StagingId is null
+                && item.OriginalSha256 is null && item.ExpectedChangedSha256 is null && item.Consent is null && item.RestoreConsent is null;
+        var target = TryTarget(item.RecoveryId, item.FileName);
+        if (target is null || !target.Accepts(item.OriginalSha256, item.ExpectedChangedSha256)
+            || item.State is RecoveryState.Unreadable or RecoveryState.Interrupted || item.StagingId == Guid.Empty)
+            return false;
+        var needsConsent = RecoveryRegistry.KnownIssues.Any(issue => issue.Id == item.RecoveryId
+            && issue.Consent == RecoveryConsentKind.PerOperationDisclaimer);
+        if (!needsConsent)
+            return item.Consent is null && item.RestoreConsent is null;
+        return item.Consent?.Matches(item, RecoveryConsentPurpose.Backup) == true
+            && (item.State is not (RecoveryState.RestorePending or RecoveryState.Restored)
+                || item.RestoreConsent?.Matches(item, RecoveryConsentPurpose.Restore) == true);
     }
 
     private RecoveryRecord WriteRecord(RecoveryRecord record)

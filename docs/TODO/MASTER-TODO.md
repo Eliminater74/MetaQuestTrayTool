@@ -138,8 +138,8 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | DOC-007 | Repair actions | P3 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | DOC-008 | Exportable support report | P2 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | DOC-009 | Diagnostic history | P4 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
-| DOC-010 | Isolated Meta Horizon Link Update Recovery Center | P2 | AUTOMATED TESTS PASSED · integrated desktop acceptance pending | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
-| REC-001 | Meta Daybreak hot-swap failure | P2 | AUTOMATED TESTS PASSED for detection and compatibility · RESEARCH REQUIRED for binary repair | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-010 | Isolated Meta Horizon Link Update Recovery Center | P2 | AUTOMATED TESTS PASSED · packaged standard companion exercised in isolation · installed desktop and elevation pending | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| REC-001 | Meta Daybreak hot-swap failure | P2 | AUTOMATED TESTS PASSED using reconstructed field fixtures · RESEARCH REQUIRED for binary repair | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | OXR-001 | Installed runtime inventory | P3 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OXR-002 | API layer inventory and conflict detection | P2 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OXR-003 | Extension discovery | P4 | RESEARCH REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
@@ -176,7 +176,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | SEC-012 | Overlay companion verifies the tray before sending its token; overlay pipe answers again | P3 | AUTOMATED TESTS PASSED · HW pending (OVL-001 / HW-014) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-013 | Never run elevated from a user-writable installation; full System32 paths and DLL search hardening | P2 | AUTOMATED TESTS PASSED · HW pending (HW-036) | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-014 | Elevated tray falls back to ADB from user folders | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
-| SEC-015 | Carry the SEC-013 program-path hardening to Stable and Beta | P2 | AUTOMATED TESTS PASSED · local carry ancestry confirmed 2026-12-05 · three elevated bridge tests skipped with a standard token · GitHub main e9a47c1 has the hotfix · published installers predate the fixes · PC acceptance open | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
+| SEC-015 | Carry the SEC-013 program-path hardening to Stable and Beta | P2 | AUTOMATED TESTS PASSED · local carry ancestry confirmed 2026-12-05 · three elevated bridge tests still open after Recovery Center Phase 2 · GitHub main e9a47c1 has the hotfix · published installers predate the fixes · PC acceptance open | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-004 | Redact custom command lines in logs and support bundles | P3 | PLANNED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-005 | Authenticode signing of releases | P3 | BLOCKED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |
 | SEC-006 | Keep ADB off the UI thread at startup | P3 | IMPLEMENTED | [18-SECURITY-AND-RELIABILITY.md](18-SECURITY-AND-RELIABILITY.md) |

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace MetaQuestTrayTool.Services.Recovery;
@@ -13,13 +14,14 @@ internal enum UpdateSignals
     TransactionFrame = 8,
     TransactionRollback = 16,
     Casting = 32,
-    PathNotFound = 64
+    PathNotFound = 64,
+    CoreVersionMismatch = 128
 }
 
 internal sealed record MetaUpdateEvidence(
     UpdateSignals Signals, int FailedAttempts, int DaybreakAttempts, bool LastAttemptSucceeded,
     bool LatestFailureMatchesDaybreak, IReadOnlyList<int> WindowsErrors,
-    string? InstalledVersion, string? StagedVersion, MetaUpdateChannel Channel)
+    string? InstalledVersion, string? StagedVersion, MetaUpdateChannel Channel, DateTimeOffset? OutcomeAt = null)
 {
     internal bool HasAttempt => LastAttemptSucceeded || FailedAttempts != 0;
 }
@@ -31,7 +33,7 @@ internal static partial class MetaUpdateLog
     private const int ContextLines = 32;
     private const int MaximumLineLength = 8192;
 
-    internal static MetaUpdateEvidence Parse(string text, CancellationToken token)
+    internal static MetaUpdateEvidence Parse(string text, CancellationToken token, DateTimeOffset? serviceStartedAt = null)
     {
         using var reader = new StringReader(text);
         var windowsErrors = new SortedSet<int>();
@@ -47,6 +49,8 @@ internal static partial class MetaUpdateLog
         var lastSucceeded = false;
         var latestMatches = false;
         var linesAfterFailure = 0;
+        DateTimeOffset? outcomeAt = null;
+        DateTimeOffset? failureAt = null;
 
         void FinishAttempt()
         {
@@ -58,6 +62,8 @@ internal static partial class MetaUpdateLog
             if (latestMatches)
                 matches++;
             lastSucceeded = false;
+            outcomeAt = failureAt;
+            failureAt = null;
             failed = false;
             current = UpdateSignals.None;
         }
@@ -67,6 +73,9 @@ internal static partial class MetaUpdateLog
             token.ThrowIfCancellationRequested();
             if (line.Length > MaximumLineLength)
                 line = line[..MaximumLineLength];
+            // These rows can quote earlier errors and downloads for unrelated packages. They are not operation outcomes.
+            if (line.Contains("[Analytics] addEvent:", StringComparison.OrdinalIgnoreCase))
+                continue;
 
             if (UpdateStart().IsMatch(line))
             {
@@ -81,18 +90,37 @@ internal static partial class MetaUpdateLog
                 context.Clear();
                 lastSucceeded = true;
                 latestMatches = false;
+                outcomeAt = ReadTime(line, serviceStartedAt);
                 // A completed update makes the previous staged version historical.
                 staged = null;
                 continue;
             }
 
-            installed = GetVersion(InstalledVersion(), line) ?? installed;
-            staged = GetVersion(StagedVersion(), line) ?? staged;
+            var mispatch = VersionMismatch().Match(line);
+            if (mispatch.Success)
+            {
+                var currentVersion = mispatch.Groups[1].Value;
+                var expectedVersion = mispatch.Groups[2].Value;
+                if (failed && staged is not null && !string.Equals(staged, expectedVersion, StringComparison.Ordinal))
+                {
+                    FinishAttempt();
+                    context.Clear();
+                }
+                installed = currentVersion;
+                staged = expectedVersion;
+            }
+            else
+            {
+                installed = GetVersion(InstalledVersion(), line) ?? installed;
+                staged = GetVersion(StagedVersion(), line) ?? staged;
+            }
             var observedChannel = ChannelValue(Channel().Match(line).Groups[1].Value);
             if (observedChannel != MetaUpdateChannel.Unknown)
                 channel = observedChannel;
 
             var signals = ReadSignals(line, windowsErrors);
+            if (mispatch.Success)
+                signals |= UpdateSignals.CoreVersionMismatch;
             flags |= signals;
             if (failed && ++linesAfterFailure > ContextLines)
             {
@@ -106,9 +134,11 @@ internal static partial class MetaUpdateLog
 
             if (failed)
                 current |= signals;
-            else if ((signals & UpdateSignals.HotSwap11) != 0 || OtherUpdateFailure().IsMatch(line))
+            else if ((signals & (UpdateSignals.HotSwap11 | UpdateSignals.CoreVersionMismatch)) != 0
+                || OtherUpdateFailure().IsMatch(line))
             {
                 failed = true;
+                failureAt = ReadTime(line, serviceStartedAt);
                 linesAfterFailure = 0;
                 foreach (var nearby in context)
                     current |= nearby;
@@ -117,7 +147,30 @@ internal static partial class MetaUpdateLog
 
         token.ThrowIfCancellationRequested();
         FinishAttempt();
-        return new(flags, attempts, matches, lastSucceeded, latestMatches, windowsErrors.ToArray(), installed, staged, channel);
+        return new(flags, attempts, matches, lastSucceeded, latestMatches, windowsErrors.ToArray(), installed, staged, channel, outcomeAt);
+    }
+
+    internal static string? RuntimeVersion(string header) => GetVersion(RuntimeHeader(), header);
+
+    private static DateTimeOffset? ReadTime(string line, DateTimeOffset? serviceStartedAt)
+    {
+        var library = LibraryTime().Match(line);
+        if (library.Success && DateTimeOffset.TryParseExact(library.Groups[1].Value, "M/d/yyyy h:mm:ss tt",
+                CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var stamp))
+            return stamp;
+
+        var runtime = RuntimeTime().Match(line);
+        if (!runtime.Success || serviceStartedAt is not { } start)
+            return null;
+        // OVRServer prefixes omit the year. Match the named session, including long sessions crossing New Year's Day.
+        foreach (var year in new[] { start.Year, start.Year + 1 })
+        {
+            if (DateTimeOffset.TryParseExact($"{year} {runtime.Value}", "yyyy dd/MM HH:mm:ss.fff",
+                    CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out stamp)
+                && stamp >= start.AddSeconds(-1) && stamp <= start.AddDays(30))
+                return stamp;
+        }
+        return null;
     }
 
     internal static MetaUpdateChannel ChannelValue(string value) => value.Trim().ToUpperInvariant() switch
@@ -175,6 +228,14 @@ internal static partial class MetaUpdateLog
     private static partial Regex InstalledVersion();
     [GeneratedRegex(@"\b(?:staged[ _-]?(?:package[ _-]?)?version|target(?:[ _-]package)?[ _-]version|update[ _-]version)\s*[:=]\s*""?(" + Version + @")(?![\d.])", Flags)]
     private static partial Regex StagedVersion();
+    [GeneratedRegex(@"^[^\r\n]*\{!ERROR!\}\s+\[PackageManager\]\s+Upgrade failed, package version mispatch for oculus-(?:runtime|client|librarian|redistributable-installer) after an upgrade\.\s+Current version:\s*(" + Version + @")\s+\(\d+\),\s+expected version:\s*(" + Version + @")(?![\d.])", Flags)]
+    private static partial Regex VersionMismatch();
+    [GeneratedRegex(@"^\d\d/\d\d\s+\d\d:\d\d:\d\d\.\d{3}\s+\[\s*\d+\]\s+\{INFO\}\s+\[OVRServer\]\s+Starting Oculus Runtime Service OVRServer\.\s+Version:[^\r\n]*?\((" + Version + @")\)", Flags)]
+    private static partial Regex RuntimeHeader();
+    [GeneratedRegex(@"^\[[A-Za-z]+\]\s+\[(\d{1,2}/\d{1,2}/\d{4}\s+\d{1,2}:\d\d:\d\d\s+[AP]M)\]", Flags)]
+    private static partial Regex LibraryTime();
+    [GeneratedRegex(@"^\d\d/\d\d\s+\d\d:\d\d:\d\d\.\d{3}", Flags)]
+    private static partial Regex RuntimeTime();
     [GeneratedRegex(@"\b(?:core[ _-]?channel|update[ _-]?channel|channel)\s*[:=]\s*""?(PUBLIC TEST CHANNEL|[\w-]+)", Flags)]
     private static partial Regex Channel();
     [GeneratedRegex(@"\b(?:begin(?:ning)?|start(?:ing)?|retrying)\s+(?:(?:Meta|package|an?)\s+)?update\b", Flags)]
@@ -183,13 +244,13 @@ internal static partial class MetaUpdateLog
     private static partial Regex UpdateSuccess();
     [GeneratedRegex(@"\b(?:update failed|failed to (?:apply|install|stage) (?:the )?update)\b", Flags)]
     private static partial Regex OtherUpdateFailure();
-    [GeneratedRegex(@"\bErrorStartingHotSwap\s*(?:\(\s*11\s*\)|[:=]\s*11\b)", Flags)]
+    [GeneratedRegex(@"\b(?:ErrorStartingHotSwap\s*(?:\(\s*11\s*\)|[:=]\s*11\b)|Exiting with code 11\s*\(ErrorStartingHotSwap\))", Flags)]
     private static partial Regex HotSwapError();
     [GeneratedRegex(@"\bInstallTrustedFile\b", Flags)]
     private static partial Regex InstallTrustedFile();
     [GeneratedRegex(@"(?:[\\/]\s*Casting(?:[\\/\s]|$)|\bCasting\s+(?:directory|folder)\b)", Flags)]
     private static partial Regex CastingPath();
-    [GeneratedRegex(@"\b(?:(?:NTFS |TxF |file(?:system)? )?transaction(?: was)? (?:roll(?:ed)?[ -]?back|aborted)|RollbackTransaction|STATUS_TRANSACTION_ABORTED|ERROR_TRANSACTION_ALREADY_ABORTED)\b", Flags)]
+    [GeneratedRegex(@"\b(?:(?:NTFS |TxF |file(?:system)? )?transaction(?: was)? (?:roll(?:ed)?[ -]?back|aborted)|Operation failed\.\s+Rolling back changes|RollbackTransaction|STATUS_TRANSACTION_ABORTED|ERROR_TRANSACTION_ALREADY_ABORTED)\b", Flags)]
     private static partial Regex Rollback();
     [GeneratedRegex(@"\b(?:(?:Win32(?:Exception)?(?:\s+error)?|(?:native|filesystem|system|Windows)\s+(?:error|error code)|GetLastError|HRESULT)\s*[:=]?\s*\(?\s*)(0x[0-9a-f]{1,8}|[0-9]{1,9})\b", Flags)]
     private static partial Regex FilesystemError();

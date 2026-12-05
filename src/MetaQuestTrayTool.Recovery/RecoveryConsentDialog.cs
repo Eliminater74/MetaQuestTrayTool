@@ -7,8 +7,10 @@ namespace MetaQuestTrayTool.Recovery;
 
 internal static class RecoveryConsentDialog
 {
-    internal static RecoveryConsent? ShowFor(Window owner, RecoveryDefinition definition)
+    internal static RecoveryConsent? ShowFor(Window owner, RecoveryDefinition definition, Guid? operationId = null,
+        RecoveryConsentPurpose purpose = RecoveryConsentPurpose.Backup)
     {
+        var canAuthorize = definition.OperationAvailable && operationId is { } id && id != Guid.Empty;
         var dialog = new Window
         {
             Title = "Experimental recovery disclaimer",
@@ -27,7 +29,8 @@ internal static class RecoveryConsentDialog
         panel.Children.Add(new TextBlock
         {
             Text = $"{definition.Id} · {definition.Title}\nDraft terms pending legal review before public distribution.\n"
-                + (definition.OperationAvailable ? "Acknowledge every statement to authorize this operation." : "This operation is unavailable."),
+                + (canAuthorize ? $"Operation: {purpose}. Acknowledge each statement to authorize this operation."
+                    : "Disclaimer preview. Authorization is unavailable from this screen."),
             TextWrapping = TextWrapping.Wrap,
             FontSize = 15,
             Margin = new Thickness(0, 0, 0, 10)
@@ -42,7 +45,7 @@ internal static class RecoveryConsentDialog
             (RecoveryAcknowledgments.Authorization, "I voluntarily authorize this specific experimental recovery operation.")
         ];
         var allow = new Button { Content = "Authorize this operation", Padding = new Thickness(10, 5, 10, 5), IsEnabled = false };
-        var close = new Button { Content = definition.OperationAvailable ? "Cancel" : "Close", IsCancel = true, Padding = new Thickness(10, 5, 10, 5) };
+        var close = new Button { Content = canAuthorize ? "Cancel" : "Close", IsCancel = true, Padding = new Thickness(10, 5, 10, 5) };
         var accepted = RecoveryAcknowledgments.None;
         foreach (var statement in statements)
         {
@@ -50,7 +53,7 @@ internal static class RecoveryConsentDialog
             {
                 Content = new TextBlock { Text = statement.Text, TextWrapping = TextWrapping.Wrap },
                 Foreground = dialog.Foreground,
-                IsEnabled = definition.OperationAvailable,
+                IsEnabled = canAuthorize,
                 IsChecked = false,
                 Margin = new Thickness(0, 0, 0, 10)
             };
@@ -59,13 +62,13 @@ internal static class RecoveryConsentDialog
             panel.Children.Add(box);
         }
         var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
-        if (definition.OperationAvailable)
+        if (canAuthorize)
             buttons.Children.Add(allow);
         buttons.Children.Add(close);
         panel.Children.Add(buttons);
         allow.Click += (_, _) => dialog.DialogResult = true;
-        return dialog.ShowDialog() == true && definition.OperationAvailable
-            ? RecoveryConsent.Capture(definition, accepted, DateTimeOffset.UtcNow) : null;
+        return dialog.ShowDialog() == true && canAuthorize
+            ? RecoveryConsent.Capture(definition, operationId!.Value, purpose, accepted, DateTimeOffset.UtcNow) : null;
 
         void Update(RecoveryAcknowledgments value)
         {

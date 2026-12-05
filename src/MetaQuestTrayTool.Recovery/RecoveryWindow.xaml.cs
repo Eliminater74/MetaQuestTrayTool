@@ -21,6 +21,7 @@ public partial class RecoveryWindow : Window
         var issue = RecoveryRegistry.Daybreak;
         Issue.Text = $"{issue.Id} · {issue.Title}\n{issue.Description}";
         Results.Text = "Choose Check for Update Problems to read recent service logs.";
+        Guidance.Text = "If Link currently fails to update, close the PCVR session, then use Meta’s official Horizon Link setup and repair guidance.";
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e) => await CheckAsync(integrity: false, readLogs: false);
@@ -35,7 +36,13 @@ public partial class RecoveryWindow : Window
         Summary.Text = $"Meta Horizon Link  {report.InstalledVersion ?? "Unknown"}    ·    Staged  {report.StagedVersion ?? "Unknown"}\n"
             + $"{report.WindowsDisplay}\nUpdate channel  {report.Channel}    ·    {report.UpdateStatus}";
         if (readLogs)
+        {
             Results.Text = report.Render();
+            Issue.Text = $"{RecoveryRegistry.Daybreak.Id} · {RecoveryRegistry.Daybreak.Title}\n{RecoveryDiagnosticReport.DescribeMatch(report.Compatibility)}";
+            Guidance.Text = report.Compatibility == RecoveryMatch.HistoricalEvidence
+                ? "If Link is working now, keep the report for reference. Use Meta’s repair guidance if the failure returns."
+                : "If Link currently fails to update, close the PCVR session and follow Meta’s Horizon Link setup and repair guidance. Include the diagnostic report if you contact Meta support.";
+        }
         await RefreshHistoryAsync(token);
         Status.Text = readLogs ? "Diagnostic check finished." : string.Empty;
     });
@@ -43,16 +50,25 @@ public partial class RecoveryWindow : Window
     private async Task RefreshHistoryAsync(CancellationToken token)
     {
         var entries = await Task.Run(() => _store.ReadHistory(token), token);
+        BackupStatus.Text = entries.Any(entry => entry.State == RecoveryState.Unreadable)
+            ? "An unreadable journal cannot authorize restoration. Existing files and backups were kept."
+            : "Meta file restoration requires an approved recovery and a verified backup.";
         History.ItemsSource = entries.Count == 0
             ? new[] { new HistoryRow("No recovery procedures have been recorded.") }
-            : entries.Select(entry => new HistoryRow($"{entry.UpdatedAtUtc.ToLocalTime():g}  ·  {entry.RecoveryId}  ·  {StateLabel(entry.State)}")).ToArray();
+            : entries.Select(entry => new HistoryRow(entry.State == RecoveryState.Unreadable
+                ? $"Unreadable journal · reference {entry.Id.ToString("N")[..8]}"
+                : $"{entry.UpdatedAtUtc.ToLocalTime():g}  ·  {entry.RecoveryId}  ·  {StateLabel(entry.State)}")).ToArray();
     }
 
     private static string StateLabel(RecoveryState state) => state switch
     {
         RecoveryState.VendorGuidanceOpened => "Opened Meta support guidance",
-        RecoveryState.BackupVerified => "Backup verified",
-        RecoveryState.Interrupted => "Interrupted · journal retained",
+        RecoveryState.BackupVerified => "Backup verified when captured",
+        RecoveryState.Interrupted => "Interrupted · a fresh authorization is required",
+        RecoveryState.BackupPreparing => "Creating backup",
+        RecoveryState.RestorePending => "Restoration pending",
+        RecoveryState.Failed => "Operation failed · see journal status",
+        RecoveryState.Cancelled => "Operation canceled",
         RecoveryState.Unreadable => "Journal unreadable",
         _ => state.ToString()
     };
