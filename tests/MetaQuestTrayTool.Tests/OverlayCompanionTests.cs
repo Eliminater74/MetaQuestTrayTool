@@ -42,24 +42,41 @@ public class OverlayCompanionTests
     }
 
     [Fact]
-    public void DashboardClickCyclesModesAndStopIsSeparate()
+    public void BenchmarkCancellationRequiresAnActiveBenchmarkAndAConfirmedClick()
     {
-        Assert.Equal(OverlayDisplayMode.Detail, OverlayInteraction.NextMode(0.1f, 0.8f, OverlayDisplayMode.Compact));
-        Assert.Equal(OverlayDisplayMode.Hidden, OverlayInteraction.NextMode(0.1f, 0.9f, OverlayDisplayMode.Detail));
-        Assert.Equal(OverlayDisplayMode.Compact, OverlayInteraction.NextMode(0.2f, 0.8f, OverlayDisplayMode.Hidden));
-        Assert.Equal(OverlayDisplayMode.Compact, OverlayInteraction.NextMode(0.8f, 0.9f, OverlayDisplayMode.Compact));
-        Assert.True(OverlayInteraction.IsBenchmarkStop(0.8f, 0.9f));
-        Assert.False(OverlayInteraction.IsBenchmarkStop(0.2f, 0.2f));
+        var state = new DashboardState();
+        state.SetActive(true);
+        var settings = DashboardLayout.Bounds(DashboardControl.QuickSettings);
+        state.Apply(new(DashboardInputKind.Down, 0, 5, settings.X + 4, settings.Y + 4));
+        state.Apply(new(DashboardInputKind.Up, 0, 5, settings.X + 4, settings.Y + 4));
+        var cancel = DashboardLayout.Bounds(DashboardControl.CancelBenchmark);
+        var click = new DashboardInput(DashboardInputKind.Down, 0, 5, cancel.X + 4, cancel.Y + 4);
+        Assert.False(state.Apply(click));
+        Assert.False(state.Apply(click with { Kind = DashboardInputKind.Up }));
+        state.SetBenchmark(Guid.NewGuid());
+        Assert.False(state.Apply(click));
+        Assert.True(state.Apply(click with { Kind = DashboardInputKind.Up }));
+        Assert.False(state.Apply(click));
+        state.SetBenchmark(Guid.NewGuid());
+        Assert.False(state.Apply(click with { Kind = DashboardInputKind.Up }));
     }
 
     [Fact]
-    public void HiddenSurfaceIsBlankAndDetailDiffersFromCompact()
+    public void DashboardRendersDistinctPagesInTheSameRgbaBuffer()
     {
-        var hidden = OverlaySurface.Render("FPS 90", OverlayDisplayMode.Hidden);
-        var compact = OverlaySurface.Render("FPS 90", OverlayDisplayMode.Compact);
-        var detail = OverlaySurface.Render("FPS 90" + Environment.NewLine + "provider ALVR", OverlayDisplayMode.Detail);
-        Assert.Equal(OverlaySurface.Width * OverlaySurface.Height * 4, hidden.Length);
-        Assert.All(hidden, pixel => Assert.Equal(0, pixel));
-        Assert.NotEqual(compact, detail);
+        var state = new DashboardState();
+        using var surface = new DashboardSurface();
+        state.SetActive(true);
+        byte[]? first = null;
+        surface.Draw(state, new(), pixels => first = pixels.ToArray());
+        var performance = DashboardLayout.Bounds(DashboardControl.Performance);
+        state.Apply(new(DashboardInputKind.Down, 0, 5, performance.X + 4, performance.Y + 4));
+        state.Apply(new(DashboardInputKind.Up, 0, 5, performance.X + 4, performance.Y + 4));
+        surface.Draw(state, new(), pixels =>
+        {
+            Assert.Equal(768 * 480 * 4, pixels.Length);
+            Assert.Equal(255, pixels[3]);
+            Assert.False(pixels.AsSpan().SequenceEqual(first));
+        });
     }
 }

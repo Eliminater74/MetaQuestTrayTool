@@ -1,11 +1,14 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 
 namespace MetaQuestTrayTool.Services;
 
 public static class PcTelemetry
 {
+    private static (ulong Idle, ulong Kernel, ulong User, long Tick)? _previousCpuTimes;
+
     public static IReadOnlyList<TelemetryMetric> FromProbe(
         string? nvidiaSmiCsv,
         string? probeError,
@@ -39,6 +42,12 @@ public static class PcTelemetry
         AddParsed(metrics, "PcGpuMemoryUsed", "MiB", parts, 3, timestamp);
         AddParsed(metrics, "PcGpuMemoryTotal", "MiB", parts, 4, timestamp);
         AddParsed(metrics, "PcVideoEncoderUtilization", "%", parts, 5, timestamp);
+        if (parts.Length > 6 && Version.TryParse(parts[6], out _))
+        {
+            metrics.Add(new TelemetryMetric("PcGpuDriverVersion", null, null, parts[6], MetricQuality.Measured,
+                MetricAvailability.Available, "nvidia-smi", null, timestamp, "First GPU line only."));
+        }
+
         metrics.Add(TelemetryMetric.Unavailable("SteamVrFrameTime", "ms", "openvr", null, timestamp,
             "SteamVR frame timing is not read. An untested OpenVR binding is not loaded."));
         return metrics;
@@ -50,9 +59,61 @@ public static class PcTelemetry
     /// </summary>
     public static Modules.TelemetrySample Sample()
     {
+        var timestamp = DateTimeOffset.UtcNow;
+        var cpu = ReadCpuUtilization();
         var csv = TryQueryNvidiaSmi();
         var error = csv is null ? "nvidia-smi returned no data. The GPU may be unsupported or the tool is not installed." : null;
-        return new Modules.TelemetrySample(FromProbe(csv, error, null, DateTimeOffset.Now), csv ?? error);
+        var metrics = FromProbe(csv, error, cpu, timestamp).ToList();
+        var memory = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
+        var memoryRead = GlobalMemoryStatusEx(ref memory) && memory.AvailablePhysical <= memory.TotalPhysical;
+        const double mib = 1024d * 1024;
+        AddOptional(metrics, "PcMemoryUsed", "MiB",
+            memoryRead ? (memory.TotalPhysical - memory.AvailablePhysical) / mib : null, timestamp, "Windows memory status");
+        AddOptional(metrics, "PcMemoryTotal", "MiB",
+            memoryRead ? memory.TotalPhysical / mib : null, timestamp, "Windows memory status");
+        return new Modules.TelemetrySample(metrics, csv ?? error);
+    }
+
+    // The shared hub serializes calls to Sample. A long idle period must not count as a fresh utilization reading.
+    private static double? ReadCpuUtilization()
+    {
+        if (!GetSystemTimes(out var idle, out var kernel, out var user))
+        {
+            _previousCpuTimes = null;
+            return null;
+        }
+
+        var now = Environment.TickCount64;
+        var previous = _previousCpuTimes;
+        _previousCpuTimes = (idle, kernel, user, now);
+        if (previous is not { } old || now - old.Tick > 65_000 || idle < old.Idle || kernel < old.Kernel || user < old.User)
+            return null;
+
+        var idleDelta = idle - old.Idle;
+        var total = (double)(kernel - old.Kernel) + (user - old.User);
+        return total > 0 && idleDelta <= total ? 100 * (total - idleDelta) / total : null;
+    }
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetSystemTimes(out ulong idle, out ulong kernel, out ulong user);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatus buffer);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatus
+    {
+        public uint Length;
+        public uint MemoryLoad;
+        public ulong TotalPhysical;
+        public ulong AvailablePhysical;
+        public ulong TotalPageFile;
+        public ulong AvailablePageFile;
+        public ulong TotalVirtual;
+        public ulong AvailableVirtual;
+        public ulong AvailableExtendedVirtual;
     }
 
     public static string? TryQueryNvidiaSmi(string? fileName = null, int timeoutMs = 2000)
@@ -77,7 +138,7 @@ public static class PcTelemetry
                 StartInfo = new ProcessStartInfo
                 {
                     FileName = fileName!,
-                    Arguments = "--query-gpu=utilization.gpu,temperature.gpu,clocks.gr,memory.used,memory.total,utilization.encoder --format=csv,noheader,nounits",
+                    Arguments = "--query-gpu=utilization.gpu,temperature.gpu,clocks.gr,memory.used,memory.total,utilization.encoder,driver_version --format=csv,noheader,nounits",
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,

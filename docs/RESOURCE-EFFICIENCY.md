@@ -76,7 +76,7 @@ than its documented interval.
 | Hot keys | `RegisterHotKey` | 3 | Cheap |
 | Voice commands | System.Speech recognizer | 3 | Heavy when on; created only when enabled |
 | Headset announcer | TTS | 3 | Only when enabled |
-| Overlay companion | separate process, OpenVR | 4 / 6 | Started only from the Performance page; exits with SteamVR |
+| Overlay companion | separate process, OpenVR | 4 / 6 | Explicitly enabled from Performance; releases the native session on SteamVR exit and waits for SteamVR to return |
 | Main window (`MainShellWindow`) | full WPF tree of every page | 4 → retained | **Hidden, not closed**, after the first open (P0 fix WIN-001 depends on one window). Candidate: release the window after a long hidden period (RES-008) — needs a single-window design review first |
 
 ### Startup work (main tray, in order)
@@ -171,7 +171,7 @@ A single Task Manager screenshot is not a benchmark: use the procedure below.
    | Main window open / closed | open the window on Status, wait 5 min, close it, measure 30 min |
    | Active PCVR session | Link or Air Link session with a game running (start it yourself) |
    | Bridge Control open | Service & Startup → *Open Bridge Control (unelevated)* |
-   | Overlay companion | Performance → overlay pipe with SteamVR running |
+   | Overlay companion | Performance → Start PureFusion VR with SteamVR running; measure both selected and hidden headset tab states |
    | Observe Only | Troubleshooting → Observe Only on |
    | Shutdown | time from *Exit* to process end (app.log shows each step's time) |
    | Open/close cycles | open and close the main window 50 times; compare handles and private memory before and after |

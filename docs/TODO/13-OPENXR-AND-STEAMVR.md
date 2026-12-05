@@ -4,7 +4,7 @@
 
 - **OpenXR:** active runtime read and switched through the 64-bit and 32-bit registry views (`OpenXrRuntimeService`); per-profile runtime (`GameProfile.OpenXrRuntime`). API layers are not enumerated. Since SEC-011 (2026-11-30, `experimental`) every switch goes through one trust policy (`OpenXrRuntimeTrustPolicy`): runtime sources trusted by their registry key's real ACL, manifest and library path rules, no junctions or redirection, and file and folder ACLs; refused runtimes are never written and the reason is shown ([../PRIVILEGED-BRIDGE.md](../PRIVILEGED-BRIDGE.md#openxr-runtime-trust-policy-sec-011)). Since SEC-011 (2026-11-30, `experimental`) every switch goes through one trust policy (`OpenXrRuntimeTrustPolicy`): runtime sources trusted by their registry key's real ACL, manifest and library path rules, no junctions or redirection, and file and folder ACLs; refused runtimes are never written and the reason is shown ([../PRIVILEGED-BRIDGE.md](../PRIVILEGED-BRIDGE.md#openxr-runtime-trust-policy-sec-011)).
 - **SteamVR:** detection, start, compositor-health check, Dash → SteamVR, read-only `steamvr.vrsettings` hints. No settings writes.
-- **Overlay companion:** separate `MetaQuestTrayTool.Overlay.exe` using Valve's unmodified OpenVR C# binding (tag v2.5.1); the tray does not load OpenVR. The pipe token goes to the companion's stdin, with a current-user ACL, a 128-bit token compared in fixed time, and a 1024-byte line limit. An elevated tray starts the companion with the interactive Explorer token. A missing SteamVR exits the companion only. **Not accepted inside a headset.**
+- **Overlay companion (Phase 1, 2026-12-05):** Performance → **Start PureFusion VR** enables one unelevated `MetaQuestTrayTool.Overlay.exe`. In SteamVR, select the PureFusion VR dashboard tab. The companion waits for an existing SteamVR runtime, then uses Valve's unmodified OpenVR v2.5.1 C# binding (`IVROverlay_027`). The tray and companion use the existing SEC-012 verified pipe and a token passed on stdin. **Physical acceptance is pending.**
 
 ---
 
@@ -34,13 +34,14 @@
 
 ### OVL-001 · Overlay companion physical acceptance
 - **Priority / Status:** P1 (before promoting the feature) · HARDWARE VALIDATION REQUIRED
-- **Description:** CreateDashboardOverlay, mouse input, laser click, SteamVR quit handling, restart after SteamVR restarts, and installer upgrade with the companion running.
+- **Description:** Check the dashboard tile, Home/Performance/Quick Settings/System, both controllers with a single-laser fallback, focus and disconnect during a press/drag, the native close/reopen path, SteamVR quit/restart, and installed upgrade with the companion running.
 - **Acceptance:** HARDWARE-ACCEPTANCE overlay checklist passed on two PCs.
 
 ### OVL-002 · Recovery after SteamVR restart
-- **Priority / Status:** P3 · PLANNED
-- **Description:** The companion exits on SteamVR quit and does not restart itself. Since Phase 2 it also refuses to start while SteamVR is not running (it never launches SteamVR). Offer a tray-side restart when SteamVR comes back, if the user enabled the overlay.
+- **Priority / Status:** P3 · AUTOMATED TESTS PASSED · HW pending (OVL-001 / HW-014)
+- **Description:** While explicitly enabled, the same companion destroys the old overlay and shuts down OpenVR on runtime quit or process exit. It checks for an already running runtime at two-second intervals and registers fresh overlay handles when SteamVR returns. A companion process crash releases dashboard sampling and offers a fresh start from Performance.
 
 ### OVL-003 · Overlay content roadmap
 - **Priority / Status:** P4 · PLANNED
 - **Description:** Live FPS and frame timing (TEL-008), headset and controller battery, streaming bitrate when a provider exposes it, profile and audio quick controls, screenshot and benchmark controls, wrist-mounted mode. Every value keeps its provenance label.
+- **Phase 1:** Frame interval and compositor counters plus cancellation of an existing desktop PC benchmark are wired. The broader content and controls remain open under OVL-003 and the [PureFusion VR roadmap](PUREFUSION-VR/MASTER-ROADMAP.md).

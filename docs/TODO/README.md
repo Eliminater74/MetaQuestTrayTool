@@ -38,7 +38,7 @@ Created during the independent engineering audit on **2026-11-25** (starting com
 | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) | TST, HW | Automated test plans and tester hardware requests |
 | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) | REL | Updater, versioning, release process |
 | [21-PCVR-SESSION-RELIABILITY.md](21-PCVR-SESSION-RELIABILITY.md) | LIFE, SVC, SES, AUDIO, EXIT, LOG, DIAG | SteamVR lifecycle, OVRService recovery, session transitions, provider-aware audio, shutdown, diagnostic privacy, observe-only mode |
-| [PUREFUSION-VR/README.md](PUREFUSION-VR/README.md) | PFVR | PureFusion VR architecture and research (planning only) |
+| [PUREFUSION-VR/README.md](PUREFUSION-VR/README.md) | PFVR | PureFusion VR architecture, Phase 1 dashboard and long-term research |
 
 ## Statuses
 

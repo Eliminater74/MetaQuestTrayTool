@@ -83,6 +83,16 @@ public sealed class LinkConnectionProbeService
         return status;
     }
 
+    /// <summary>Returns only a recent result of existing detection. Reading dashboard status must not start a probe.</summary>
+    internal VrConnectionKind? RecentDashboardTransport()
+    {
+        lock (_cacheLock)
+        {
+            return _cachedProbe is { SessionActive: true } status
+                && DateTime.UtcNow.Ticks - _cachedProbeTicks < ProbeCacheTicks ? status.Kind : null;
+        }
+    }
+
     private VrConnectionStatus ProbeCore(bool includeEnumHmd, bool includeAudioLink)
     {
         // Live Meta Link must beat leftover SteamVR / Virtual Desktop desktop processes.

@@ -38,8 +38,8 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | 11 | Benchmarking expansion | BEN-001, BEN-002, BEN-003, BEN-004, BEN-006 | TEL-008, TEL-004 | Per-frame data and complete metadata make comparisons meaningful. |
 | 12 | AutoTune | AT-002, AT-005, AT-001, AT-003, AT-004, AT-006 | Stages 5–11, WIN-001 | Needs safe restore, real measurements, and a defined search space. |
 | 13 | PCVR Doctor | DOC-001, DOC-002, DOC-004, DOC-008, then DOC-003/005/007/006/009 | Stages 6–10 feed checks | Turns diagnostics into guided fixes. |
-| 13a | Meta Horizon Link update recovery | DOC-010, REC-001 | Dashboard and synthetic recovery verified in fixtures. December 4 signed original authenticated. | Complete [installed diagnostics acceptance](../research/RECOVERY-INSTALLED-ACCEPTANCE.md). Approve and qualify any live procedure independently. |
-| 14 | SteamVR overlay expansion | OVL-002, OVL-003 | OVL-001 | Only after physical acceptance. |
+| 13a | Meta Horizon Link update recovery | DOC-010, REC-001 | Dashboard and synthetic recovery verified in fixtures. December 4 signed original authenticated. | Owner deferred [installed diagnostics acceptance](../research/RECOVERY-INSTALLED-ACCEPTANCE.md). Its release gate and independent approval and qualification for live procedures remain open. |
+| 14 | Interactive PureFusion VR dashboard | PFVR-006 Phase 1, PFVR-007 initial input, OVL-002, OVL-003 | Existing companion and telemetry services | Active on `experimental`. OVL-001 and HW-014/HW-017 carry the physical acceptance requirements. |
 | 15 | OpenXR expansion | OXR-002, OXR-001, OXR-003, OXR-004 (research) | — | Layer conflicts are a common failure; extensions need a helper process. |
 | 16 | Community profiles | PRF-001, PRF-006, PRF-003, PRF-002, PRF-004, PRF-005 | SEC-002 (done), BEN-001 | Untrusted input rules must be in place first. |
 | 17 | Legacy headsets | LEG-001, LEG-002, LEG-004 implemented (Phase 2); LEG-003 next | HW-013 | Rift / Rift S users get an honest page set. |
@@ -138,7 +138,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | DOC-007 | Repair actions | P3 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | DOC-008 | Exportable support report | P2 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | DOC-009 | Diagnostic history | P4 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
-| DOC-010 | Isolated Meta Horizon Link Update Recovery Center | P2 | standard packaged-file fixture passed · installed desktop, upgrade, uninstall, elevation and active PCVR pending | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-010 | Isolated Meta Horizon Link Update Recovery Center | P2 | standard packaged-file fixture passed · installed desktop, upgrade, uninstall, elevation and active PCVR acceptance deferred by owner | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | REC-001 | Meta Daybreak hot-swap failure | P2 | supplied signature covered · December 4 pre-change original authenticated · live repair blocked by procedure approval and live acceptance | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | OXR-001 | Installed runtime inventory | P3 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OXR-002 | API layer inventory and conflict detection | P2 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
@@ -146,7 +146,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | OXR-004 | Optional OpenXR API layer (separate project) | P4 | RESEARCH REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OXR-005 | Automatic OpenXR switch only for the runtime rendering a live session | P1 | AUTOMATED TESTS PASSED · HW pending | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OVL-001 | Overlay companion physical acceptance | P1 | HARDWARE VALIDATION REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
-| OVL-002 | Recovery after SteamVR restart | P3 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
+| OVL-002 | Recovery after SteamVR restart | P3 | AUTOMATED TESTS PASSED · HW pending (OVL-001 / HW-014) | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OVL-003 | Overlay content roadmap | P4 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | BEN-001 | Result metadata completeness | P2 | PLANNED | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
 | BEN-002 | Per-frame benchmark source | P2 | IMPLEMENTED (SteamVR) · HW pending | [14-BENCHMARKING.md](14-BENCHMARKING.md) |
@@ -251,7 +251,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-011 | Pyrowave SetValues against a live dashboard (PRV-003) | P4 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-012 | Negotiated USB speed detection on USB 2 and USB 3 ports (USB-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-013 | Rift / Rift S identification data: USB PIDs, ODT CLI headset enumeration, which pages work (LEG-001) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
-| HW-014 | Overlay companion in SteamVR (OVL-001) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-014 | PureFusion VR dashboard and controller routing in SteamVR (OVL-001/OVL-002, PFVR-006/007) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-015 | Updater from an installed build to the next published tag (REL-003) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-016 | Standard CPU/GPU pin thermal watch on a headset (GPU-006) | P1 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-017 | SteamVR frame timing via the overlay companion (TEL-008, BEN-002) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
@@ -271,8 +271,8 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | HW-032 | Automatic monitor sleep during PCVR: sleep, wake, no loop, multi-monitor / USB adapter / virtual displays, desktop view in headset (WIN-009) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-033 | Update channels: default and persistence, prerelease opt-in, eligible offers per channel, in-app update keeps settings, no downgrade, channel change during download, no install during PCVR, GitHub Latest stays Stable (REL-006, REL-009) | P2 | HARDWARE VALIDATION REQUIRED (release-side steps 12, 13, 15 checked on GitHub 2026-11-29; in-app steps not run) | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-034 | Privileged bridge: unelevated Bridge Control, elevated backend verified, capability and status reads, owner-chosen OpenXR change with read-back, other-account refusal, lifecycle, SteamVR desktop and Meta Dash interaction, Observe Only and session refusals, update (SEC-010) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
-| HW-036 | Protected installation and elevation: all-users stays elevated, user-folder and per-user installs run unelevated with an explanation, elevated start hands over, development switch, Setup page, logon task replaced, updates and move to all users keep settings (SEC-013) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
-| HW-037 | Module lifecycle and idle resources: idle CPU and memory against targets, shared collector starts and stops with consumers, no overlapping probes, repeated cycles leave no growth, active-session measurement (RES-001, RES-004, RES-005) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-036 | Protected installation and elevation: all-users stays elevated, user-folder and per-user installs run unelevated with an explanation, elevated start hands over, development switch, Setup page, logon task replaced, updates and move to all users keep settings (SEC-013) | P2 | HARDWARE VALIDATION REQUIRED · execution deferred by owner | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
+| HW-037 | Module lifecycle and idle resources: idle CPU and memory against targets, shared collector starts and stops with consumers, no overlapping probes, repeated cycles leave no growth, active-session measurement (RES-001, RES-004, RES-005) | P2 | HARDWARE VALIDATION REQUIRED · execution deferred by owner | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-035 | Privileged bridge Windows boundaries: mixed-integrity tests elevated on the owner's PC, another account (fast user switching, Remote Desktop), a second PC, custom Steam folder trust, sleep / lock reconnect (SEC-010 to SEC-012) | P2 | HARDWARE VALIDATION REQUIRED | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 | HW-031 | Exit completes with the session helper running; helper started at an elevated start (EXIT-004, EXIT-005) | P0 | COMPLETED (owner's PC, installed v1.2.1, 2026-11-29) | [19-TESTING-AND-HARDWARE-VALIDATION.md](19-TESTING-AND-HARDWARE-VALIDATION.md) |
 
@@ -280,9 +280,9 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 
 Long-term architecture and research for PureFusion VR live in [PUREFUSION-VR/](PUREFUSION-VR/README.md):
 34 items (PFVR-001…PFVR-034) across milestones 0–13 in [PUREFUSION-VR/MASTER-ROADMAP.md](PUREFUSION-VR/MASTER-ROADMAP.md), including the optional BYOK AI integration (PFVR-026…PFVR-032, [AI-INTEGRATION.md](PUREFUSION-VR/AI-INTEGRATION.md)) and the headset resource analyzer and optimization mode (PFVR-033, PFVR-034, [HEADSET-RESOURCE-OPTIMIZATION.md](PUREFUSION-VR/HEADSET-RESOURCE-OPTIMIZATION.md)). Resource rules for every module: [../RESOURCE-EFFICIENCY.md](../RESOURCE-EFFICIENCY.md).
-They are planning only (statuses RESEARCH, PLANNED or PROPOSED), are not counted in the summary above, and do not
-change the order of this roadmap: MetaQuestTrayTool reliability and the v1.2.1 release (PFVR-001 = Milestone 0)
-come first.
+The PFVR items are tracked separately from the summary above. Phase 1 of PFVR-006 and the SteamVR laser portion of
+PFVR-007 are implemented locally. Library, profiles, desktop interaction, headset optimization and PureFusion Link
+remain in the PureFusion VR roadmap.
 
 ## Recommended next stage
 
@@ -290,6 +290,7 @@ come first.
 1. Community hardware runs for HW-030 (Air Link Stability workaround preset, on the reporting system first), HW-016 (standard pin watch), HW-003/HW-004 (empty clear, thermal status line), HW-006 (sysfs readability), HW-012, HW-017, HW-018, HW-013 — these turn most "HW pending" items into COMPLETED or into concrete fixes.
 2. v1.2.2 is published; run REL-003 / HW-015 (install v1.2.0-beta.1 or v1.2.1, update in-app to v1.2.2) and REL-008's manual install over a running ADB server, and record the results.
 2a. `v1.3.0-experimental.1`, the first Experimental release, is published (prerelease; Latest stays v1.2.2). REL-014 (the release-workflow fix on `beta` and `main`) was completed on 2026-11-30. Next: HW-033 with real installs; `v1.3.0-experimental.2` will be the first Experimental-to-Experimental update test.
-2b. 2026-11-30: SEC-013 (installation security), the module lifecycle and shared telemetry foundation (RES-004, RES-005) and the resource-efficiency architecture are on `experimental` with automated tests; HW-036 and HW-037 are next. SEC-015 source is on GitHub `main` (PR #38, `e9a47c1`) and the SEC-013 path checks are already on GitHub `experimental` (`5ba7e18`). The 2026-12-04 beta and experimental carry commits were local and not pushed. No published installer contains the hotfix, and the real-PC check has not been run. Then `v1.3.0-experimental.2` (owner authorization) and the first interactive SteamVR menu (PFVR-006).
+2b. 2026-11-30: SEC-013 (installation security), the module lifecycle and shared telemetry foundation (RES-004, RES-005) and the resource-efficiency architecture are on `experimental` with automated tests. SEC-015 source is on GitHub `main` (PR #38, `e9a47c1`) and the SEC-013 path checks are already on GitHub `experimental` (`5ba7e18`). The 2026-12-04 beta and experimental carry commits were local and not pushed. No published installer contains the hotfix, and the real-PC check has not been run.
+2c. 2026-12-05: PureFusion VR dashboard Phase 1 proceeded locally on `experimental` after the owner deferred Recovery Center installed-system acceptance, HW-036 and HW-037. Those items remain release gates where applicable. Next development milestone is the read-only unified PCVR library (PFVR-004). Track physical dashboard and controller acceptance separately under OVL-001 / HW-014 and TEL-008 / HW-017. Versioning, promotion and release require owner authorization.
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).
 

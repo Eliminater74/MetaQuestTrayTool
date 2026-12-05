@@ -862,8 +862,6 @@ public partial class App : System.Windows.Application
         // Session watchers were stopped first, so stopping OVRService does not fire exit toasts / audio restore races.
         _headsetWatcher?.Dispose();
         _audioWatcher?.Dispose();
-        // Optional modules release their timers, processes and handles (each release is bounded by the module).
-        Modules.Dispose();
         HotKeys.Dispose();
         Voice.Dispose();
         ExperimentalMsfsVr.Dispose();
@@ -878,6 +876,8 @@ public partial class App : System.Windows.Application
         {
             Log.Warn("Owned session cleanup during shutdown failed: " + ex.Message);
         }
+        // Release consumers before disposing the shared collectors they use.
+        Modules.Dispose();
 
         // Client close (4 s graceful, then forced), OVRService stop (12 s) and server close (4 s) when enabled.
         watchdog.Step("Meta exit", TimeSpan.FromSeconds(45));

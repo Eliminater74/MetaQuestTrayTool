@@ -1,7 +1,7 @@
 # PureFusion VR — master roadmap
 
-Planning proposal (2026-11-28). Sequencing follows technical dependencies; later milestones may move as research
-answers questions. **No milestone after 0 is started.** Back to [README](README.md).
+Planning began 2026-11-28. On 2026-12-05, local experimental development began on dashboard Milestone 3 and the
+SteamVR laser input portion of Milestone 4. Back to [README](README.md).
 
 ## Milestones
 
@@ -34,8 +34,8 @@ Cross-cutting from Milestone 1 on: PFVR-020 (security and entitlements), PFVR-02
 | PFVR-003 | Read-only runtime capability discovery | P2 | PLANNED | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
 | PFVR-004 | Unified local VR library | P2 | PLANNED | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
 | PFVR-005 | Runtime-aware game launching | P2 | PLANNED | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
-| PFVR-006 | SteamVR dashboard prototype | P3 | RESEARCH | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
-| PFVR-007 | Independent dual-controller interaction | P3 | RESEARCH | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-006 | SteamVR dashboard prototype | P3 | IN PROGRESS · Phase 1 host tests passed on `experimental` | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-007 | Independent dual-controller interaction | P3 | IN PROGRESS · SteamVR laser fixture tests passed on `experimental` | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
 | PFVR-008 | Lite edition preset | P3 | PLANNED | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
 | PFVR-009 | Resource budgets and measurement methodology | P2 | RESEARCH | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
 | PFVR-010 | Performance Mode | P3 | RESEARCH | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |

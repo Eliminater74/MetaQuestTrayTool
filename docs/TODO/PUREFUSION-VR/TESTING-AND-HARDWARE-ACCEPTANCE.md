@@ -10,11 +10,17 @@ checklist is [19-TESTING-AND-HARDWARE-VALIDATION.md](../19-TESTING-AND-HARDWARE-
   - Pure decision logic (session model, coordinators, planners, budgets) tested with fake clocks and replayed
     traces, no sleeps, isolated data directories, no real settings — the Phase 3 pattern
     (`November26IncidentReplayTests`).
-  - Companion protocols tested with in-memory pipes; malformed and unauthenticated messages rejected.
+  - Companion protocols tested with isolated Windows named pipes; malformed and unauthenticated messages rejected.
   - Library parsers tested on recorded manifest fixtures (no real store folders).
   - Resource tests: idle loops, timers and captures are stopped when hidden (asserted through injected schedulers).
 - **Measurement (PFVR-009):** PresentMon and SteamVR frame timing captures, per-process CPU / memory counters,
   DXGI VRAM budget, ABBA ordering, two hardware tiers; results stored with method and versions.
+- **Phase 1 host fixture (2026-12-05):** 10,000 hidden renderer checks allocated 0 bytes on the test thread and
+  submitted 0 textures. 10,001 unchanged visible draws generated one 1,474,560-byte RGBA main buffer and one
+  submission. Closing released the buffer reference. Synthetic focus/visibility, runtime reconnect, shared telemetry
+  demand and pipe authorization passed. In-game frame-time and GPU/VRAM impact remain physical checks.
+- **Phase 1 regression (2026-12-05):** Debug and Release built with zero warnings. Each suite passed 1,859 tests
+  with 3 elevation-dependent skips. Release line coverage was 38.98% overall and 67.87% for Recovery.
 - **Physical acceptance (community testers, never fabricated, nothing overheated on purpose):**
 
 | Area | Rows |

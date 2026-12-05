@@ -4,6 +4,8 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using MetaQuestTrayTool.Bridge.Dashboard;
+using MetaQuestTrayTool.Models;
 using MetaQuestTrayTool.Services;
 
 namespace MetaQuestTrayTool.Views.Pages;
@@ -23,13 +25,20 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
     private int _headsetFlight;
     private bool _loading = true;
     private OverlayIpcServer? _overlay;
+    private DashboardTelemetry? _dashboardTelemetry;
+    private volatile bool _desktopTimingVisible;
     private string _overlaySnapshot = "no-sample";
-    private CancellationTokenSource? _benchmark;
+    private sealed class BenchmarkRun : CancellationTokenSource
+    {
+        public Guid Id { get; } = Guid.NewGuid();
+    }
+
+    private BenchmarkRun? _benchmark;
     private string? _lastPerformanceNotice;
 
     // TEL-008: per-frame SteamVR timing from the overlay companion. The status timer runs only while the pipe is
     // running and the page is visible; it reads the in-memory store and never talks to SteamVR or adb.
-    private readonly SteamVrFrameTimingStore _frames = new();
+    private SteamVrFrameTimingStore _frames = new();
     private readonly DispatcherTimer _framesTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public PerformancePage()
@@ -51,16 +60,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         IsVisibleChanged += (_, _) =>
         {
             SyncTimer();
-            // The SteamVR status line reads only the in-memory store, and only while it can be seen.
-            if (IsVisible && _overlay?.IsRunning == true)
-            {
-                _framesTimer.Start();
-                ShowSteamVrTiming();
-            }
-            else
-            {
-                _framesTimer.Stop();
-            }
+            UpdateDesktopTimingVisibility();
         };
         Unloaded += (_, _) =>
         {
@@ -68,9 +68,8 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
             _monitor.Stop();
             SyncTimer();
             _framesTimer.Stop();
+            _desktopTimingVisible = false;
             _benchmark?.Cancel();
-            OverlayProcessHost.Stop();
-            _overlay?.Dispose();
         };
         SummaryText.Text = "Monitoring is stopped. No headset polling is running.";
     }
@@ -82,9 +81,21 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         _framesTimer.Stop();
         _monitor.Stop();
         _benchmark?.Cancel();
-        OverlayProcessHost.Stop();
-        _overlay?.Dispose();
-        _overlay = null;
+        StopDashboard();
+    }
+
+    internal void UpdateDesktopTimingVisibility()
+    {
+        _desktopTimingVisible = IsVisible && Window.GetWindow(this)?.WindowState != WindowState.Minimized;
+        if (_desktopTimingVisible && _overlay?.IsRunning == true)
+        {
+            _framesTimer.Start();
+            ShowSteamVrTiming();
+        }
+        else
+        {
+            _framesTimer.Stop();
+        }
     }
 
     public void Refresh()
@@ -270,7 +281,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         {
             SteamVrTimingText.Text = _overlay?.IsRunning == true
                 ? "Waiting for SteamVR frames from the overlay companion. It attaches only if SteamVR is already running and an application is submitting frames."
-                : "Not receiving. Start SteamVR, then Toggle overlay pipe; the companion reads OpenVR frame timing in its own process and never starts SteamVR.";
+                : "Start PureFusion VR to receive SteamVR frame timings.";
             return;
         }
 
@@ -318,27 +329,110 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
 
     private void Overlay_Click(object sender, RoutedEventArgs e)
     {
-        _overlay ??= new OverlayIpcServer();
-        if (_overlay.IsRunning)
+        if (_overlay is not null)
         {
-            OverlayProcessHost.Stop();
-            _overlay.Stop();
-            _framesTimer.Stop();
-            ShowSteamVrTiming();
-            SummaryText.Text = "Overlay pipe stopped and the companion process was asked to quit. The tray did not load OpenVR.";
+            StopDashboard();
+            SummaryText.Text = "PureFusion VR stopped.";
             return;
         }
 
-        _overlay.Start(() => _overlaySnapshot, command =>
-        {
-            if (string.Equals(command, "benchmark-stop", StringComparison.OrdinalIgnoreCase))
+        var app = App.Instance;
+        var server = _overlay = new OverlayIpcServer();
+        var telemetry = _dashboardTelemetry = new DashboardTelemetry(app.Telemetry);
+        var frames = _frames;
+        server.Start(() => _overlaySnapshot, frames: batch => frames.Append(batch, DateTimeOffset.UtcNow),
+            dashboard: demand => ReadDashboard(app, telemetry, demand),
+            cancelDashboardBenchmark: run =>
             {
-                _benchmark?.Cancel();
-            }
-        }, batch => _frames.Append(batch, DateTimeOffset.UtcNow));
-        _framesTimer.Start();
-        var companion = OverlayProcessHost.TryStart(_overlay.Token);
-        SummaryText.Text = "Local pipe started for the current user. " + companion + " " + OpenVrOverlayStatus.Describe();
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (ReferenceEquals(_overlay, server) && _benchmark is { } benchmark && benchmark.Id == run)
+                        benchmark.Cancel();
+                });
+            });
+        var companion = OverlayProcessHost.TryStart(server.Token, () =>
+        {
+            telemetry.Dispose();
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                if (!ReferenceEquals(_overlay, server))
+                    return;
+                StopDashboard();
+                SummaryText.Text = "The PureFusion VR companion exited. Start PureFusion VR to reconnect.";
+            });
+        });
+        if (OverlayProcessHost.IsRunning)
+        {
+            OverlayButton.Content = "Stop PureFusion VR";
+            UpdateDesktopTimingVisibility();
+        }
+        else
+        {
+            StopDashboard();
+        }
+
+        SummaryText.Text = companion;
+    }
+
+    private DashboardSnapshot ReadDashboard(App app, DashboardTelemetry telemetry, DashboardDemand demand)
+    {
+        var now = DateTimeOffset.UtcNow;
+        telemetry.Update(demand, now);
+        var benchmark = Volatile.Read(ref _benchmark);
+        var snapshot = demand is DashboardDemand.Performance or DashboardDemand.System
+            ? DashboardTelemetry.FromSample(app.Telemetry.Latest, now) : new DashboardSnapshot();
+        if (demand == DashboardDemand.Home)
+        {
+            var profile = app.ActiveProfileName;
+            snapshot = snapshot with { Profile = string.IsNullOrWhiteSpace(profile) ? "No active profile" : profile[..Math.Min(profile.Length, 80)] };
+        }
+        else if (demand == DashboardDemand.System)
+        {
+            var transport = app.LinkConnection.RecentDashboardTransport() switch
+            {
+                VrConnectionKind.MetaWiredLink => "Meta wired Link (USB)",
+                VrConnectionKind.MetaAirLink => "Meta Air Link (wireless)",
+                VrConnectionKind.MetaLinkUnknownTransport => "Meta Link (transport unknown)",
+                _ => null
+            };
+            var modules = app.Modules.Hosts;
+            snapshot = snapshot with
+            {
+                Windows = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
+                Transport = transport,
+                Modules = $"PC telemetry {app.Telemetry.Host.State} / {modules.Count(host => host.State == Services.Modules.ModuleState.Active)} active"
+            };
+        }
+
+        return snapshot with
+        {
+            BenchmarkId = demand == DashboardDemand.QuickSettings ? benchmark?.Id : null,
+            CaptureDesktopFrames = _desktopTimingVisible || benchmark is not null
+        };
+    }
+
+    private void StopDashboard()
+    {
+        _dashboardTelemetry?.Dispose();
+        _dashboardTelemetry = null;
+        var server = _overlay;
+        _overlay = null;
+        if (server is not null)
+        {
+            OverlayProcessHost.Stop();
+            server.Dispose();
+            ReleaseIdleFrameStore();
+        }
+
+        _framesTimer.Stop();
+        OverlayButton.Content = "Start PureFusion VR";
+        ShowSteamVrTiming();
+    }
+
+    private void ReleaseIdleFrameStore()
+    {
+        if (_overlay is null && _benchmark is null)
+            _frames = new SteamVrFrameTimingStore();
     }
 
     private void ScoreHistory_Click(object sender, RoutedEventArgs e)
@@ -391,7 +485,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         }
 
         var duration = BenchmarkBox.SelectedItem is ComboBoxItem { Tag: int seconds } ? seconds : 30;
-        _benchmark = new CancellationTokenSource();
+        _benchmark = new BenchmarkRun();
         var token = _benchmark.Token;
         SummaryText.Text = duration.ToString() + " second PC benchmark started. Warm-up samples are discarded. SteamVR is not restarted.";
         // Warm-up is 5 s (the value passed below); SteamVR frames are taken only from the measured window after it.
@@ -431,6 +525,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         {
             _benchmark?.Dispose();
             _benchmark = null;
+            ReleaseIdleFrameStore();
         }
     }
 
@@ -444,7 +539,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
 
         var order = ComparisonBox.SelectedItem is ComboBoxItem { Tag: ComparisonOrder selected } ? selected : ComparisonOrder.Ab;
         var duration = BenchmarkBox.SelectedItem is ComboBoxItem { Tag: int seconds } ? seconds : 30;
-        _benchmark = new CancellationTokenSource();
+        _benchmark = new BenchmarkRun();
         var token = _benchmark.Token;
         SummaryText.Text = "Checking whether this PC run changes a setting.";
         try
@@ -484,6 +579,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         {
             _benchmark?.Dispose();
             _benchmark = null;
+            ReleaseIdleFrameStore();
         }
     }
 

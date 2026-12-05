@@ -69,7 +69,26 @@ negotiation per runtime; native libraries loaded only by the module that needs t
 **Privilege boundary (implemented foundation, 2026-11-30, on `experimental`):** VR menus must run unelevated, because SteamVR's desktop and overlay input cannot drive elevated windows. The privileged IPC bridge (SEC-010,
 [../../PRIVILEGED-BRIDGE.md](../../PRIVILEGED-BRIDGE.md)) gives any unelevated module a runtime-independent client (`MetaQuestTrayTool.Bridge`, no WPF / OpenVR / Meta dependency) to the elevated tray: capability discovery with reasons, live status (`BridgeStatusMonitor` keeps one `BridgeSnapshot` that answers "may I offer this control, and if not, why"), typed results with read-back, and a small allowlist of changes (protocol 2: OpenXR runtime, OVRService start / stop / restart / startup type, PreventDashLaunch). New privileged actions for the dashboard are added there, reviewed against its threat model; per-user actions (Link encoding, audio, profiles) belong in the unelevated frontend and never cross the bridge. The overlay companion already references the bridge library and verifies the tray before sending its token (SEC-012). The desktop UI itself has not been migrated (see its migration inventory).
 
-### Rendering technology (evaluation, no choice made)
+### Phase 1 implementation
+
+The tray enables one unelevated overlay companion through the existing Performance controls. The companion owns
+`IVROverlay_027`, both overlay handles and its reusable 768 × 480 RGBA main buffer. SteamVR owns selection and
+visibility of the dashboard tab. A 64 × 64 thumbnail is submitted once per runtime attachment. While the tab is
+active, the loop polls routed input about every 33 ms and redraws on changed controls or displayed data. When the
+tab leaves focus, it clears pointer state and releases the main CPU buffer and the OpenVR main texture. While
+attached and hidden it checks runtime events about every 200 ms. Only the opt-in companion polls for a returning
+runtime after disconnect.
+
+An IPC worker handles bounded authenticated exchanges off the OpenVR thread, with backoff on pipe failure.
+The tray uses one shared PC telemetry subscription while the active Performance page requests live PC metrics.
+Hiding the page or disabling metrics releases the lease. Companion exit releases it as well, with an eight-second
+expiry if status stops arriving. The existing frame-timing path samples the compositor at 500 ms only for an active
+VR Performance page, visible desktop timing or a running desktop benchmark. GPU driver information reuses the
+existing NVIDIA query. Windows CPU utilization and RAM are read within the same shared sample. Runtime detach
+destroys both overlay handles, shuts down OpenVR and releases the runtime process handle. The tray remains usable
+if the companion exits.
+
+### Rendering technology for future expansion
 
 | Option | Strengths | Costs / risks |
 | --- | --- | --- |
@@ -80,9 +99,8 @@ negotiation per runtime; native libraries loaded only by the module that needs t
 | Desktop capture: Windows Graphics Capture | Per-window capture, GPU textures | Windows 10 1903+; capture borders/consent rules |
 | Desktop capture: DXGI Desktop Duplication | Whole-monitor, GPU-resident | One monitor per duplication, protected content |
 
-Recommendation for Milestone 3: keep logic in C#; render panels in an out-of-process companion that owns all OpenVR
-calls (extend the existing overlay companion's process boundary and authenticated pipe); start with D3D11 textures;
-add capture only on demand. Revisit after PFVR-009 measurements.
+Phase 1 keeps C# and the existing small software renderer. Revisit the D3D11 path and desktop capture after
+PFVR-009 measurements justify them.
 
 ## Items
 

@@ -1,11 +1,8 @@
-namespace MetaQuestTrayTool.Overlay;
+#nullable enable
+using System.ComponentModel;
+using System.Diagnostics;
 
-public enum OverlayDisplayMode
-{
-    Compact,
-    Detail,
-    Hidden
-}
+namespace MetaQuestTrayTool.Overlay;
 
 public static class OverlayInteraction
 {
@@ -26,41 +23,56 @@ public static class OverlayInteraction
         return "auth " + token.Trim() + " " + command.Trim();
     }
 
-    public static bool IsBenchmarkStop(float x, float y) => y >= 0.75f && x >= 0.5f;
-
-    public static OverlayDisplayMode NextMode(float x, float y, OverlayDisplayMode current)
+    internal static Process? FindRunningSteamVr()
     {
-        if (y < 0.75f || x >= 0.5f)
-        {
-            return current;
-        }
-
-        return current switch
-        {
-            OverlayDisplayMode.Compact => OverlayDisplayMode.Detail,
-            OverlayDisplayMode.Detail => OverlayDisplayMode.Hidden,
-            _ => OverlayDisplayMode.Compact
-        };
-    }
-
-    public static bool IsSteamVrRunning()
-    {
-        var processes = System.Diagnostics.Process.GetProcessesByName("vrserver");
+        using var self = Process.GetCurrentProcess();
+        var session = self.SessionId;
+        var processes = Process.GetProcessesByName("vrserver");
+        Process? server = null;
         try
         {
-            return processes.Length > 0;
+            foreach (var process in processes)
+            {
+                try
+                {
+                    if (process.SessionId == session && !process.HasExited)
+                        return server = process;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+                {
+                    // The process can disappear while enumerating the runtime.
+                }
+            }
+
+            return null;
         }
         finally
         {
             foreach (var process in processes)
             {
-                process.Dispose();
+                if (process != server)
+                    process.Dispose();
             }
         }
     }
 
-    public static string FindSteamVrApi()
+    internal static string? FindSteamVrApi(Process server)
     {
+        try
+        {
+            // Reuse the already running SteamVR install, including a non-default Steam library.
+            if (server.MainModule?.FileName is { } executable && Path.IsPathFullyQualified(executable))
+            {
+                var runningInstall = Path.Combine(Path.GetDirectoryName(executable)!, "openvr_api.dll");
+                if (File.Exists(runningInstall))
+                    return runningInstall;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            // Fall back to the standard Steam installation locations.
+        }
+
         var roots = new[]
         {
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),

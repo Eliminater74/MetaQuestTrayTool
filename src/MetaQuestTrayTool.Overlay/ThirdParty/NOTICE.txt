@@ -4,5 +4,5 @@ https://github.com/ValveSoftware/openvr/blob/v2.5.1/headers/openvr_api.cs
 The file header is the upstream copyright notice.
 It is compiled only into MetaQuestTrayTool.Overlay.
 MetaQuestTrayTool.exe does not reference this assembly and does not load openvr_api.dll.
-Interface version used by this host: IVROverlay_027, application type VRApplication_Overlay.
+Interface version used by this host: IVROverlay_027, application type VRApplication_Background.
 No native signature in this repository was written by hand.

@@ -29,6 +29,8 @@ public partial class MainShellWindow : Window
         VersionText.Text = $"v{App.GetVersion()}";
         ApplyAltTabPreference();
         NavStatus.IsChecked = true;
+        Closed += (_, _) => CancelOwnedSessions();
+        StateChanged += (_, _) => _performancePage.UpdateDesktopTimingVisibility();
         IsVisibleChanged += (_, _) =>
         {
             if (IsVisible)

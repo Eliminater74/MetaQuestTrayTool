@@ -5,6 +5,7 @@ using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
+using MetaQuestTrayTool.Bridge.Dashboard;
 using MetaQuestTrayTool.Bridge.Security;
 
 namespace MetaQuestTrayTool.Services;
@@ -13,7 +14,9 @@ public static class OverlayCommands
 {
     public const int MaxLineLength = 1024;
 
-    public static string Handle(string? line, Func<string>? snapshot = null, string? expectedToken = null, Action<SteamVrFrameBatch>? frames = null)
+    public static string Handle(string? line, Func<string>? snapshot = null, string? expectedToken = null,
+        Action<SteamVrFrameBatch>? frames = null, Func<DashboardDemand, DashboardSnapshot>? dashboard = null,
+        Action<Guid>? cancelDashboardBenchmark = null)
     {
         if (string.IsNullOrWhiteSpace(line) || line.Length > MaxLineLength || line.Contains('\n') || line.Contains('\r') || line.Contains('\0'))
         {
@@ -82,6 +85,20 @@ public static class OverlayCommands
             var text = snapshot?.Invoke() ?? "no-sample";
             text = text.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
             return "OK " + text;
+        }
+
+        if (DashboardWire.ReadRequest(command) is { } demand)
+        {
+            return dashboard is null ? "ERR dashboard not available" : DashboardWire.WriteReply(dashboard(demand));
+        }
+
+        if (DashboardWire.ReadBenchmarkCancellation(command) is { } run)
+        {
+            if (cancelDashboardBenchmark is null)
+                return "ERR dashboard cancellation not available";
+
+            cancelDashboardBenchmark(run);
+            return "OK dashboard cancellation requested";
         }
 
         if (command.Equals("mode compact", StringComparison.OrdinalIgnoreCase)
@@ -164,6 +181,8 @@ public sealed class OverlayIpcServer : IDisposable
     private Func<string>? _snapshot;
     private Action<string>? _command;
     private Action<SteamVrFrameBatch>? _frames;
+    private Func<DashboardDemand, DashboardSnapshot>? _dashboard;
+    private Action<Guid>? _cancelDashboardBenchmark;
     private string _token = string.Empty;
     private long _rejected;
 
@@ -190,13 +209,16 @@ public sealed class OverlayIpcServer : IDisposable
     /// <summary>Why the endpoint is not serving (for example the name is held by another process).</summary>
     public string? LastError { get; private set; }
 
-    public void Start(Func<string> snapshot, Action<string>? command = null, Action<SteamVrFrameBatch>? frames = null)
+    public void Start(Func<string> snapshot, Action<string>? command = null, Action<SteamVrFrameBatch>? frames = null,
+        Func<DashboardDemand, DashboardSnapshot>? dashboard = null, Action<Guid>? cancelDashboardBenchmark = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         Stop();
         _snapshot = snapshot;
         _command = command;
         _frames = frames;
+        _dashboard = dashboard;
+        _cancelDashboardBenchmark = cancelDashboardBenchmark;
         _token = OverlayCommands.CreateToken();
         _cancel = new CancellationTokenSource();
         IsRunning = true;
@@ -226,6 +248,8 @@ public sealed class OverlayIpcServer : IDisposable
         _cancel?.Dispose();
         _cancel = null;
         _loop = null;
+        _dashboard = null;
+        _cancelDashboardBenchmark = null;
     }
 
     public void Dispose() => Stop();
@@ -308,7 +332,7 @@ public sealed class OverlayIpcServer : IDisposable
         }
         else
         {
-            response = OverlayCommands.Handle(line, _snapshot, _token, _frames);
+            response = OverlayCommands.Handle(line, _snapshot, _token, _frames, _dashboard, _cancelDashboardBenchmark);
             if (response.StartsWith("OK benchmark-stop", StringComparison.OrdinalIgnoreCase))
             {
                 _command?.Invoke("benchmark-stop");

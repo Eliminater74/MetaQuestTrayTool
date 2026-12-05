@@ -52,14 +52,14 @@ public static class OverlayPipeClient
         return (trust != BridgeEndpointTrust.Untrusted, reason);
     }
 
-    public static OverlayPipeResult Send(string pipeName, string token, string command, string expectedTrayPath, TimeSpan connectTimeout, TimeSpan ioTimeout)
+    public static OverlayPipeResult Send(string pipeName, string token, string command, string expectedTrayPath,
+        TimeSpan connectTimeout, TimeSpan ioTimeout, CancellationToken cancellationToken = default)
     {
         var line = OverlayInteraction.AuthLine(token, command);
-        NamedPipeClientStream pipe;
+        using var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         try
         {
-            pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
-            pipe.Connect((int)connectTimeout.TotalMilliseconds);
+            pipe.ConnectAsync((int)connectTimeout.TotalMilliseconds, cancellationToken).GetAwaiter().GetResult();
         }
         catch (TimeoutException)
         {
@@ -92,7 +92,8 @@ public static class OverlayPipeClient
 
             try
             {
-                using var cts = new CancellationTokenSource(ioTimeout);
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(ioTimeout);
                 var bytes = Encoding.UTF8.GetBytes(line + "\n");
                 pipe.WriteAsync(bytes, cts.Token).AsTask().GetAwaiter().GetResult();
                 pipe.FlushAsync(cts.Token).GetAwaiter().GetResult();
@@ -101,7 +102,7 @@ public static class OverlayPipeClient
                     ? new(OverlayPipeOutcome.Failed, string.Empty, "the tray did not answer")
                     : new(OverlayPipeOutcome.Ok, reply, "verified tray: " + reason);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 return new(OverlayPipeOutcome.Failed, string.Empty, $"the tray did not answer within {ioTimeout.TotalSeconds:0.#} s");
             }
@@ -114,22 +115,26 @@ public static class OverlayPipeClient
 
     private static string? ReadLine(Stream stream, CancellationToken token)
     {
-        var buffer = new MemoryStream();
-        var one = new byte[1];
+        using var buffer = new MemoryStream();
+        var chunk = new byte[1024];
         while (buffer.Length <= MaxReplyBytes)
         {
-            var read = stream.ReadAsync(one, token).AsTask().GetAwaiter().GetResult();
+            var read = stream.ReadAsync(chunk, token).AsTask().GetAwaiter().GetResult();
             if (read == 0)
             {
                 return buffer.Length == 0 ? null : Encoding.UTF8.GetString(buffer.ToArray());
             }
 
-            if (one[0] == (byte)'\n')
+            var newline = Array.IndexOf(chunk, (byte)'\n', 0, read);
+            var length = newline < 0 ? read : newline;
+            if (buffer.Length + length > MaxReplyBytes)
+                return null;
+
+            buffer.Write(chunk, 0, length);
+            if (newline >= 0)
             {
                 return Encoding.UTF8.GetString(buffer.ToArray()).TrimEnd('\r');
             }
-
-            buffer.WriteByte(one[0]);
         }
 
         return null;
@@ -152,6 +157,15 @@ public sealed class OverlayPipeBackoff
     public OverlayPipeBackoff(Func<DateTime>? utcNow = null) => _utcNow = utcNow ?? (() => DateTime.UtcNow);
 
     public bool MayTry => _utcNow() >= _nextAttempt;
+
+    public TimeSpan RetryIn
+    {
+        get
+        {
+            var remaining = _nextAttempt - _utcNow();
+            return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
+        }
+    }
 
     public TimeSpan CurrentDelay => _delay;
 

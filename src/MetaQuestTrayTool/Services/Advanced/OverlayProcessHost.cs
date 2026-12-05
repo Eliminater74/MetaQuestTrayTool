@@ -38,7 +38,16 @@ public static class OverlayProcessHost
         return File.Exists(flat) ? flat : null;
     }
 
-    public static string TryStart(string token)
+    public static bool IsRunning
+    {
+        get
+        {
+            lock (Gate)
+                return _process is { HasExited: false };
+        }
+    }
+
+    public static string TryStart(string token, Action? onExited = null)
     {
         if (string.IsNullOrWhiteSpace(token) || token.Any(char.IsWhiteSpace))
         {
@@ -58,7 +67,7 @@ public static class OverlayProcessHost
             {
                 if (LaunchPlan(UnelevatedProcessLauncher.IsCurrentProcessElevated()) == "unelevated-stdin")
                 {
-                    return StartUnelevated(executable, token);
+                    return StartUnelevated(executable, token, onExited);
                 }
 
                 var process = Process.Start(CreateStartInfo(executable));
@@ -67,20 +76,9 @@ public static class OverlayProcessHost
                     return "Overlay companion did not start. The tray is still running and did not load OpenVR.";
                 }
 
-                process.StandardInput.WriteLine(token);
-                process.StandardInput.Flush();
-                if (process.WaitForExit(500))
-                {
-                    var error = process.StandardError.ReadToEnd();
-                    process.Dispose();
-                    return "Overlay companion exited on its own. The tray is still running. " + error.Trim();
-                }
-
-                _process = process;
-                _input = process.StandardInput;
-                return "Overlay companion process is running at the tray's integrity. OpenVR is loaded only in that process. Physical SteamVR acceptance has not been performed.";
+                return Track(process, process.StandardInput, token, onExited, readStandardError: true);
             }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception)
             {
                 return "Overlay companion failed to start (" + ex.GetType().Name + "). The tray is still running and did not load OpenVR.";
             }
@@ -98,7 +96,9 @@ public static class OverlayProcessHost
     private static void StopHoldingLock()
     {
         var process = _process;
+        var input = _input;
         _process = null;
+        _input = null;
         if (process is null)
         {
             return;
@@ -110,8 +110,8 @@ public static class OverlayProcessHost
             {
                 try
                 {
-                    _input?.WriteLine("quit");
-                    _input?.Flush();
+                    input?.WriteLine("quit");
+                    input?.Flush();
                 }
                 catch (Exception ex) when (ex is IOException or InvalidOperationException)
                 {
@@ -129,12 +129,18 @@ public static class OverlayProcessHost
         }
         finally
         {
-            _input = null;
+            try
+            {
+                input?.Dispose();
+            }
+            catch (IOException)
+            {
+            }
             process.Dispose();
         }
     }
 
-    private static string StartUnelevated(string executable, string token)
+    private static string StartUnelevated(string executable, string token, Action? onExited)
     {
         var pipe = new AnonymousPipeServerStream(PipeDirection.Out, System.IO.HandleInheritability.Inheritable);
         try
@@ -154,22 +160,48 @@ public static class OverlayProcessHost
             var process = Process.GetProcessById(processId);
             var writer = new StreamWriter(pipe) { AutoFlush = true };
             pipe = null;
-            writer.WriteLine(token);
-            writer.Flush();
-            if (process.WaitForExit(500))
-            {
-                writer.Dispose();
-                process.Dispose();
-                return "Overlay companion exited on its own. The tray is still running and did not load OpenVR. " + detail;
-            }
-
-            _process = process;
-            _input = writer;
-            return "Overlay companion process is running unelevated. OpenVR is loaded only in that process. Physical SteamVR acceptance has not been performed. " + detail;
+            return Track(process, writer, token, onExited, readStandardError: false);
         }
         finally
         {
             pipe?.Dispose();
+        }
+    }
+
+    private static string Track(Process process, StreamWriter input, string token, Action? onExited, bool readStandardError)
+    {
+        _process = process;
+        _input = input;
+        try
+        {
+            input.WriteLine(token);
+            input.Flush();
+            if (process.WaitForExit(500))
+            {
+                var detail = readStandardError ? process.StandardError.ReadToEnd().Trim() : string.Empty;
+                StopHoldingLock();
+                return "PureFusion VR companion exited during startup. " + detail;
+            }
+
+            if (readStandardError)
+            {
+                process.ErrorDataReceived += (_, e) => Debug.WriteLine(e.Data);
+                process.BeginErrorReadLine();
+                process.BeginOutputReadLine();
+            }
+
+            if (onExited is not null)
+            {
+                process.Exited += (_, _) => onExited();
+                process.EnableRaisingEvents = true;
+            }
+
+            return "PureFusion VR enabled. In your headset, open the SteamVR dashboard and select PureFusion VR.";
+        }
+        catch
+        {
+            StopHoldingLock();
+            throw;
         }
     }
 }

@@ -13,6 +13,7 @@
   <ItemGroup>
     <!-- SEC-012: verifies the tray's pipe before sending its token (BridgeEndpointVerifier). -->
     <ProjectReference Include="..\MetaQuestTrayTool.Bridge\MetaQuestTrayTool.Bridge.csproj" />
+    <InternalsVisibleTo Include="MetaQuestTrayTool.Tests" />
   </ItemGroup>
 
 </Project>

@@ -1,6 +1,7 @@
 # PureFusion VR — dashboard, dual-controller input, library and VR desktop
 
-Planning only (2026-11-28). Back to [README](README.md) · [MASTER-ROADMAP](MASTER-ROADMAP.md). Evidence classes as
+Planning began 2026-11-28. Phase 1 is implemented locally on `experimental` (2026-12-05).
+Back to [README](README.md) · [MASTER-ROADMAP](MASTER-ROADMAP.md). Evidence classes as
 defined in the README; sources in [RESEARCH-SOURCES](RESEARCH-SOURCES.md).
 
 ## Dashboard scope
@@ -19,14 +20,27 @@ during Steam Link sessions).
 ## Items
 
 ### PFVR-006 · SteamVR dashboard prototype (Milestone 3)
-- **Priority / Status:** P3 · RESEARCH.
+- **Priority / Status:** P3 · IN PROGRESS · Phase 1 host tests passed on `experimental`.
+- **Phase 1 entry point:** Start SteamVR, select **Performance → Start PureFusion VR**, then open the SteamVR dashboard
+  and select **PureFusion VR**. Close with SteamVR's dashboard control or switch tabs. Stop the companion from the
+  desktop button. Navigating away from the desktop Performance page leaves the enabled in-headset dashboard available.
+- **Implemented pages:** Home shows OpenVR, headset, scene and tray/profile state. Performance shows available CPU,
+  GPU, VRAM, RAM and frame timing. Scroll or select **VR Frame Details** for compositor GPU time and current scene
+  drop/reprojection counters. Quick Settings controls PC sampling, pointer highlights and panel brightness for the
+  enabled companion session and offers the existing PC benchmark cancellation only when a benchmark is active.
+  System shows Windows, available graphics/headset drivers, SteamVR, controller connectivity, supported cached
+  transport and the tray module state. CPU temperature has no source yet. NVIDIA graphics-driver version is available
+  from a recent shared PC sample. A SteamVR scene alone cannot identify Steam Link or the underlying transport.
+- **Future pages:** The shared page state, navigation hit targets, renderer and typed read-only snapshot can be
+  extended for Game Library, Game Profiles, Desktop Interaction, Headset Optimization and PureFusion Link as each
+  feature becomes usable. Milestone exit criteria below still include launching a library title and device acceptance.
 - **Motivation:** The first place a third-party dashboard can live today is OpenVR: dashboard overlays are a
   documented, public mechanism (Official/Source: `IVROverlay::CreateDashboardOverlay`, up to 128 overlays,
   `IsDashboardVisible`).
-- **Requirements:** out-of-process companion that owns all OpenVR calls (never the WPF tray — AUD-034 already made
-  the overlay companion refuse to start SteamVR); renders 2D panels into D3D11 textures; redraws only on input or
-  data change; zero GPU submissions while the dashboard is hidden; talks to the tray through the privileged bridge
-  (SEC-010, `BridgeClient`; the overlay telemetry pipe is not meant for actions); library and launch actions executed by the tray, not by the companion.
+- **Requirements:** an out-of-process companion owns OpenVR, redraws on input or data change, and submits no main
+  texture while hidden. Phase 1 uses OpenVR raw RGBA submission. D3D11 remains a candidate after PFVR-009 measurement.
+  The SEC-012 overlay pipe carries status and sampling demand and retains its existing narrowly scoped benchmark
+  cancellation. Future privileged actions require the SEC-010 bridge, and library launches belong to the tray.
 - **Dependencies:** PFVR-002, PFVR-004, PFVR-009. **Interfaces:** OpenVR `IVROverlay`, `IVRSystem` (poses),
   `IVRInput`; tray pipe protocol (extend the overlay companion's authenticated pipe, `Services/Advanced/OverlayCommands.cs`). **Compatibility:** SteamVR over Meta Link, Steam Link,
   Virtual Desktop (SteamVR mode); not the Meta runtime (see PFVR-011).
@@ -41,7 +55,12 @@ during Steam Link sessions).
   "never start SteamVR" guard. New: panel rendering, input, layout.
 
 ### PFVR-007 · Independent dual-controller interaction (Milestone 4)
-- **Priority / Status:** P3 · RESEARCH.
+- **Priority / Status:** P3 · IN PROGRESS · SteamVR laser fixture tests passed on `experimental`.
+- **Phase 1 input:** The pinned v2.5.1 binding supports `VROverlayInputMethod.Mouse`, discrete scroll and
+  `MultiCursor`. Each delivered cursor has its own hover and press. Matching press/release confirms buttons and
+  toggles, and a pressed slider follows that cursor until release. Tab/dashboard loss and device disconnect clear
+  affected input state. SteamVR owns laser focus and controller bindings. Cursor 0/1 is primary/secondary, so the SDK
+  does not promise fixed left/right cursor IDs. Native controller roles are used only for connectivity status.
 - **Motivation:** SteamVR's own dashboard drives menus with one laser at a time (developer observation, Community);
   the Meta dashboard lets either hand point. The developer wants both hands active.
 - **What the API offers (Source, `headers/openvr.h`, SDK v2.15.6):**

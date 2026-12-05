@@ -1,9 +1,11 @@
 using System.IO.Pipes;
 using System.Security.Principal;
 using System.Text;
+using MetaQuestTrayTool.Bridge.Dashboard;
 using MetaQuestTrayTool.Bridge.Security;
 using MetaQuestTrayTool.Overlay;
 using MetaQuestTrayTool.Services;
+using MetaQuestTrayTool.Services.Modules;
 
 namespace MetaQuestTrayTool.Tests;
 
@@ -284,9 +286,120 @@ public class OverlayEndpointTests
             dir = dir.Parent;
         }
 
-        var program = File.ReadAllText(Path.Combine(dir!.FullName, "src", "MetaQuestTrayTool.Overlay", "Program.cs"));
-        Assert.Contains("OverlayPipeClient.Send(", program);
-        Assert.DoesNotContain("new NamedPipeClientStream", program);
-        Assert.DoesNotContain("Console.Error.WriteLine(\"overlay: \" + token", program);
+        var project = Path.Combine(dir!.FullName, "src", "MetaQuestTrayTool.Overlay");
+        var pump = File.ReadAllText(Path.Combine(project, "DashboardPipePump.cs"));
+        Assert.Contains("OverlayPipeClient.Send(", pump);
+        foreach (var file in Directory.EnumerateFiles(project, "*.cs"))
+        {
+            if (Path.GetFileName(file) == "OverlayPipeClient.cs")
+                continue;
+            var source = File.ReadAllText(file);
+            Assert.DoesNotContain("new NamedPipeClientStream", source);
+            Assert.DoesNotContain("Console.Error.WriteLine(\"overlay: \" + token", source);
+        }
+    }
+
+    [Fact]
+    public void DashboardDemandRequiresBothWindowsIdentityAndSessionToken()
+    {
+        var demands = new List<DashboardDemand>();
+        var pipe = UniquePipe();
+        using (var rejected = new OverlayIpcServer(pipe, _ => false))
+        {
+            rejected.Start(() => "", dashboard: demand =>
+            {
+                demands.Add(demand);
+                return new();
+            });
+            Assert.Equal("ERR client rejected", SendWhenReady(pipe, rejected.Token, "dashboard v1 performance").Reply);
+        }
+
+        using var server = new OverlayIpcServer(pipe, _ => true);
+        server.Start(() => "", dashboard: demand =>
+        {
+            demands.Add(demand);
+            return new(Profile: "Fixture profile");
+        });
+        Assert.Equal("ERR auth rejected", SendWhenReady(pipe, "wrong-token", "dashboard v1 performance").Reply);
+        Assert.Empty(demands);
+        var accepted = SendWhenReady(pipe, server.Token, "dashboard v1 performance");
+        Assert.Equal("Fixture profile", DashboardWire.ReadReply(accepted.Reply)?.Profile);
+        Assert.Equal(new[] { DashboardDemand.Performance }, demands);
+    }
+
+    [Fact]
+    public void DashboardCancellationDeliversOnlyTheAuthenticatedRunIdentifier()
+    {
+        var pipe = UniquePipe();
+        using var server = new OverlayIpcServer(pipe, _ => true);
+        var requested = new List<Guid>();
+        var run = Guid.NewGuid();
+        server.Start(() => "", dashboard: _ => new(BenchmarkId: run), cancelDashboardBenchmark: requested.Add);
+        var reply = SendWhenReady(pipe, server.Token, "dashboard v1 settings");
+        var displayedRun = Assert.IsType<DashboardSnapshot>(DashboardWire.ReadReply(reply.Reply)).BenchmarkId;
+        Assert.Equal(run, displayedRun);
+        var command = "dashboard v1 cancel-benchmark " + run.ToString("N");
+        Assert.Equal("ERR auth rejected", SendWhenReady(pipe, "wrong-token", command).Reply);
+        Assert.StartsWith("ERR", SendWhenReady(pipe, server.Token, command + " extra").Reply);
+        Assert.Empty(requested);
+        Assert.Equal("OK dashboard cancellation requested", SendWhenReady(pipe, server.Token, command).Reply);
+        Assert.Equal(new[] { run }, requested);
+    }
+
+    [Fact]
+    public async Task CompanionLossLeavesNoPermanentTelemetryConsumer()
+    {
+        var pipe = UniquePipe();
+        using var server = new OverlayIpcServer(pipe, _ => true);
+        using var hub = new SharedTelemetryHub("fixture", () => new([], null));
+        using var telemetry = new DashboardTelemetry(hub);
+        var activated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.Start(() => "", dashboard: demand =>
+        {
+            telemetry.Update(demand, DateTimeOffset.UtcNow);
+            if (demand == DashboardDemand.Performance)
+                activated.TrySetResult();
+            return new();
+        });
+
+        using (var pump = new DashboardPipePump((command, cancellation) =>
+            OverlayPipeClient.Send(pipe, server.Token, command, TestHost, Connect, Io, cancellation)))
+        {
+            pump.SetDemand(DashboardDemand.Performance);
+            await activated.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(1, hub.Subscribers);
+        }
+
+        // Loss of the companion provides no final Hidden message. The existing lease expires independently.
+        telemetry.Expire(DateTimeOffset.UtcNow.AddSeconds(9));
+        Assert.Equal(0, hub.Subscribers);
+        Assert.Null(hub.EffectiveInterval);
+        Assert.Equal(ModuleState.Inactive, hub.Host.State);
+    }
+
+    [Fact]
+    public async Task TimingRelayReportsRuntimeRestartWithoutMarkingTheFirstCaptureAsAReset()
+    {
+        var pipe = UniquePipe();
+        using var server = new OverlayIpcServer(pipe, _ => true);
+        var received = System.Threading.Channels.Channel.CreateUnbounded<SteamVrFrameBatch>();
+        server.Start(() => "", frames: batch => received.Writer.TryWrite(batch),
+            dashboard: _ => new(CaptureDesktopFrames: true));
+        using var pump = new DashboardPipePump((command, cancellation) =>
+            OverlayPipeClient.Send(pipe, server.Token, command, TestHost, Connect, Io, cancellation));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (pump.Latest?.CaptureDesktopFrames != true)
+            await Task.Delay(10, timeout.Token);
+
+        var first = new CompositorFrame(70, 16, 1, 0, 0, 0, 2, 2, 2, 11.1f);
+        Assert.True(pump.Forward(new([first], 0, false), 90, newRuntime: true));
+        var start = await received.Reader.ReadAsync(timeout.Token);
+        Assert.Equal(0, start.Sequence);
+        Assert.False(start.Reset);
+
+        Assert.True(pump.Forward(new([first with { FrameIndex = 2 }], 0, false), 90, newRuntime: true));
+        var restart = await received.Reader.ReadAsync(timeout.Token);
+        Assert.Equal(1, restart.Sequence);
+        Assert.True(restart.Reset);
     }
 }
