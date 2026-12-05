@@ -279,14 +279,18 @@ else {
 }
 
 # ---- What gets packaged ----------------------------------------------------------------------------------
-foreach ($required in "MetaQuestTrayTool.exe", "overlay\MetaQuestTrayTool.Overlay.exe", "platform-tools\adb.exe") {
+foreach ($required in "MetaQuestTrayTool.exe", "overlay\MetaQuestTrayTool.Overlay.exe",
+                      "recovery\MetaQuestTrayTool.Recovery.exe", "recovery\LICENSE.txt", "platform-tools\adb.exe") {
     if (-not (Test-Path (Join-Path $publishDir $required))) {
         throw "Publish output is missing $required."
     }
 }
+if (Get-ChildItem -LiteralPath $publishDir -Filter "MetaQuestTrayTool.Recovery.*" -File) {
+    throw "Recovery Center files must be packaged inside the recovery subdirectory."
+}
 
-# The tray (also the session helper) and the overlay companion must carry exactly this version and build kind.
-foreach ($binary in "MetaQuestTrayTool.exe", "overlay\MetaQuestTrayTool.Overlay.exe") {
+# The tray and its companions must carry exactly this version and build kind.
+foreach ($binary in "MetaQuestTrayTool.exe", "overlay\MetaQuestTrayTool.Overlay.exe", "recovery\MetaQuestTrayTool.Recovery.exe") {
     $info = (Get-Item (Join-Path $publishDir $binary)).VersionInfo
     if ($info.ProductVersion -cne $expectedProductVersion) {
         throw "$binary product version is '$($info.ProductVersion)', expected '$expectedProductVersion'. Publish again without -SkipPublish."

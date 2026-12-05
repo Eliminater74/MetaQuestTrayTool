@@ -86,7 +86,7 @@ MinVersion=10.0
 CloseApplications=yes
 ; The companion keeps MetaQuestTrayTool.Overlay.exe locked while SteamVR is open.
 ; adb.exe is closed in [Code] first; listing it here is a backstop for a server started in between.
-CloseApplicationsFilter=MetaQuestTrayTool.exe,MetaQuestTrayTool.Overlay.exe,adb.exe
+CloseApplicationsFilter=MetaQuestTrayTool.exe,MetaQuestTrayTool.Overlay.exe,MetaQuestTrayTool.Recovery.exe,adb.exe
 RestartApplications=no
 AllowNoIcons=yes
 VersionInfoVersion={#MyAppFileVersion}

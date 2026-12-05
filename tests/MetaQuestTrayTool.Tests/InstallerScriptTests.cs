@@ -38,12 +38,13 @@ public class InstallerScriptTests
     }
 
     [Fact]
-    public void RestartManagerFilterCoversTheTrayTheOverlayAndAdb()
+    public void RestartManagerFilterCoversTheTrayItsCompanionsAndAdb()
     {
         var filter = Regex.Match(Script, @"^CloseApplicationsFilter=(.+)$", RegexOptions.Multiline).Groups[1].Value.Trim();
         var names = filter.Split(',', StringSplitOptions.TrimEntries);
         Assert.Contains("MetaQuestTrayTool.exe", names);
         Assert.Contains("MetaQuestTrayTool.Overlay.exe", names);
+        Assert.Contains("MetaQuestTrayTool.Recovery.exe", names);
         Assert.Contains("adb.exe", names);
     }
 
