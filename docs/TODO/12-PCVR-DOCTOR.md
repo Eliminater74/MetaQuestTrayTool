@@ -47,9 +47,10 @@ Principles: one-click scan, categorized findings with severity and plain explana
 
 ### DOC-010 · Meta Horizon Link Update Recovery Center
 - **Priority / Status:** P2 · AUTOMATED TESTS PASSED · isolated packaged companion exercised at standard integrity · installed desktop and elevated acceptance pending
-- **Scope:** On-demand, unelevated companion with authenticated tray launch, version and service overview, bounded log and DLL checks, vendor guidance, diagnostic report export, and recovery history.
+- **Scope:** On-demand, unelevated companion with authenticated tray launch, separate status for sampled healthy, resolved, active and unsupported installations, bounded log and DLL checks, official support and project links, recovery history, verified restore availability and report export.
 - **Acceptance:** Exercise the packaged module from medium and elevated trays, single-window focus, direct-launch denial, host and child termination, export, and title-specific field-log detection. Exercise recovery journals and restoration only with synthetic files until a procedure is approved.
 - **Evidence:** Phase 2 exercised the packaged companion and launcher assembly with an isolated host fixture. Phase 3 exercised the authenticated Debug consent, update, and restoration controls with isolated app data. Installer upgrade and uninstall, main tray startup, and elevated-to-standard launch remain staged for an isolated Windows desktop. [Phase 3 evidence](../investigations/2026-12-05-rec001-phase-3.md)
+- **Phase 4:** The dashboard distinguishes active and historical update outcomes from synthetic operations. The isolated Debug UI exercised fresh consent, failed update, verified restoration and success. The fixture tests cover missing and damaged backups, changed targets, interrupted runs and low staging capacity. [Recovery workflow and compatibility](../UPDATE-RECOVERY-CENTER.md)
 - **Relationship:** This focused companion can provide evidence for DOC-002 and DOC-008. Those broader PCVR Doctor items retain their original scope and priorities.
 
 ### REC-001 · Meta Daybreak hot-swap failure

@@ -2,6 +2,7 @@ using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Threading;
 using MetaQuestTrayTool.Bridge.Recovery;
 using MetaQuestTrayTool.Bridge.Security;
 
@@ -28,8 +29,13 @@ internal static class RecoveryProgram
         using var lifetime = new CancellationTokenSource();
         var window = new RecoveryWindow(lifetime.Token);
         window.Closed += (_, _) => lifetime.Cancel();
-        _ = WatchHostAsync(session, window, lifetime);
-        return app.Run(window);
+        var watcher = WatchHostAsync(session, window, lifetime);
+        try { return app.Run(window); }
+        finally
+        {
+            lifetime.Cancel();
+            watcher.GetAwaiter().GetResult();
+        }
     }
 
     private static NamedPipeClientStream? TryConnect(string[] args)
@@ -72,7 +78,7 @@ internal static class RecoveryProgram
                     if (window.WindowState == WindowState.Minimized)
                         window.WindowState = WindowState.Normal;
                     window.Activate();
-                }).Task.ConfigureAwait(false);
+                }, DispatcherPriority.Normal, token).Task.ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

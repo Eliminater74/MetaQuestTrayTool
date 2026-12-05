@@ -327,6 +327,19 @@ Feature: optional modules hold nothing until used; one shared PC telemetry colle
 | 7 | Support bundle | `Module: PC telemetry: Inactive, no consumers, activated N time(s).` | Module missing; Active with no consumer |
 | 8 | Exit | Shutdown completes as before; no `nvidia-smi` left | Leftover process; slower exit |
 
+## DOC-010 / REC-001 — Update Recovery Center
+
+The standard-token isolated host fixture uses the packaged companion and tray launcher module. The Debug rehearsal separately exercises failed update, fresh-consent restoration and successful verification in isolated app data. An interrupted journal can be reopened in the fixture. That models recovery after a restart and leaves an actual Windows reboot and interrupted installer to the disposable-machine check.
+
+| Pending gate | Procedure on disposable Windows |
+| --- | --- |
+| Installed launch and idle | Install the development build. Verify no companion at normal tray startup. Open from the main window and verify one medium-integrity companion. Repeat from a protected all-users elevated tray. |
+| Installer upgrade, interruption and uninstall | Verify matching tray and companion versions across a supported upgrade. Interrupt Setup in the disposable environment, reboot and verify Setup recovery, retained journals and safe launch behavior. Uninstall and verify neither executable nor process remains. |
+| PCVR and elevated bridge | Run the three elevated bridge scenarios. Confirm the diagnostic companion leaves active PCVR uninterrupted. Exercise service and PCVR interlocks for any future approved vendor procedure. |
+| Approved live REC-001 | Use a disposable affected Windows/PTC installation and an approved signed procedure. Verify vendor update, runtime, Casting and safe restoration. Confirm a newer signed installation remains intact after a failed or interrupted attempt. |
+
+No tests against the owner’s installed tray or working Meta installation are required for the fixture stages. [Recovery compatibility and limitations](../UPDATE-RECOVERY-CENTER.md)
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

@@ -10,6 +10,12 @@ internal enum RecoveryState
     UpdateApplying, UpdateRunning, UpdateVerified, UpdateNeedsRestore, UpdateNeedsReview
 }
 
+internal enum RecoveryRestoreStatus
+{
+    None, Ready, OriginalIntact, BackupUnavailable, ActiveFileUnavailable, ActiveFileChanged,
+    UpdatedFilePreserved, InsufficientSpace
+}
+
 // A future implementation supplies these from compiled code. The journal cannot select a root,
 // introduce a target, grant elevation or turn on a recovery definition.
 internal sealed record RecoveryTarget(string RecoveryId, string Directory, string FileName,
@@ -24,7 +30,8 @@ internal sealed record RecoveryRecord(Guid Id, string RecoveryId, string? FileNa
     RecoveryConsentRecord? Consent = null, RecoveryConsentRecord? RestoreConsent = null, Guid? StagingId = null,
     int SchemaVersion = 1, int? UpdaterExitCode = null)
 {
-    [JsonIgnore] public bool CanRestore { get; init; }
+    [JsonIgnore] public RecoveryRestoreStatus RestoreStatus { get; init; }
+    [JsonIgnore] public bool CanRestore => RestoreStatus is RecoveryRestoreStatus.Ready or RecoveryRestoreStatus.OriginalIntact;
 }
 
 internal sealed class RecoveryRestorePermit(Guid operationId, DateTimeOffset? issuedAt = null)
@@ -41,8 +48,9 @@ internal sealed class RecoveryRestorePermit(Guid operationId, DateTimeOffset? is
     }
 }
 
-internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] targets)
+internal sealed class RecoveryStore(string historyRoot, Func<string, long> availableSpace, params RecoveryTarget[] targets)
 {
+    private const int DiskFullHResult = unchecked((int)0x80070070);
     private const string JournalName = "journal.json";
     private const string BackupName = "original.bin";
     private const int JournalLimit = 8192;
@@ -54,6 +62,11 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         Converters = { new JsonStringEnumConverter<RecoveryState>(allowIntegerValues: false) }
     };
+
+    internal RecoveryStore(string historyRoot, params RecoveryTarget[] targets)
+        : this(historyRoot, path => new DriveInfo(Path.GetPathRoot(path)!).AvailableFreeSpace, targets)
+    {
+    }
 
     internal IReadOnlyList<RecoveryRecord> ReadHistory(CancellationToken token = default)
     {
@@ -72,18 +85,13 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
                     var item = ReadRecord(id, directory);
                     var interrupted = item.State is RecoveryState.BackupPreparing or RecoveryState.RestorePending
                         or RecoveryState.UpdateApplying or RecoveryState.UpdateRunning;
-                    if (item.State == RecoveryState.UpdateVerified)
-                    {
-                        using var active = RecoveryFiles.OpenRead(RehearsalTarget(item));
-                        if (active.Length > RecoveryFiles.ArtifactLimit
-                            || !RecoveryFiles.HashEquals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(active)),
-                                Rec001Rehearsal.UpdatedHash))
-                            item = item with { State = RecoveryState.UpdateNeedsReview };
-                    }
+                    if (item.State == RecoveryState.UpdateVerified &&
+                        !RecoveryFiles.HashEquals(TryReadArtifact(RehearsalTarget(item), token)?.Hash, Rec001Rehearsal.UpdatedHash))
+                        item = item with { State = RecoveryState.UpdateNeedsReview };
                     entries.Add(item with
                     {
                         State = interrupted ? RecoveryState.Interrupted : item.State,
-                        CanRestore = IsRestorable(item)
+                        RestoreStatus = AssessRestore(item, directory, token)
                     });
                 }
                 catch (Exception ex) when (RecoveryFiles.IsFileError(ex) || ex is JsonException)
@@ -284,7 +292,7 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
         return Path.Combine(target.Directory, target.FileName);
     }
 
-    private static async Task ReplaceRehearsalFixtureAsync(string target, string expected, ReadOnlyMemory<byte> payload, CancellationToken token)
+    private async Task ReplaceRehearsalFixtureAsync(string target, string expected, ReadOnlyMemory<byte> payload, CancellationToken token)
     {
         var directory = Path.GetDirectoryName(target)!;
         using var pinned = RecoveryFiles.PinDirectory(directory);
@@ -292,6 +300,7 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
         var created = false;
         try
         {
+            RequireCopySpace(staging, payload.Length);
             await using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None,
                              4096, FileOptions.Asynchronous))
             {
@@ -339,6 +348,56 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
         (entry.State is RecoveryState.BackupVerified or RecoveryState.RestorePending
             or RecoveryState.UpdateApplying or RecoveryState.UpdateRunning or RecoveryState.UpdateNeedsRestore)
         && RecoveryFiles.IsSha256(entry.OriginalSha256) && RecoveryFiles.IsSha256(entry.ExpectedChangedSha256);
+
+    private RecoveryRestoreStatus AssessRestore(RecoveryRecord entry, string directory, CancellationToken token)
+    {
+        if (!IsRestorable(entry) || TryTarget(entry.RecoveryId, entry.FileName) is not { } target)
+            return RecoveryRestoreStatus.None;
+
+        var destination = Path.Combine(target.Directory, target.FileName);
+        var active = TryReadArtifact(destination, token);
+        if (active is null)
+            return RecoveryRestoreStatus.ActiveFileUnavailable;
+        if (entry.RecoveryId == RecoveryRegistry.DaybreakRehearsal.Id
+            && RecoveryFiles.HashEquals(active.Value.Hash, Rec001Rehearsal.UpdatedHash))
+            return RecoveryRestoreStatus.UpdatedFilePreserved;
+        var originalIntact = RecoveryFiles.HashEquals(active.Value.Hash, entry.OriginalSha256);
+        if (!originalIntact && !RecoveryFiles.HashEquals(active.Value.Hash, entry.ExpectedChangedSha256))
+            return RecoveryRestoreStatus.ActiveFileChanged;
+        if (TryReadArtifact(Path.Combine(directory, BackupName), token) is not { } backup
+            || !RecoveryFiles.HashEquals(backup.Hash, entry.OriginalSha256))
+            return RecoveryRestoreStatus.BackupUnavailable;
+        if (originalIntact)
+            return RecoveryRestoreStatus.OriginalIntact;
+
+        try
+        {
+            if (File.GetAttributes(destination).HasFlag(FileAttributes.ReadOnly))
+                return RecoveryRestoreStatus.ActiveFileUnavailable;
+            if (entry.StagingId is { } stage
+                && RecoveryFiles.HashEquals(TryReadArtifact(
+                    Path.Combine(target.Directory, $".mqt-recovery-{stage:N}.tmp"), token)?.Hash, entry.OriginalSha256))
+                return RecoveryRestoreStatus.Ready;
+            return availableSpace(destination) < backup.Length
+                ? RecoveryRestoreStatus.InsufficientSpace : RecoveryRestoreStatus.Ready;
+        }
+        catch (Exception ex) when (RecoveryFiles.IsFileError(ex))
+        {
+            return RecoveryRestoreStatus.ActiveFileUnavailable;
+        }
+    }
+
+    private static (string Hash, long Length)? TryReadArtifact(string path, CancellationToken token)
+    {
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            using var stream = RecoveryFiles.OpenRead(path);
+            var hash = RecoveryFiles.HashAsync(stream, token).GetAwaiter().GetResult();
+            return (hash, stream.Length);
+        }
+        catch (Exception ex) when (RecoveryFiles.IsFileError(ex)) { return null; }
+    }
 
     private IEnumerable<string> EnumerateOperationDirectories()
     {
@@ -452,17 +511,18 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
         }
     }
 
-    private static async Task CopyVerifiedAsync(string source, string destination, string expected, CancellationToken token)
+    private async Task CopyVerifiedAsync(string source, string destination, string expected, CancellationToken token)
     {
         await using var input = await OpenVerifiedAsync(source, expected, token);
         await CopyVerifiedAsync(input, destination, expected, token);
     }
 
-    private static async Task CopyVerifiedAsync(FileStream input, string destination, string expected, CancellationToken token)
+    private async Task CopyVerifiedAsync(FileStream input, string destination, string expected, CancellationToken token)
     {
         var created = false;
         try
         {
+            RequireCopySpace(destination, input.Length);
             await using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 16384, useAsync: true))
             {
                 created = true;
@@ -480,5 +540,11 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
                 File.Delete(destination);
             throw;
         }
+    }
+
+    private void RequireCopySpace(string destination, long bytes)
+    {
+        if (availableSpace(destination) < bytes)
+            throw new IOException("The recovery workspace has insufficient free space.", DiskFullHResult);
     }
 }

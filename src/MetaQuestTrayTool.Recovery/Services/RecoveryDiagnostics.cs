@@ -63,13 +63,20 @@ internal sealed record RecoveryDiagnosticSources(
     }
 }
 
+internal enum RecoveryUpdateState
+{
+    NotChecked, Unknown, NoFailureObserved, UpdateTargetObserved, Healthy, HistoricalResolved,
+    UpdatePending, FailureRecorded, KnownFailure, UnsupportedConfiguration
+}
+
 internal sealed record RecoveryDiagnosticReport(
     DateTimeOffset CheckedUtc, string WindowsRelease, WindowsBuild Windows, bool InstallationFound, string? InstalledVersion,
     string? StagedVersion, string? InstalledSource, string? StagedSource, MetaUpdateChannel Channel,
     string UpdateStatus, RecoveryMatch Compatibility, int LogsRead, int FailureCount, int DaybreakCount,
     UpdateSignals Signals, IReadOnlyList<int> WindowsErrors, IReadOnlyList<string> Services,
     IReadOnlyList<string> Integrity, IReadOnlyList<string> Notes,
-    Rec001Eligibility? Eligibility = null, int? VendorExitCode = null)
+    Rec001Eligibility? Eligibility = null, int? VendorExitCode = null,
+    RecoveryUpdateState State = RecoveryUpdateState.NotChecked)
 {
     internal string WindowsDisplay => $"{WindowsRelease} (build {Windows.Number}.{Windows.Revision?.ToString(CultureInfo.InvariantCulture) ?? "unknown"})";
 
@@ -223,9 +230,20 @@ internal static class RecoveryDiagnostics
             : ["Installation integrity check has not been requested."];
         var eligibility = readLogs ? (Rec001Eligibility?)Rec001Provider.Assess(compatibility,
             newest?.LatestFailureMatchesRec001Field == true, newest?.ClientUpgradeInProgress == true, recoveryTarget) : null;
+        var state = !readLogs ? RecoveryUpdateState.NotChecked
+            : newest?.ClientUpgradeInProgress == true ? RecoveryUpdateState.UpdatePending
+            : failed > 0 && (runtimeAtTarget || newest?.LastAttemptSucceeded == true) ? RecoveryUpdateState.HistoricalResolved
+            : eligibility == Rec001Eligibility.UnsupportedConfiguration ? RecoveryUpdateState.UnsupportedConfiguration
+            : newest?.LatestFailureMatchesRec001Field == true ? RecoveryUpdateState.KnownFailure
+            : failed > 0 ? RecoveryUpdateState.FailureRecorded
+            : staged is not null ? RecoveryUpdateState.UpdateTargetObserved
+            : logs.Count == 0 ? RecoveryUpdateState.Unknown
+            : installation is not null && installed is not null &&
+              services.Contains("OVRLibraryService: Running") && services.Contains("OVRService: Running")
+                ? RecoveryUpdateState.Healthy : RecoveryUpdateState.NoFailureObserved;
         return new(now.ToUniversalTime(), inputs.WindowsRelease, inputs.Windows, installation is not null,
             installed, staged, installedSource, stagedSource, channel, status, compatibility, logs.Count, failed, matches,
-            signals, windowsErrors, services, integrity, notes.Distinct().ToArray(), eligibility, newest?.VendorExitCode);
+            signals, windowsErrors, services, integrity, notes.Distinct().ToArray(), eligibility, newest?.VendorExitCode, state);
     }
 
     private static bool ExtendsVersion(string? detailed, string shorter) =>

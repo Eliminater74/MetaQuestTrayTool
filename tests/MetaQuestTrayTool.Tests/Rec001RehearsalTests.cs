@@ -96,6 +96,10 @@ public sealed class Rec001RehearsalTests
         await File.WriteAllBytesAsync(run.ActiveFixturePath, updated);
         using var newHost = new CancellationTokenSource();
 
+        var history = Assert.Single(run.ReadHistory());
+        Assert.Equal(RecoveryState.Interrupted, history.State);
+        Assert.Equal(RecoveryRestoreStatus.UpdatedFilePreserved, history.RestoreStatus);
+        Assert.False(history.CanRestore);
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             run.RestoreAsync(Consent(run.Id, RecoveryConsentPurpose.Restore), newHost.Token));
         Assert.Equal(updated, await File.ReadAllBytesAsync(run.ActiveFixturePath));
@@ -113,6 +117,24 @@ public sealed class Rec001RehearsalTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             run.RunAsync(Consent(Guid.NewGuid(), RecoveryConsentPurpose.Backup), Rec001RehearsalScenario.Success, host.Token));
         Assert.False(File.Exists(run.ActiveFixturePath));
+    }
+
+    [Fact]
+    public async Task AJournalWithThePreviousDisclaimerCanBeRestoredWithCurrentConsent()
+    {
+        using var directory = new RecoveryTestDirectory();
+        using var host = new CancellationTokenSource();
+        var run = new Rec001Rehearsal(directory.Path, Guid.NewGuid());
+        await run.RunAsync(Consent(run.Id, RecoveryConsentPurpose.Backup), Rec001RehearsalScenario.UpdaterFailed, host.Token);
+        var journal = Path.Combine(directory.Path, run.Id.ToString("N"), "history", run.Id.ToString("N"), "journal.json");
+        var current = await File.ReadAllTextAsync(journal);
+        await File.WriteAllTextAsync(journal,
+            current.Replace(RecoveryConsent.DisclaimerVersion, RecoveryConsent.PreviousDisclaimerVersion, StringComparison.Ordinal));
+
+        Assert.True(Assert.Single(run.ReadHistory()).CanRestore);
+        var restored = await run.RestoreAsync(Consent(run.Id, RecoveryConsentPurpose.Restore), host.Token);
+        Assert.Equal(RecoveryConsent.PreviousDisclaimerVersion, restored.Consent?.DisclaimerVersion);
+        Assert.Equal(RecoveryConsent.DisclaimerVersion, restored.RestoreConsent?.DisclaimerVersion);
     }
 
     private static RecoveryConsent Consent(Guid id, RecoveryConsentPurpose purpose) =>

@@ -38,7 +38,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | 11 | Benchmarking expansion | BEN-001, BEN-002, BEN-003, BEN-004, BEN-006 | TEL-008, TEL-004 | Per-frame data and complete metadata make comparisons meaningful. |
 | 12 | AutoTune | AT-002, AT-005, AT-001, AT-003, AT-004, AT-006 | Stages 5–11, WIN-001 | Needs safe restore, real measurements, and a defined search space. |
 | 13 | PCVR Doctor | DOC-001, DOC-002, DOC-004, DOC-008, then DOC-003/005/007/006/009 | Stages 6–10 feed checks | Turns diagnostics into guided fixes. |
-| 13a | Meta Horizon Link update recovery | DOC-010, REC-001 | Field recognition and synthetic recovery workflow implemented locally | Approve a signed recovery target and finish disposable Windows acceptance before live recovery. |
+| 13a | Meta Horizon Link update recovery | DOC-010, REC-001 | Dashboard, field recognition, and verified synthetic recovery and restoration implemented locally | Approve a signed recovery procedure and complete isolated Windows installer and elevation acceptance before live recovery. |
 | 14 | SteamVR overlay expansion | OVL-002, OVL-003 | OVL-001 | Only after physical acceptance. |
 | 15 | OpenXR expansion | OXR-002, OXR-001, OXR-003, OXR-004 (research) | — | Layer conflicts are a common failure; extensions need a helper process. |
 | 16 | Community profiles | PRF-001, PRF-006, PRF-003, PRF-002, PRF-004, PRF-005 | SEC-002 (done), BEN-001 | Untrusted input rules must be in place first. |
@@ -138,8 +138,8 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | DOC-007 | Repair actions | P3 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | DOC-008 | Exportable support report | P2 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | DOC-009 | Diagnostic history | P4 | PLANNED | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
-| DOC-010 | Isolated Meta Horizon Link Update Recovery Center | P2 | AUTOMATED TESTS PASSED · packaged standard companion and authenticated Debug rehearsal exercised in isolation · installed desktop and elevation pending | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
-| REC-001 | Meta Daybreak hot-swap failure | P2 | supplied field signature covered · development rehearsal implemented · live repair blocked by signature and approval gates | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| DOC-010 | Isolated Meta Horizon Link Update Recovery Center | P2 | dashboard and authenticated synthetic workflow implemented · installed desktop, upgrade, uninstall and elevation acceptance pending | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
+| REC-001 | Meta Daybreak hot-swap failure | P2 | supplied field signature covered · verified rehearsal and restore eligibility implemented · live repair blocked by signature and approval gates | [12-PCVR-DOCTOR.md](12-PCVR-DOCTOR.md) |
 | OXR-001 | Installed runtime inventory | P3 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OXR-002 | API layer inventory and conflict detection | P2 | PLANNED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |
 | OXR-003 | Extension discovery | P4 | RESEARCH REQUIRED | [13-OPENXR-AND-STEAMVR.md](13-OPENXR-AND-STEAMVR.md) |

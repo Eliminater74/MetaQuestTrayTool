@@ -50,6 +50,7 @@ internal static class RecoveryRegistry
 {
     internal const string VendorProcedureId = "META-SUPPORT";
     internal const string MetaSupportUrl = "https://www.meta.com/help/quest/975178886590868/";
+    internal const string ProjectUrl = "https://github.com/Eliminater74/MetaQuestTrayTool";
 
     internal static RecoveryDefinition Daybreak { get; } = new(
         "REC-001",
@@ -97,12 +98,14 @@ internal sealed record RecoveryConsentRecord(string RecoveryId, Guid OperationId
 {
     internal bool Matches(RecoveryRecord entry, RecoveryConsentPurpose purpose) =>
         RecoveryId == entry.RecoveryId && OperationId == entry.Id && Purpose == purpose
-        && DisclaimerVersion == RecoveryConsent.DisclaimerVersion && AcceptedAtUtc != default && AcceptedAtUtc <= entry.UpdatedAtUtc;
+        && DisclaimerVersion is RecoveryConsent.DisclaimerVersion or RecoveryConsent.PreviousDisclaimerVersion
+        && AcceptedAtUtc != default && AcceptedAtUtc <= entry.UpdatedAtUtc;
 }
 
 internal sealed class RecoveryConsent
 {
-    internal const string DisclaimerVersion = "2026-12-05-draft.1";
+    internal const string PreviousDisclaimerVersion = "2026-12-05-draft.1";
+    internal const string DisclaimerVersion = "2026-12-05-draft.2";
     private readonly RecoveryConsentRecord _record;
     private int _used;
 

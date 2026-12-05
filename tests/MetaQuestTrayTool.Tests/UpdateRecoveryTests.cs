@@ -126,6 +126,7 @@ public sealed class UpdateRecoveryTests
         Assert.Equal(1, report.FailureCount);
         Assert.Equal("210.0.0.139.541", report.InstalledVersion);
         Assert.Null(report.StagedVersion);
+        Assert.Equal(RecoveryUpdateState.HistoricalResolved, report.State);
         Assert.Contains("Historical", report.UpdateStatus, StringComparison.Ordinal);
         Assert.DoesNotContain("repair recommended", report.Render(), StringComparison.OrdinalIgnoreCase);
     }
@@ -147,7 +148,28 @@ public sealed class UpdateRecoveryTests
         var report = await RecoveryDiagnostics.CheckAsync(sources, false, scanAt, default);
 
         Assert.Contains("resolution is unconfirmed", report.UpdateStatus, StringComparison.Ordinal);
+        Assert.Equal(RecoveryUpdateState.FailureRecorded, report.State);
         Assert.Equal("210.0.0.139.541", report.StagedVersion);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, "NotChecked")]
+    [InlineData(true, false, true, "Unknown")]
+    [InlineData(true, true, false, "NoFailureObserved")]
+    [InlineData(true, true, true, "Healthy")]
+    public async Task DashboardOnlyShowsHealthyWithLogEvidenceInstalledVersionAndRunningServices(
+        bool readLogs, bool withLogs, bool servicesRunning, string expected)
+    {
+        using var fixture = new RecoveryTestDirectory();
+        var installed = fixture.File("OculusClient.exe", "synthetic installation marker");
+        if (withLogs)
+            await File.WriteAllTextAsync(Path.Combine(fixture.Path, "Service_2026-12-04_21.27.40.txt"), FieldUpdatedRuntime);
+        var sources = new RecoveryDiagnosticSources([Path.GetDirectoryName(installed)!], [fixture.Path],
+            new WindowsBuild(26320, 10137), "Windows 11 26H2", MetaUpdateChannel.Unknown, _ => servicesRunning ? "Running" : "Stopped");
+
+        var report = await RecoveryDiagnostics.CheckAsync(sources, false, DateTimeOffset.UtcNow, default, readLogs);
+
+        Assert.Equal(expected, report.State.ToString());
     }
 
     [Theory]

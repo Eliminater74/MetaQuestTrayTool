@@ -1,89 +1,140 @@
 <Window x:Class="MetaQuestTrayTool.Recovery.RecoveryWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="PureFusion VR · Update Recovery Center" Width="920" Height="750"
-        MinWidth="620" MinHeight="500" WindowStartupLocation="CenterScreen"
+        Title="PureFusion VR · Update Recovery Center" Width="940" Height="770"
+        MinWidth="660" MinHeight="420" WindowStartupLocation="CenterScreen"
         Background="#0A0A0A" Foreground="#F5F5F5" FontFamily="Segoe UI"
         Loaded="Window_Loaded" Closing="Window_Closing">
   <Window.Resources>
+    <SolidColorBrush x:Key="Accent" Color="#3DDCFF"/>
+    <SolidColorBrush x:Key="Muted" Color="#BFBFBF"/>
     <Style TargetType="TextBlock">
       <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
     <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontSize" Value="17"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Margin" Value="0,16,0,7"/>
+      <Setter Property="Margin" Value="0,15,0,8"/>
+    </Style>
+    <Style x:Key="Card" TargetType="Border">
+      <Setter Property="Background" Value="#151515"/>
+      <Setter Property="BorderBrush" Value="#343434"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="Padding" Value="12"/>
     </Style>
     <Style TargetType="Button">
       <Setter Property="Padding" Value="12,7"/>
-      <Setter Property="Margin" Value="0,0,8,8"/>
+      <Setter Property="Margin" Value="0,0,8,7"/>
       <Setter Property="Foreground" Value="#F5F5F5"/>
-      <Setter Property="Background" Value="#202020"/>
-      <Setter Property="BorderBrush" Value="#444444"/>
+      <Setter Property="Background" Value="#222222"/>
+      <Setter Property="BorderBrush" Value="#484848"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Border x:Name="Frame" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
-              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#303030"/></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#3DDCFF"/></Trigger>
-              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.5"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#383838"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Frame" Property="Opacity" Value="0.45"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
     </Style>
   </Window.Resources>
-  <DockPanel Margin="22,18">
-    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-      <TextBlock Text="Update Recovery Center" FontSize="26" FontWeight="SemiBold"/>
-      <TextBlock Text="PureFusion VR · MetaQuestTrayTool" Foreground="#3DDCFF" Margin="0,3,0,10"/>
-      <Border Background="#151515" BorderBrush="#333333" BorderThickness="1" CornerRadius="6" Padding="12">
-        <TextBlock x:Name="Summary" Text="Reading Meta Horizon Link and Windows information…" AutomationProperties.Name="Installation and update status"/>
-      </Border>
-      <WrapPanel Margin="0,12,0,0">
-        <Button x:Name="Check" Content="Check for Update Problems" Click="Check_Click" BorderBrush="#3DDCFF"/>
+  <DockPanel Margin="20,15">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBlock Text="PureFusion VR" Foreground="{StaticResource Accent}" FontSize="13" FontWeight="SemiBold"/>
+      <TextBlock Text="Update Recovery Center" FontSize="28" FontWeight="SemiBold" Margin="0,2,0,10"/>
+      <WrapPanel>
+        <Button x:Name="Check" Content="Check for Update Problems" Click="Check_Click" BorderBrush="{StaticResource Accent}"/>
         <Button x:Name="Integrity" Content="Installation Integrity Check" Click="Integrity_Click"/>
         <Button x:Name="Export" Content="Export Diagnostic Report…" Click="Export_Click" IsEnabled="False"/>
         <Button x:Name="Cancel" Content="Cancel" Click="Cancel_Click" IsEnabled="False"/>
       </WrapPanel>
-      <TextBlock x:Name="Status" Foreground="#3DDCFF" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="Status" Foreground="{StaticResource Accent}" AutomationProperties.LiveSetting="Polite"/>
+      <ProgressBar x:Name="ProgressBar" Height="3" Margin="0,5,0,0" IsIndeterminate="True" Visibility="Hidden"
+                   Foreground="{StaticResource Accent}" AutomationProperties.Name="Recovery operation progress"/>
     </StackPanel>
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="0,0,10,0">
-        <TextBlock Text="Diagnostic results" Style="{StaticResource Section}"/>
-        <TextBox x:Name="Results" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
-                 MaxHeight="210" VerticalScrollBarVisibility="Auto" Background="#151515" Foreground="#F5F5F5"
-                 BorderBrush="#333333" Padding="10" AutomationProperties.Name="Diagnostic results"/>
-        <TextBlock Text="Known Issues" Style="{StaticResource Section}"/>
-        <TextBlock x:Name="Issue" Foreground="#D0D0D0"/>
-        <TextBlock Text="Available Recovery Procedures" Style="{StaticResource Section}"/>
-        <TextBlock x:Name="Guidance" Margin="0,0,0,7"/>
-        <WrapPanel>
-          <Button x:Name="Vendor" Content="Open Meta’s repair guidance" Click="Vendor_Click"/>
-          <Button Content="View experimental recovery disclaimer…" Click="Disclaimer_Click"/>
-        </WrapPanel>
-        <TextBlock x:Name="RepairEligibility" Text="Live REC-001 repair is unavailable." Foreground="#FFC107"/>
-        <StackPanel x:Name="LabControls" Visibility="Collapsed" Margin="0,12,0,0">
-          <TextBlock Text="Development rehearsal" FontWeight="SemiBold"/>
-          <TextBlock Text="Run the recovery steps with disposable synthetic files. This leaves Meta Horizon Link unchanged." Margin="0,4,0,8"/>
-          <WrapPanel>
-            <Button x:Name="LabSuccess" Content="Rehearse successful update…"/>
-            <Button x:Name="LabFailure" Content="Rehearse failed update…"/>
-            <Button x:Name="LabRestore" Content="Restore rehearsal fixture…" IsEnabled="False"/>
-          </WrapPanel>
+        <Border Style="{StaticResource Card}" BorderBrush="#4A6670" Margin="0,0,0,9">
+          <StackPanel>
+            <TextBlock x:Name="UpdateState" Text="Checking installation" Foreground="{StaticResource Accent}"
+                       FontSize="20" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+            <TextBlock x:Name="Summary" Text="Reading Meta Horizon Link and Windows information…" Margin="0,4,0,0"
+                       AutomationProperties.Name="Installation and update status"/>
+          </StackPanel>
+        </Border>
+        <UniformGrid Columns="3">
+          <Border Style="{StaticResource Card}" Margin="0,0,8,0">
+            <StackPanel>
+              <TextBlock Text="Meta Horizon Link" Foreground="{StaticResource Muted}"/>
+              <TextBlock x:Name="Installed" Text="Checking…" FontWeight="SemiBold" Margin="0,4,0,0"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}" Margin="0,0,8,0">
+            <StackPanel>
+              <TextBlock Text="Update target and channel" Foreground="{StaticResource Muted}"/>
+              <TextBlock x:Name="Staged" Text="Checking…" FontWeight="SemiBold" Margin="0,4,0,0"/>
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock Text="Windows" Foreground="{StaticResource Muted}"/>
+              <TextBlock x:Name="WindowsVersion" Text="Checking…" FontWeight="SemiBold" Margin="0,4,0,0"/>
+            </StackPanel>
+          </Border>
+        </UniformGrid>
+
+        <TextBlock Text="Known issue and recovery options" Style="{StaticResource Section}"/>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <TextBlock x:Name="Issue" FontWeight="SemiBold"/>
+            <TextBlock x:Name="RepairEligibility" Text="Live REC-001 repair is unavailable." Foreground="#FFD17A" Margin="0,6,0,0"/>
+            <TextBlock x:Name="Guidance" Foreground="{StaticResource Muted}" Margin="0,6,0,10"/>
+            <WrapPanel>
+              <Button x:Name="Vendor" Content="Meta repair guidance" Click="Vendor_Click"/>
+              <Button Content="Experimental recovery disclaimer…" Click="Disclaimer_Click"/>
+              <Button x:Name="Project" Content="MetaQuestTrayTool project" Click="Project_Click"/>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <StackPanel x:Name="LabControls" Visibility="Collapsed">
+          <TextBlock Text="Development rehearsal" Style="{StaticResource Section}"/>
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <TextBlock x:Name="LabStatus" Text="Rehearsal available" Foreground="{StaticResource Accent}" FontWeight="SemiBold"/>
+              <TextBlock Text="Run recovery using disposable synthetic files in an isolated fixture." Margin="0,4,0,8"/>
+              <WrapPanel>
+                <Button x:Name="LabSuccess" Content="Rehearse successful update…"/>
+                <Button x:Name="LabFailure" Content="Rehearse failed update…"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
         </StackPanel>
+
         <TextBlock Text="Recovery History" Style="{StaticResource Section}"/>
-        <ListBox x:Name="History" DisplayMemberPath="Display" MaxHeight="110" MinHeight="48" Margin="0,0,0,8"
-                 Background="#151515" Foreground="#F5F5F5" BorderBrush="#333333"
-                 AutomationProperties.Name="Recovery History"/>
-        <WrapPanel>
-          <Button Content="Restore Original Files…" IsEnabled="False"/>
-          <TextBlock x:Name="BackupStatus" VerticalAlignment="Center" Text="Meta file restoration requires an approved recovery and a verified backup."/>
-        </WrapPanel>
+        <Border Style="{StaticResource Card}">
+          <StackPanel>
+            <ListBox x:Name="History" DisplayMemberPath="Display" MaxHeight="128" MinHeight="52" Margin="0,0,0,8"
+                     Background="#101010" Foreground="#F5F5F5" BorderBrush="#343434" SelectionChanged="History_SelectionChanged"
+                     AutomationProperties.Name="Recovery History"/>
+            <TextBlock x:Name="BackupStatus" Text="Select a history entry to view its backup status." Margin="0,0,0,8"/>
+            <Button x:Name="LabRestore" HorizontalAlignment="Left" Content="Restore rehearsal fixture…"
+                    IsEnabled="False" Visibility="Collapsed"/>
+          </StackPanel>
+        </Border>
+
+        <TextBlock Text="Diagnostic results and installation integrity" Style="{StaticResource Section}"/>
+        <TextBox x:Name="Results" IsReadOnly="True" TextWrapping="Wrap" AcceptsReturn="True"
+                 MaxHeight="240" VerticalScrollBarVisibility="Auto" Background="#151515" Foreground="#F5F5F5"
+                 BorderBrush="#343434" Padding="12" AutomationProperties.Name="Diagnostic results"/>
       </StackPanel>
     </ScrollViewer>
   </DockPanel>

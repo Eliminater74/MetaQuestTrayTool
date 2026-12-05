@@ -42,6 +42,91 @@ public sealed class RecoveryStoreTests
         Assert.Equal("changed", File.ReadAllText(target));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingOrDamagedBackupNeverOffersRestoration(bool missing)
+    {
+        using var fixture = new RecoveryTestDirectory();
+        var target = fixture.File("test.bin", "original");
+        var store = fixture.Store();
+        var record = await store.BackupAsync("TEST-001", "test.bin", Hash("original"), Hash("changed"), default);
+        File.WriteAllText(target, "changed");
+        var backup = Path.Combine(fixture.Path, "history", record.Id.ToString("N"), "original.bin");
+        if (missing)
+            File.Delete(backup);
+        else
+            File.WriteAllText(backup, "damaged");
+
+        var history = Assert.Single(store.ReadHistory());
+        Assert.Equal(RecoveryState.BackupVerified, history.State);
+        Assert.Equal(RecoveryRestoreStatus.BackupUnavailable, history.RestoreStatus);
+        Assert.False(history.CanRestore);
+        var error = await Record.ExceptionAsync(() => store.RestoreAsync(record.Id, new(record.Id), () => false, default));
+        Assert.NotNull(error);
+        Assert.True(RecoveryFiles.IsFileError(error));
+        Assert.Equal("changed", File.ReadAllText(target));
+    }
+
+    [Fact]
+    public async Task ReadOnlyTargetLeavesBackupAndPendingJournalForAnAuthorizedRetry()
+    {
+        using var fixture = new RecoveryTestDirectory();
+        var target = fixture.File("test.bin", "original");
+        var store = fixture.Store();
+        var record = await store.BackupAsync("TEST-001", "test.bin", Hash("original"), Hash("changed"), default);
+        File.WriteAllText(target, "changed");
+        File.SetAttributes(target, FileAttributes.ReadOnly);
+        try
+        {
+            var error = await Record.ExceptionAsync(() => store.RestoreAsync(record.Id, new(record.Id), () => false, default));
+            Assert.NotNull(error);
+            Assert.Equal(5, RecoveryFiles.Win32Code(error));
+            var interrupted = Assert.Single(store.ReadHistory());
+            Assert.Equal(RecoveryState.Interrupted, interrupted.State);
+            Assert.Equal(RecoveryRestoreStatus.ActiveFileUnavailable, interrupted.RestoreStatus);
+            Assert.False(interrupted.CanRestore);
+            Assert.Equal("changed", File.ReadAllText(target));
+            Assert.Equal("original", File.ReadAllText(Path.Combine(fixture.Path, "history", record.Id.ToString("N"), "original.bin")));
+        }
+        finally { File.SetAttributes(target, FileAttributes.Normal); }
+
+        Assert.True(Assert.Single(store.ReadHistory()).CanRestore);
+        var restored = await store.RestoreAsync(record.Id, new(record.Id), () => false, default);
+        Assert.Equal(RecoveryState.Restored, restored.State);
+    }
+
+    [Fact]
+    public async Task InsufficientWorkspaceStopsBackupAndRestoreBeforeTouchingTheActiveFile()
+    {
+        using var fixture = new RecoveryTestDirectory();
+        var target = fixture.File("test.bin", "original");
+        long free = 0;
+        var store = new RecoveryStore(Path.Combine(fixture.Path, "history"), _ => free,
+            new RecoveryTarget("TEST-001", Path.GetDirectoryName(target)!, "test.bin", Hash("original"), Hash("changed")));
+
+        var backupError = await Assert.ThrowsAsync<IOException>(() =>
+            store.BackupAsync("TEST-001", "test.bin", Hash("original"), Hash("changed"), default));
+        Assert.Equal(112, RecoveryFiles.Win32Code(backupError));
+        Assert.Equal("original", File.ReadAllText(target));
+        Assert.Equal(RecoveryState.Failed, Assert.Single(store.ReadHistory()).State);
+
+        free = long.MaxValue;
+        var record = await store.BackupAsync("TEST-001", "test.bin", Hash("original"), Hash("changed"), default);
+        File.WriteAllText(target, "changed");
+        free = 0;
+        var restoreError = await Assert.ThrowsAsync<IOException>(() =>
+            store.RestoreAsync(record.Id, new(record.Id), () => false, default));
+        Assert.Equal(112, RecoveryFiles.Win32Code(restoreError));
+        Assert.Equal("changed", File.ReadAllText(target));
+        var paused = Assert.Single(store.ReadHistory(), item => item.Id == record.Id);
+        Assert.Equal(RecoveryState.Interrupted, paused.State);
+        Assert.Equal(RecoveryRestoreStatus.InsufficientSpace, paused.RestoreStatus);
+        Assert.False(paused.CanRestore);
+        free = long.MaxValue;
+        Assert.Equal(RecoveryState.Restored, (await store.RestoreAsync(record.Id, new(record.Id), () => false, default)).State);
+    }
+
     [Fact]
     public async Task RefusesActiveGameplayWrongPermitAndReusedConsent()
     {

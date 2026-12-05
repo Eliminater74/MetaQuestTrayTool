@@ -120,7 +120,7 @@ internal static class RecoveryFiles
         if (stream.Length > ArtifactLimit)
             throw new InvalidDataException("The artifact exceeds the Recovery Center size limit.");
         stream.Position = 0;
-        return Convert.ToHexString(await SHA256.HashDataAsync(stream, token));
+        return Convert.ToHexString(await SHA256.HashDataAsync(stream, token).ConfigureAwait(false));
     }
 
     internal static bool HashEquals(string? left, string? right) =>
