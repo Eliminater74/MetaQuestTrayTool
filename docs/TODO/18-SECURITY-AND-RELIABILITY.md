@@ -236,6 +236,9 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
   the per-user page).
 - **Acceptance:** OVRService boot setting, power-plan switching, the Performance page GPU sample and an upgrade or
   uninstall with Setup still work on a real PC. That PC check has not been run.
+- **Local checkpoint (2026-12-05):** Confirmed main `e9a47c1` is an ancestor of beta `5214a0c`, and beta is an ancestor
+  of experimental `eecb9b6`. The targeted Debug run found all three outstanding elevated bridge tests. The test host
+  skipped all three because it ran with a standard token. Elevated bridge evidence and SEC-015 real-PC acceptance remain open.
 - **Where it is (2026-12-04):** GitHub `main` has the hotfix source (`e9a47c1`, PR #38). GitHub `experimental` at
   `5ba7e18` already has the SEC-013 path checks, the installation-folder gate, DLL search hardening and the shared PC
   collector; `ProgramPathTests` and this note are in the local carry and were not on GitHub `experimental` yet. GitHub
