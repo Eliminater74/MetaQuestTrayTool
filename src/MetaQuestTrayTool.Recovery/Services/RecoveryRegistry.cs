@@ -3,7 +3,7 @@ namespace MetaQuestTrayTool.Services.Recovery;
 internal enum MetaUpdateChannel { Unknown, Production, PublicTest, UpdatesDisabled }
 internal enum RecoveryRisk { VendorGuided, Experimental }
 internal enum RecoveryConsentKind { None, PerOperationDisclaimer }
-internal enum RecoveryMatch { NoEvidence, HistoricalEvidence, IncompleteEvidence, UnsupportedEnvironment, AffectedConfiguration }
+internal enum RecoveryMatch { NoEvidence, HistoricalEvidence, IncompleteEvidence, UnsupportedEnvironment, AffectedConfiguration, RetryInProgress }
 internal readonly record struct WindowsBuild(int Number, int? Revision);
 internal sealed record RecoveryEnvironment(int Build, int Revision, MetaUpdateChannel Channel, string Installed, string Staged);
 
@@ -25,6 +25,8 @@ internal sealed record RecoveryDefinition(
     {
         if (evidence.DaybreakAttempts == 0)
             return RecoveryMatch.NoEvidence;
+        if (evidence.ClientUpgradeInProgress)
+            return RecoveryMatch.RetryInProgress;
         if (evidence.LastAttemptSucceeded || !evidence.LatestFailureMatchesDaybreak)
             return RecoveryMatch.HistoricalEvidence;
         if (!Environments.Any(environment =>
@@ -68,6 +70,17 @@ internal static class RecoveryRegistry
         OperationAvailable: false);
 
     internal static IReadOnlyList<RecoveryDefinition> KnownIssues { get; } = Array.AsReadOnly(new[] { Daybreak });
+
+    internal static RecoveryDefinition DaybreakRehearsal { get; } = Daybreak with
+    {
+        Id = "REC-001-REHEARSAL",
+        Title = "REC-001 development rehearsal",
+        Description = "Exercises the recovery workflow with a disposable synthetic installation.",
+        OperationAvailable = true
+    };
+
+    internal static RecoveryDefinition? FindOperation(string id) =>
+        id == DaybreakRehearsal.Id ? DaybreakRehearsal : KnownIssues.SingleOrDefault(issue => issue.Id == id);
 }
 
 [Flags]
@@ -104,11 +117,15 @@ internal sealed class RecoveryConsent
 
     internal RecoveryConsentRecord Consume(string recoveryId, Guid operationId, RecoveryConsentPurpose purpose, DateTimeOffset now)
     {
-        var age = now - _record.AcceptedAtUtc;
-        if (_record.RecoveryId != recoveryId || _record.OperationId != operationId || _record.Purpose != purpose
-            || age < TimeSpan.Zero || age > TimeSpan.FromMinutes(5)
-            || Interlocked.Exchange(ref _used, 1) != 0)
+        if (!IsFreshFor(recoveryId, operationId, purpose, now) || Interlocked.Exchange(ref _used, 1) != 0)
             throw new InvalidOperationException("The operation requires fresh consent.");
         return _record;
+    }
+
+    internal bool IsFreshFor(string recoveryId, Guid operationId, RecoveryConsentPurpose purpose, DateTimeOffset now)
+    {
+        var age = now - _record.AcceptedAtUtc;
+        return _record.RecoveryId == recoveryId && _record.OperationId == operationId && _record.Purpose == purpose
+            && age >= TimeSpan.Zero && age <= TimeSpan.FromMinutes(5) && Volatile.Read(ref _used) == 0;
     }
 }

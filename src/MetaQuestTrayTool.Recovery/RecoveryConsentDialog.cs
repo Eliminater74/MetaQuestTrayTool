@@ -29,6 +29,8 @@ internal static class RecoveryConsentDialog
         panel.Children.Add(new TextBlock
         {
             Text = $"{definition.Id} · {definition.Title}\nDraft terms pending legal review before public distribution.\n"
+                + (definition.Id == RecoveryRegistry.DaybreakRehearsal.Id
+                    ? "The rehearsal uses disposable synthetic files and leaves Meta Horizon Link unchanged.\n" : "")
                 + (canAuthorize ? $"Operation: {purpose}. Acknowledge each statement to authorize this operation."
                     : "Disclaimer preview. Authorization is unavailable from this screen."),
             TextWrapping = TextWrapping.Wrap,

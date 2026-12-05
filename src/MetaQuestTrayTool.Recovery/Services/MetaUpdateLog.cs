@@ -15,15 +15,18 @@ internal enum UpdateSignals
     TransactionRollback = 16,
     Casting = 32,
     PathNotFound = 64,
-    CoreVersionMismatch = 128
+    CoreVersionMismatch = 128,
+    CoreUpgradeFrame = 256,
+    CastingSwapInstall = 512
 }
 
 internal sealed record MetaUpdateEvidence(
     UpdateSignals Signals, int FailedAttempts, int DaybreakAttempts, bool LastAttemptSucceeded,
     bool LatestFailureMatchesDaybreak, IReadOnlyList<int> WindowsErrors,
-    string? InstalledVersion, string? StagedVersion, MetaUpdateChannel Channel, DateTimeOffset? OutcomeAt = null)
+    string? InstalledVersion, string? StagedVersion, MetaUpdateChannel Channel, DateTimeOffset? OutcomeAt = null,
+    bool LatestFailureMatchesRec001Field = false, bool ClientUpgradeInProgress = false, int? VendorExitCode = null)
 {
-    internal bool HasAttempt => LastAttemptSucceeded || FailedAttempts != 0;
+    internal bool HasAttempt => ClientUpgradeInProgress || LastAttemptSucceeded || FailedAttempts != 0;
 }
 
 internal static partial class MetaUpdateLog
@@ -48,6 +51,10 @@ internal static partial class MetaUpdateLog
         var failed = false;
         var lastSucceeded = false;
         var latestMatches = false;
+        var latestFieldMatch = false;
+        var clientUpgrade = false;
+        var win32ExceptionPending = false;
+        int? vendorExitCode = null;
         var linesAfterFailure = 0;
         DateTimeOffset? outcomeAt = null;
         DateTimeOffset? failureAt = null;
@@ -59,6 +66,8 @@ internal static partial class MetaUpdateLog
             attempts++;
             var required = RecoveryRegistry.Daybreak.ErrorSignatures;
             latestMatches = (current & required) == required;
+            const UpdateSignals fieldEvidence = UpdateSignals.TransactionRollback | UpdateSignals.CoreUpgradeFrame | UpdateSignals.CastingSwapInstall;
+            latestFieldMatch = latestMatches && clientUpgrade && vendorExitCode == 11 && (current & fieldEvidence) == fieldEvidence;
             if (latestMatches)
                 matches++;
             lastSucceeded = false;
@@ -77,19 +86,42 @@ internal static partial class MetaUpdateLog
             if (line.Contains("[Analytics] addEvent:", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            if (UpdateStart().IsMatch(line))
+            if (LibraryProcessStart().IsMatch(line))
             {
                 FinishAttempt();
                 context.Clear();
-                installed = staged = null;
-                channel = MetaUpdateChannel.Unknown;
+                clientUpgrade = false;
+                win32ExceptionPending = false;
+                continue;
             }
-            else if (UpdateSuccess().IsMatch(line))
+            var hotSwap = HotSwapStart().Match(line);
+            if (UpdateStart().IsMatch(line) || hotSwap.Success)
+            {
+                FinishAttempt();
+                context.Clear();
+                win32ExceptionPending = false;
+                vendorExitCode = null;
+                clientUpgrade = hotSwap.Success && hotSwap.Groups[1].Value.Equals("oculus-client", StringComparison.OrdinalIgnoreCase);
+                if (clientUpgrade)
+                {
+                    lastSucceeded = false;
+                    outcomeAt = ReadTime(line, serviceStartedAt);
+                }
+                if (!hotSwap.Success)
+                {
+                    installed = staged = null;
+                    channel = MetaUpdateChannel.Unknown;
+                }
+            }
+            else if (UpdateSuccess().IsMatch(line) || (clientUpgrade && SuccessfulExit().IsMatch(line)))
             {
                 FinishAttempt();
                 context.Clear();
                 lastSucceeded = true;
                 latestMatches = false;
+                latestFieldMatch = false;
+                clientUpgrade = false;
+                vendorExitCode = SuccessfulExit().IsMatch(line) ? 0 : null;
                 outcomeAt = ReadTime(line, serviceStartedAt);
                 // A completed update makes the previous staged version historical.
                 staged = null;
@@ -119,6 +151,13 @@ internal static partial class MetaUpdateLog
                 channel = observedChannel;
 
             var signals = ReadSignals(line, windowsErrors);
+            if (win32ExceptionPending && PathNotFoundMessage().IsMatch(line))
+            {
+                signals |= UpdateSignals.PathNotFound;
+                windowsErrors.Add(3);
+            }
+            if (!string.IsNullOrWhiteSpace(line))
+                win32ExceptionPending = Win32ExceptionHeader().IsMatch(line);
             if (mispatch.Success)
                 signals |= UpdateSignals.CoreVersionMismatch;
             flags |= signals;
@@ -143,11 +182,21 @@ internal static partial class MetaUpdateLog
                 foreach (var nearby in context)
                     current |= nearby;
             }
+
+            if (HotSwapExit().IsMatch(line))
+            {
+                vendorExitCode = 11;
+                failureAt = ReadTime(line, serviceStartedAt) ?? failureAt;
+                FinishAttempt();
+                context.Clear();
+                clientUpgrade = false;
+            }
         }
 
         token.ThrowIfCancellationRequested();
         FinishAttempt();
-        return new(flags, attempts, matches, lastSucceeded, latestMatches, windowsErrors.ToArray(), installed, staged, channel, outcomeAt);
+        return new(flags, attempts, matches, lastSucceeded, latestMatches, windowsErrors.ToArray(), installed, staged, channel, outcomeAt,
+            latestFieldMatch, clientUpgrade, vendorExitCode);
     }
 
     internal static string? RuntimeVersion(string header) => GetVersion(RuntimeHeader(), header);
@@ -202,6 +251,10 @@ internal static partial class MetaUpdateLog
             result |= UpdateSignals.TransactionRollback;
         if (CastingPath().IsMatch(line))
             result |= UpdateSignals.Casting;
+        if (CastingSwapInstall().IsMatch(line))
+            result |= UpdateSignals.CastingSwapInstall;
+        if (line.Contains("LibraryController.CoreUpgradeChunkedFinish", StringComparison.OrdinalIgnoreCase))
+            result |= UpdateSignals.CoreUpgradeFrame;
 
         foreach (Match match in FilesystemError().Matches(line))
         {
@@ -240,16 +293,30 @@ internal static partial class MetaUpdateLog
     private static partial Regex Channel();
     [GeneratedRegex(@"\b(?:begin(?:ning)?|start(?:ing)?|retrying)\s+(?:(?:Meta|package|an?)\s+)?update\b", Flags)]
     private static partial Regex UpdateStart();
+    [GeneratedRegex(@"\bHot-swapping\s+'([a-z0-9-]+)'\.", Flags)]
+    private static partial Regex HotSwapStart();
+    [GeneratedRegex(@"\bStarting up OVRLibraryService v[0-9.]+\b", Flags)]
+    private static partial Regex LibraryProcessStart();
+    [GeneratedRegex(@"\bExiting with code 0\s*\(Success\)", Flags)]
+    private static partial Regex SuccessfulExit();
     [GeneratedRegex(@"\b(?:update (?:completed|installed) successfully|update succeeded)\b", Flags)]
     private static partial Regex UpdateSuccess();
     [GeneratedRegex(@"\b(?:update failed|failed to (?:apply|install|stage) (?:the )?update)\b", Flags)]
     private static partial Regex OtherUpdateFailure();
     [GeneratedRegex(@"\b(?:ErrorStartingHotSwap\s*(?:\(\s*11\s*\)|[:=]\s*11\b)|Exiting with code 11\s*\(ErrorStartingHotSwap\))", Flags)]
     private static partial Regex HotSwapError();
+    [GeneratedRegex(@"\bExiting with code 11\s*\(ErrorStartingHotSwap\)", Flags)]
+    private static partial Regex HotSwapExit();
     [GeneratedRegex(@"\bInstallTrustedFile\b", Flags)]
     private static partial Regex InstallTrustedFile();
     [GeneratedRegex(@"(?:[\\/]\s*Casting(?:[\\/\s]|$)|\bCasting\s+(?:directory|folder)\b)", Flags)]
     private static partial Regex CastingPath();
+    [GeneratedRegex(@"\bError installing '[^'\r\n]*[\\/]swap[\\/]oculus-client(?:-[^\\/']+)?[\\/]resources[\\/]bin[\\/]Casting[\\/][^'\r\n]+'", Flags)]
+    private static partial Regex CastingSwapInstall();
+    [GeneratedRegex(@"\bSystem\.ComponentModel\.Win32Exception:\s*$", Flags)]
+    private static partial Regex Win32ExceptionHeader();
+    [GeneratedRegex(@"(?:^|\]\s*)The system cannot find the path specified\.?\s*$", Flags)]
+    private static partial Regex PathNotFoundMessage();
     [GeneratedRegex(@"\b(?:(?:NTFS |TxF |file(?:system)? )?transaction(?: was)? (?:roll(?:ed)?[ -]?back|aborted)|Operation failed\.\s+Rolling back changes|RollbackTransaction|STATUS_TRANSACTION_ABORTED|ERROR_TRANSACTION_ALREADY_ABORTED)\b", Flags)]
     private static partial Regex Rollback();
     [GeneratedRegex(@"\b(?:(?:Win32(?:Exception)?(?:\s+error)?|(?:native|filesystem|system|Windows)\s+(?:error|error code)|GetLastError|HRESULT)\s*[:=]?\s*\(?\s*)(0x[0-9a-f]{1,8}|[0-9]{1,9})\b", Flags)]

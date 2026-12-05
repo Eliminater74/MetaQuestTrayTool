@@ -11,13 +11,37 @@ public partial class RecoveryWindow : Window
 {
     private readonly RecoveryStore _store = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MetaQuestTrayTool", "recovery"));
+    private readonly CancellationToken _hostLifetime;
     private CancellationTokenSource? _work;
     private RecoveryDiagnosticReport? _report;
     private bool _closing;
 
-    public RecoveryWindow()
+#if DEBUG
+    private static string LabRoot
     {
+        get
+        {
+            var isolated = Environment.GetEnvironmentVariable("METAQUESTTRAYTOOL_DATA_DIR");
+            var data = string.IsNullOrWhiteSpace(isolated)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MetaQuestTrayTool")
+                : RecoveryFiles.LocalPath(isolated);
+            return Path.Combine(data, "rec001-rehearsals");
+        }
+    }
+    private Guid? _rehearsalToRestore;
+    private RecoveryRecord? _lastRehearsal;
+#endif
+
+    internal RecoveryWindow(CancellationToken hostLifetime)
+    {
+        _hostLifetime = hostLifetime;
         InitializeComponent();
+#if DEBUG
+        LabControls.Visibility = Visibility.Visible;
+        LabSuccess.Click += async (_, _) => await RehearseAsync(Rec001RehearsalScenario.Success);
+        LabFailure.Click += async (_, _) => await RehearseAsync(Rec001RehearsalScenario.UpdaterFailed);
+        LabRestore.Click += async (_, _) => await RestoreRehearsalAsync();
+#endif
         var issue = RecoveryRegistry.Daybreak;
         Issue.Text = $"{issue.Id} · {issue.Title}\n{issue.Description}";
         Results.Text = "Choose Check for Update Problems to read recent service logs.";
@@ -39,6 +63,8 @@ public partial class RecoveryWindow : Window
         {
             Results.Text = report.Render();
             Issue.Text = $"{RecoveryRegistry.Daybreak.Id} · {RecoveryRegistry.Daybreak.Title}\n{RecoveryDiagnosticReport.DescribeMatch(report.Compatibility)}";
+            if (report.Eligibility is { } eligibility)
+                RepairEligibility.Text = Rec001Provider.Describe(eligibility);
             Guidance.Text = report.Compatibility == RecoveryMatch.HistoricalEvidence
                 ? "If Link is working now, keep the report for reference. Use Meta’s repair guidance if the failure returns."
                 : "If Link currently fails to update, close the PCVR session and follow Meta’s Horizon Link setup and repair guidance. Include the diagnostic report if you contact Meta support.";
@@ -49,7 +75,11 @@ public partial class RecoveryWindow : Window
 
     private async Task RefreshHistoryAsync(CancellationToken token)
     {
-        var entries = await Task.Run(() => _store.ReadHistory(token), token);
+        var entries = await Task.Run(() => ReadHistory(token), token);
+#if DEBUG
+        _rehearsalToRestore = entries.FirstOrDefault(item => item.CanRestore)?.Id;
+        _lastRehearsal = entries.FirstOrDefault(item => item.RecoveryId == RecoveryRegistry.DaybreakRehearsal.Id);
+#endif
         BackupStatus.Text = entries.Any(entry => entry.State == RecoveryState.Unreadable)
             ? "An unreadable journal cannot authorize restoration. Existing files and backups were kept."
             : "Meta file restoration requires an approved recovery and a verified backup.";
@@ -57,8 +87,32 @@ public partial class RecoveryWindow : Window
             ? new[] { new HistoryRow("No recovery procedures have been recorded.") }
             : entries.Select(entry => new HistoryRow(entry.State == RecoveryState.Unreadable
                 ? $"Unreadable journal · reference {entry.Id.ToString("N")[..8]}"
-                : $"{entry.UpdatedAtUtc.ToLocalTime():g}  ·  {entry.RecoveryId}  ·  {StateLabel(entry.State)}")).ToArray();
+                : FormatHistory(entry))).ToArray();
     }
+
+    private IReadOnlyList<RecoveryRecord> ReadHistory(CancellationToken token)
+    {
+        var entries = _store.ReadHistory(token);
+#if DEBUG
+        if (Directory.Exists(LabRoot))
+        {
+            using var root = RecoveryFiles.PinDirectory(LabRoot);
+            var rehearsalEntries = new List<RecoveryRecord>();
+            foreach (var folder in Directory.EnumerateFileSystemEntries(LabRoot).Take(Rec001Rehearsal.HistoryLimit))
+            {
+                token.ThrowIfCancellationRequested();
+                if (Guid.TryParseExact(Path.GetFileName(folder), "N", out var id) && id != Guid.Empty)
+                    rehearsalEntries.AddRange(new Rec001Rehearsal(LabRoot, id).ReadHistory(token));
+            }
+            return entries.Concat(rehearsalEntries).OrderByDescending(item => item.UpdatedAtUtc).ToArray();
+        }
+#endif
+        return entries;
+    }
+
+    private static string FormatHistory(RecoveryRecord entry) =>
+        $"{entry.UpdatedAtUtc.ToLocalTime():g}  ·  {entry.RecoveryId}  ·  {StateLabel(entry.State)}"
+        + (entry.UpdaterExitCode is { } code ? $"  ·  Simulated exit {code}" : "");
 
     private static string StateLabel(RecoveryState state) => state switch
     {
@@ -70,6 +124,11 @@ public partial class RecoveryWindow : Window
         RecoveryState.Failed => "Operation failed · see journal status",
         RecoveryState.Cancelled => "Operation canceled",
         RecoveryState.Unreadable => "Journal unreadable",
+        RecoveryState.UpdateApplying => "Staging the temporary rehearsal artifact",
+        RecoveryState.UpdateRunning => "Simulated updater running",
+        RecoveryState.UpdateVerified => "Simulated update verified. Temporary artifact removed",
+        RecoveryState.UpdateNeedsRestore => "The temporary fixture remains. Restoration is available",
+        RecoveryState.UpdateNeedsReview => "Verification failed. Active fixture preserved",
         _ => state.ToString()
     };
 
@@ -89,6 +148,37 @@ public partial class RecoveryWindow : Window
 
     private void Disclaimer_Click(object sender, RoutedEventArgs e) => RecoveryConsentDialog.ShowFor(this, RecoveryRegistry.Daybreak);
 
+#if DEBUG
+    private async Task RestoreRehearsalAsync()
+    {
+        if (_rehearsalToRestore is not { } id || _hostLifetime.IsCancellationRequested)
+            return;
+        var consent = RecoveryConsentDialog.ShowFor(this, RecoveryRegistry.DaybreakRehearsal, id, RecoveryConsentPurpose.Restore);
+        if (consent is not null)
+            await RunAsync(async token =>
+            {
+                var result = await Task.Run(() => new Rec001Rehearsal(LabRoot, id).RestoreAsync(consent, token), token);
+                await RefreshHistoryAsync(token);
+                Status.Text = FormatHistory(result);
+            });
+    }
+
+    private Task RehearseAsync(Rec001RehearsalScenario scenario)
+    {
+        if (_work is not null || _hostLifetime.IsCancellationRequested)
+            return Task.CompletedTask;
+        var id = Guid.NewGuid();
+        var consent = RecoveryConsentDialog.ShowFor(this, RecoveryRegistry.DaybreakRehearsal, id);
+        return consent is null ? Task.CompletedTask : RunAsync(async token =>
+        {
+            var progress = new Progress<RecoveryState>(state => Status.Text = StateLabel(state));
+            var result = await Task.Run(() => new Rec001Rehearsal(LabRoot, id).RunAsync(consent, scenario, token, progress), token);
+            await RefreshHistoryAsync(token);
+            Status.Text = FormatHistory(result);
+        });
+    }
+#endif
+
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
         if (_report is not { } report)
@@ -103,6 +193,12 @@ public partial class RecoveryWindow : Window
         };
         if (dialog.ShowDialog(this) != true)
             return;
+        var text = report.Render();
+#if DEBUG
+        if (_lastRehearsal is { } last)
+            text += $"\nLocal synthetic rehearsal: {StateLabel(last.State)}"
+                + (last.UpdaterExitCode is { } code ? $" (simulated exit {code})\n" : "\n");
+#endif
         await RunAsync(async token =>
         {
             var directory = Path.GetDirectoryName(dialog.FileName)!;
@@ -114,7 +210,7 @@ public partial class RecoveryWindow : Window
                 {
                     written = true;
                     await using var writer = new StreamWriter(output);
-                    await writer.WriteAsync(report.Render().AsMemory(), token);
+                    await writer.WriteAsync(text.AsMemory(), token);
                 }
                 token.ThrowIfCancellationRequested();
                 File.Move(temporary, dialog.FileName, overwrite: true);
@@ -134,10 +230,11 @@ public partial class RecoveryWindow : Window
         if (_work is not null || _closing)
             return;
 
-        using var work = new CancellationTokenSource();
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime);
         _work = work;
         work.CancelAfter(TimeSpan.FromSeconds(30));
         Check.IsEnabled = Integrity.IsEnabled = Export.IsEnabled = Vendor.IsEnabled = false;
+        LabSuccess.IsEnabled = LabFailure.IsEnabled = LabRestore.IsEnabled = false;
         Cancel.IsEnabled = true;
         Status.Text = "Working…";
         try { await action(work.Token); }
@@ -150,6 +247,10 @@ public partial class RecoveryWindow : Window
         {
             _work = null;
             Check.IsEnabled = Integrity.IsEnabled = Vendor.IsEnabled = true;
+#if DEBUG
+            LabSuccess.IsEnabled = LabFailure.IsEnabled = true;
+            LabRestore.IsEnabled = _rehearsalToRestore is not null;
+#endif
             Export.IsEnabled = _report is not null;
             Cancel.IsEnabled = false;
             if (_closing)

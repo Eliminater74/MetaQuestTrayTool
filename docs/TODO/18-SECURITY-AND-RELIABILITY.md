@@ -240,6 +240,7 @@ Earlier reviews: [../research/SECURITY-REVIEW.md](../research/SECURITY-REVIEW.md
   of experimental `eecb9b6`. The targeted Debug run found all three outstanding elevated bridge tests. The test host
   skipped all three because it ran with a standard token. Elevated bridge evidence and SEC-015 real-PC acceptance remain open.
 - **Recovery Center Phase 2:** Debug and Release again discovered the three elevated cases under a standard test token. The isolated packaged companion exercise covers the standard-token launch path. Elevated tray, installer upgrade and uninstall, and SEC-015 real-PC acceptance still require an isolated Windows desktop. [Acceptance evidence](../investigations/2026-12-05-recovery-center-phase-2.md)
+- **REC-001 Phase 3:** The isolated Debug companion exercised consent and synthetic restoration at standard integrity. The same three elevated bridge tests remained skipped on this host. [Phase 3 evidence](../investigations/2026-12-05-rec001-phase-3.md)
 - **Where it is (2026-12-04):** GitHub `main` has the hotfix source (`e9a47c1`, PR #38). GitHub `experimental` at
   `5ba7e18` already has the SEC-013 path checks, the installation-folder gate, DLL search hardening and the shared PC
   collector; `ProgramPathTests` and this note are in the local carry and were not on GitHub `experimental` yet. GitHub

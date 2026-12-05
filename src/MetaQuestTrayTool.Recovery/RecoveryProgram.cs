@@ -25,10 +25,10 @@ internal static class RecoveryProgram
             return 1;
 
         var app = new Application();
-        var window = new RecoveryWindow();
         using var lifetime = new CancellationTokenSource();
+        var window = new RecoveryWindow(lifetime.Token);
         window.Closed += (_, _) => lifetime.Cancel();
-        _ = WatchHostAsync(session, window, lifetime.Token);
+        _ = WatchHostAsync(session, window, lifetime);
         return app.Run(window);
     }
 
@@ -59,8 +59,9 @@ internal static class RecoveryProgram
         }
     }
 
-    private static async Task WatchHostAsync(NamedPipeClientStream session, RecoveryWindow window, CancellationToken token)
+    private static async Task WatchHostAsync(NamedPipeClientStream session, RecoveryWindow window, CancellationTokenSource lifetime)
     {
+        var token = lifetime.Token;
         var message = new byte[1];
         try
         {
@@ -78,8 +79,12 @@ internal static class RecoveryProgram
         catch (IOException) { }
         finally
         {
-            if (!token.IsCancellationRequested && !window.Dispatcher.HasShutdownStarted)
-                _ = window.Dispatcher.BeginInvoke(new Action(window.Close));
+            if (!token.IsCancellationRequested)
+            {
+                lifetime.Cancel();
+                if (!window.Dispatcher.HasShutdownStarted)
+                    _ = window.Dispatcher.BeginInvoke(new Action(window.Close));
+            }
         }
     }
 

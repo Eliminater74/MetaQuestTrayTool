@@ -68,7 +68,8 @@ internal sealed record RecoveryDiagnosticReport(
     string? StagedVersion, string? InstalledSource, string? StagedSource, MetaUpdateChannel Channel,
     string UpdateStatus, RecoveryMatch Compatibility, int LogsRead, int FailureCount, int DaybreakCount,
     UpdateSignals Signals, IReadOnlyList<int> WindowsErrors, IReadOnlyList<string> Services,
-    IReadOnlyList<string> Integrity, IReadOnlyList<string> Notes)
+    IReadOnlyList<string> Integrity, IReadOnlyList<string> Notes,
+    Rec001Eligibility? Eligibility = null, int? VendorExitCode = null)
 {
     internal string WindowsDisplay => $"{WindowsRelease} (build {Windows.Number}.{Windows.Revision?.ToString(CultureInfo.InvariantCulture) ?? "unknown"})";
 
@@ -94,6 +95,10 @@ internal sealed record RecoveryDiagnosticReport(
         foreach (var error in WindowsErrors)
             report.AppendLine($"Win32 {error}: {new Win32Exception(error).Message}");
         report.AppendLine($"REC-001 compatibility: {DescribeMatch(Compatibility)}");
+        if (Eligibility is { } eligibility)
+            report.AppendLine($"REC-001 recovery eligibility: {Rec001Provider.Describe(eligibility)}");
+        if (VendorExitCode is { } exitCode)
+            report.AppendLine($"Observed librarian exit code: {exitCode}");
         foreach (var service in Services)
             report.AppendLine(service);
         foreach (var line in Integrity.Concat(Notes))
@@ -110,6 +115,7 @@ internal sealed record RecoveryDiagnosticReport(
         RecoveryMatch.IncompleteEvidence => "The REC-001 signature was found. Confirm the Windows build, PTC setting and both package versions.",
         RecoveryMatch.UnsupportedEnvironment => "The signature was found outside the confirmed PTC upgrade on Windows builds 26320.10022 and 26320.10137.",
         RecoveryMatch.HistoricalEvidence => "Earlier upgrade trouble was found. Later evidence indicates recovery or a different update outcome.",
+        RecoveryMatch.RetryInProgress => "A later client hot swap has started. Its outcome is pending.",
         _ => "No correlated REC-001 evidence in the sampled logs."
     };
 }
@@ -185,6 +191,7 @@ internal static class RecoveryDiagnostics
             inputs.Windows, installed, staged, channel, newest with { DaybreakAttempts = matches });
         var status = !readLogs ? "Update logs have not been checked"
             : runtimeAtTarget ? "Historical update failure · a later runtime started on the target version"
+            : newest?.ClientUpgradeInProgress == true ? "A client hot swap has started · outcome pending"
             : newest?.LastAttemptSucceeded == true ? "Latest sampled attempt reported success · earlier failures are historical"
             : failed >= 2 ? "Repeated update failures recorded · resolution is unconfirmed"
             : failed == 1 ? "Update failure recorded · resolution is unconfirmed"
@@ -198,12 +205,27 @@ internal static class RecoveryDiagnostics
             token.ThrowIfCancellationRequested();
             services.Add($"{service}: {inputs.ServiceStatus(service)}");
         }
+        DllFingerprint? recoveryTarget = null;
+        if (installation is not null && Rec001Provider.ShouldInspectTarget(compatibility, newest))
+        {
+            try
+            {
+                recoveryTarget = await RecoveryFiles.InspectDllAsync(Path.Combine(installation, Rec001Provider.TargetRelativePath), token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (RecoveryFiles.IsFileError(ex))
+            {
+                notes.Add("The REC-001 candidate assembly could not be inspected.");
+            }
+        }
         var integrity = checkIntegrity
-            ? await CheckDllsAsync(installation, token).ConfigureAwait(false)
+            ? await CheckDllsAsync(installation, token, recoveryTarget).ConfigureAwait(false)
             : ["Installation integrity check has not been requested."];
+        var eligibility = readLogs ? (Rec001Eligibility?)Rec001Provider.Assess(compatibility,
+            newest?.LatestFailureMatchesRec001Field == true, newest?.ClientUpgradeInProgress == true, recoveryTarget) : null;
         return new(now.ToUniversalTime(), inputs.WindowsRelease, inputs.Windows, installation is not null,
             installed, staged, installedSource, stagedSource, channel, status, compatibility, logs.Count, failed, matches,
-            signals, windowsErrors, services, integrity, notes.Distinct().ToArray());
+            signals, windowsErrors, services, integrity, notes.Distinct().ToArray(), eligibility, newest?.VendorExitCode);
     }
 
     private static bool ExtendsVersion(string? detailed, string shorter) =>
@@ -356,7 +378,7 @@ internal static class RecoveryDiagnostics
             || extension.Equals(".txt", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static async Task<IReadOnlyList<string>> CheckDllsAsync(string? installation, CancellationToken token)
+    private static async Task<IReadOnlyList<string>> CheckDllsAsync(string? installation, CancellationToken token, DllFingerprint? recoveryTarget)
     {
         if (installation is null)
             return ["Installation integrity unavailable. A local Meta installation was not discovered."];
@@ -367,7 +389,9 @@ internal static class RecoveryDiagnostics
             token.ThrowIfCancellationRequested();
             try
             {
-                var result = await RecoveryFiles.InspectDllAsync(Path.Combine(installation, relative), token).ConfigureAwait(false);
+                var result = relative == Rec001Provider.TargetRelativePath && recoveryTarget is not null
+                    ? recoveryTarget
+                    : await RecoveryFiles.InspectDllAsync(Path.Combine(installation, relative), token).ConfigureAwait(false);
                 var signature = result.SignatureStatus == 0
                     ? "Windows Authenticode policy passed (local cache)"
                     : $"Authenticode unverified (0x{result.SignatureStatus:X8}, local cache)";

@@ -6,7 +6,8 @@ namespace MetaQuestTrayTool.Services.Recovery;
 
 internal enum RecoveryState
 {
-    BackupPreparing, BackupVerified, RestorePending, Restored, Interrupted, Cancelled, Failed, VendorGuidanceOpened, Unreadable
+    BackupPreparing, BackupVerified, RestorePending, Restored, Interrupted, Cancelled, Failed, VendorGuidanceOpened, Unreadable,
+    UpdateApplying, UpdateRunning, UpdateVerified, UpdateNeedsRestore, UpdateNeedsReview
 }
 
 // A future implementation supplies these from compiled code. The journal cannot select a root,
@@ -21,7 +22,7 @@ internal sealed record RecoveryTarget(string RecoveryId, string Directory, strin
 internal sealed record RecoveryRecord(Guid Id, string RecoveryId, string? FileName, RecoveryState State,
     DateTimeOffset UpdatedAtUtc, string? OriginalSha256 = null, string? ExpectedChangedSha256 = null,
     RecoveryConsentRecord? Consent = null, RecoveryConsentRecord? RestoreConsent = null, Guid? StagingId = null,
-    int SchemaVersion = 1)
+    int SchemaVersion = 1, int? UpdaterExitCode = null)
 {
     [JsonIgnore] public bool CanRestore { get; init; }
 }
@@ -69,7 +70,16 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
                 {
                     using var pinned = RecoveryFiles.PinDirectory(directory);
                     var item = ReadRecord(id, directory);
-                    var interrupted = item.State is RecoveryState.BackupPreparing or RecoveryState.RestorePending;
+                    var interrupted = item.State is RecoveryState.BackupPreparing or RecoveryState.RestorePending
+                        or RecoveryState.UpdateApplying or RecoveryState.UpdateRunning;
+                    if (item.State == RecoveryState.UpdateVerified)
+                    {
+                        using var active = RecoveryFiles.OpenRead(RehearsalTarget(item));
+                        if (active.Length > RecoveryFiles.ArtifactLimit
+                            || !RecoveryFiles.HashEquals(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(active)),
+                                Rec001Rehearsal.UpdatedHash))
+                            item = item with { State = RecoveryState.UpdateNeedsReview };
+                    }
                     entries.Add(item with
                     {
                         State = interrupted ? RecoveryState.Interrupted : item.State,
@@ -110,7 +120,7 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
         var directory = OperationDirectory(entryId, create: true);
         if (entryId == Guid.Empty || Directory.Exists(directory) || File.Exists(directory))
             throw new InvalidOperationException("The recovery operation identity is unavailable.");
-        var definition = RecoveryRegistry.KnownIssues.SingleOrDefault(item => item.Id == id);
+        var definition = RecoveryRegistry.FindOperation(id);
         var consentRecord = definition?.Consent == RecoveryConsentKind.PerOperationDisclaimer
             ? (consent ?? throw new InvalidOperationException("Fresh experimental recovery consent is required."))
                 .Consume(id, entryId, RecoveryConsentPurpose.Backup, DateTimeOffset.UtcNow)
@@ -151,8 +161,7 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
         var target = TryTarget(entry.RecoveryId, entry.FileName);
         if (target is null || !IsRestorable(entry))
             throw new InvalidOperationException("This recovery has no approved, verified restoration target.");
-        if (RecoveryRegistry.KnownIssues.Any(item => item.Id == entry.RecoveryId
-            && item.Consent == RecoveryConsentKind.PerOperationDisclaimer))
+        if (RecoveryRegistry.FindOperation(entry.RecoveryId)?.Consent == RecoveryConsentKind.PerOperationDisclaimer)
         {
             entry = entry with { RestoreConsent = (consent ?? throw new InvalidOperationException("Fresh experimental recovery consent is required."))
                 .Consume(entry.RecoveryId, operationId, RecoveryConsentPurpose.Restore, DateTimeOffset.UtcNow) };
@@ -218,18 +227,117 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
         }
     }
 
+    internal async Task BeginRehearsalUpdateAsync(Guid id, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        using var root = RecoveryFiles.PinDirectory(historyRoot);
+        using var gate = OpenGate();
+        var directory = OperationDirectory(id);
+        using var pinned = RecoveryFiles.PinDirectory(directory);
+        var entry = ReadRecord(id, directory);
+        var target = RehearsalTarget(entry);
+        if (entry.State != RecoveryState.BackupVerified)
+            throw new InvalidOperationException("The rehearsal needs a verified backup.");
+        await using var verified = await OpenVerifiedAsync(Path.Combine(directory, BackupName), Rec001Rehearsal.OriginalHash, token)
+            .ConfigureAwait(false);
+
+        entry = WriteRecord(entry with { State = RecoveryState.UpdateApplying });
+        await ReplaceRehearsalFixtureAsync(target, Rec001Rehearsal.OriginalHash, Rec001Rehearsal.TemporaryBytes, token)
+            .ConfigureAwait(false);
+        WriteRecord(entry with { State = RecoveryState.UpdateRunning });
+    }
+
+    internal async Task<RecoveryRecord> CompleteRehearsalUpdateAsync(Guid id, Rec001RehearsalScenario scenario, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        using var root = RecoveryFiles.PinDirectory(historyRoot);
+        using var gate = OpenGate();
+        var directory = OperationDirectory(id);
+        using var pinned = RecoveryFiles.PinDirectory(directory);
+        var entry = ReadRecord(id, directory);
+        var target = RehearsalTarget(entry);
+        if (entry.State != RecoveryState.UpdateRunning)
+            throw new InvalidOperationException("The rehearsal update is not running.");
+        var (replacement, exit) = scenario switch
+        {
+            Rec001RehearsalScenario.Success => (Rec001Rehearsal.UpdatedBytes, 0),
+            Rec001RehearsalScenario.UpdaterFailed => (ReadOnlyMemory<byte>.Empty, 11),
+            Rec001RehearsalScenario.TemporaryArtifactAfterSuccess => (ReadOnlyMemory<byte>.Empty, 0),
+            Rec001RehearsalScenario.UpdatedAfterFailure => (Rec001Rehearsal.UpdatedBytes, 11),
+            Rec001RehearsalScenario.UnrecognizedUpdate => (Rec001Rehearsal.UnrecognizedBytes, 0),
+            _ => throw new ArgumentOutOfRangeException(nameof(scenario))
+        };
+        if (!replacement.IsEmpty)
+            await ReplaceRehearsalFixtureAsync(target, Rec001Rehearsal.TemporaryHash, replacement, token).ConfigureAwait(false);
+        var actual = await ReadHashAsync(target, CancellationToken.None).ConfigureAwait(false);
+        var state = exit == 0 && RecoveryFiles.HashEquals(actual, Rec001Rehearsal.UpdatedHash) ? RecoveryState.UpdateVerified
+            : RecoveryFiles.HashEquals(actual, Rec001Rehearsal.TemporaryHash) ? RecoveryState.UpdateNeedsRestore
+            : RecoveryState.UpdateNeedsReview;
+        return WriteRecord(entry with { State = state, UpdaterExitCode = exit });
+    }
+
+    private string RehearsalTarget(RecoveryRecord entry)
+    {
+        var target = TryTarget(entry.RecoveryId, entry.FileName);
+        if (entry.RecoveryId != RecoveryRegistry.DaybreakRehearsal.Id || target is null)
+            throw new InvalidOperationException("Only the fixed disposable rehearsal fixture can be used here.");
+        return Path.Combine(target.Directory, target.FileName);
+    }
+
+    private static async Task ReplaceRehearsalFixtureAsync(string target, string expected, ReadOnlyMemory<byte> payload, CancellationToken token)
+    {
+        var directory = Path.GetDirectoryName(target)!;
+        using var pinned = RecoveryFiles.PinDirectory(directory);
+        var staging = Path.Combine(directory, $".rehearsal-{Guid.NewGuid():N}.tmp");
+        var created = false;
+        try
+        {
+            await using (var stream = new FileStream(staging, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                             4096, FileOptions.Asynchronous))
+            {
+                created = true;
+                await stream.WriteAsync(payload, token).ConfigureAwait(false);
+                stream.Flush(flushToDisk: true);
+            }
+            var staged = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload.Span));
+            if (!RecoveryFiles.HashEquals(await ReadHashAsync(staging, token).ConfigureAwait(false), staged)
+                || !RecoveryFiles.HashEquals(await ReadHashAsync(target, token).ConfigureAwait(false), expected))
+                throw new InvalidDataException("The staged rehearsal artifact or active fixture changed.");
+            token.ThrowIfCancellationRequested();
+            File.Replace(staging, target, null);
+            created = false;
+            if (!RecoveryFiles.HashEquals(await ReadHashAsync(target, CancellationToken.None).ConfigureAwait(false), staged))
+                throw new InvalidDataException("The replaced rehearsal artifact could not be verified.");
+        }
+        finally
+        {
+            if (created)
+                File.Delete(staging);
+        }
+    }
+
     private RecoveryTarget? TryTarget(string recoveryId, string? name)
     {
-        if (RecoveryRegistry.KnownIssues.Any(item => item.Id == recoveryId && !item.OperationAvailable)
+        if (RecoveryRegistry.FindOperation(recoveryId)?.OperationAvailable == false
             || name is null || name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
             || name.EndsWith('.') || name.EndsWith(' '))
             return null;
-        return targets.SingleOrDefault(target => target.RecoveryId == recoveryId
+        var target = targets.SingleOrDefault(target => target.RecoveryId == recoveryId
             && string.Equals(target.FileName, name, StringComparison.Ordinal));
+        if (target is not null && recoveryId == RecoveryRegistry.DaybreakRehearsal.Id)
+        {
+            var expectedFolder = Path.Combine(Path.GetDirectoryName(historyRoot)!, "installation");
+            if (target.FileName != Rec001Rehearsal.FixtureName
+                || !target.Accepts(Rec001Rehearsal.OriginalHash, Rec001Rehearsal.TemporaryHash)
+                || !string.Equals(target.Directory, expectedFolder, StringComparison.OrdinalIgnoreCase))
+                return null;
+        }
+        return target;
     }
 
     private static bool IsRestorable(RecoveryRecord entry) =>
-        (entry.State is RecoveryState.BackupVerified or RecoveryState.RestorePending)
+        (entry.State is RecoveryState.BackupVerified or RecoveryState.RestorePending
+            or RecoveryState.UpdateApplying or RecoveryState.UpdateRunning or RecoveryState.UpdateNeedsRestore)
         && RecoveryFiles.IsSha256(entry.OriginalSha256) && RecoveryFiles.IsSha256(entry.ExpectedChangedSha256);
 
     private IEnumerable<string> EnumerateOperationDirectories()
@@ -280,8 +388,15 @@ internal sealed class RecoveryStore(string historyRoot, params RecoveryTarget[] 
         if (target is null || !target.Accepts(item.OriginalSha256, item.ExpectedChangedSha256)
             || item.State is RecoveryState.Unreadable or RecoveryState.Interrupted || item.StagingId == Guid.Empty)
             return false;
-        var needsConsent = RecoveryRegistry.KnownIssues.Any(issue => issue.Id == item.RecoveryId
-            && issue.Consent == RecoveryConsentKind.PerOperationDisclaimer);
+        if (item.State is RecoveryState.UpdateApplying or RecoveryState.UpdateRunning or RecoveryState.UpdateVerified
+            or RecoveryState.UpdateNeedsRestore or RecoveryState.UpdateNeedsReview)
+        {
+            if (item.RecoveryId != RecoveryRegistry.DaybreakRehearsal.Id)
+                return false;
+            if (item.State == RecoveryState.UpdateVerified && item.UpdaterExitCode != 0)
+                return false;
+        }
+        var needsConsent = RecoveryRegistry.FindOperation(item.RecoveryId)?.Consent == RecoveryConsentKind.PerOperationDisclaimer;
         if (!needsConsent)
             return item.Consent is null && item.RestoreConsent is null;
         return item.Consent?.Matches(item, RecoveryConsentPurpose.Backup) == true
