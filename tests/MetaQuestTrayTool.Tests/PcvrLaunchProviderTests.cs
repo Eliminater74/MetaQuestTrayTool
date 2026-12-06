@@ -158,6 +158,122 @@ public sealed class PcvrLaunchProviderTests : IDisposable
     }
 
     [Fact]
+    public void DesktopSteamGamesStartThroughSteamsRunRequestOnTheVerifiedUnelevatedClient()
+    {
+        var game = SteamGame(url: null);
+        var dispatched = new List<(string File, string Arguments)>();
+        var providers = Providers(dispatched);
+
+        Assert.Null(game.SteamVrMode);
+        Assert.True(PcvrLaunchProviders.IsDesktopSteamTitle(game));
+        Assert.Equal("steam:42", PcvrLaunchProviders.Key(game));
+        Assert.Null(providers.Identity(game));
+        // A desktop game never becomes a VR game session.
+        Assert.False(providers.Check(game, steamSceneAvailable: true).Available);
+        Assert.Throws<InvalidOperationException>(() => providers.Dispatch(game, steamSceneAvailable: true));
+        var capability = providers.CheckDesktop(game);
+        Assert.True(capability.Available);
+        Assert.True(capability.Desktop);
+        Assert.Contains("without a game-session profile", capability.Detail);
+        Assert.Empty(dispatched);
+
+        providers.DispatchDesktop(game);
+
+        Assert.Equal((Path.Combine(_root, "steam.exe"), "-- \"steam://run/42\""), Assert.Single(dispatched));
+    }
+
+    [Theory]
+    [InlineData("VR")]
+    [InlineData("openxr")]
+    public void SteamVrTitlesNeverUseTheDesktopRunRequest(string mode)
+    {
+        var game = SteamGame($"steam://launch/42/{mode}");
+        var dispatched = new List<(string File, string Arguments)>();
+        var providers = Providers(dispatched);
+
+        Assert.False(PcvrLaunchProviders.IsDesktopSteamTitle(game));
+        Assert.False(providers.CheckDesktop(game).Available);
+        Assert.Throws<InvalidOperationException>(() => providers.DispatchDesktop(game));
+        Assert.Empty(dispatched);
+    }
+
+    [Fact]
+    public void DesktopLaunchRefusesATitleSteamNowListsForVrOrNoLongerHasInstalled()
+    {
+        var game = SteamGame(url: null);
+        var dispatched = new List<(string File, string Arguments)>();
+        var providers = Providers(dispatched);
+        Assert.True(providers.CheckDesktop(game).Available);
+
+        SteamGame("steam://launch/42/VR");
+        var changed = Assert.Throws<InvalidOperationException>(() => providers.DispatchDesktop(game));
+        Assert.Contains("Refresh the library", changed.Message);
+
+        SteamGame(url: null);
+        File.Delete(Path.Combine(_root, "steamapps", "appmanifest_42.acf"));
+        Assert.False(providers.CheckDesktop(game).Available);
+        Assert.Throws<InvalidOperationException>(() => providers.DispatchDesktop(game));
+        Assert.Empty(dispatched);
+    }
+
+    [Fact]
+    public void DesktopLaunchFailsClosedLikeTheVrLaunch()
+    {
+        var game = SteamGame(url: null);
+        var dispatched = new List<(string File, string Arguments)>();
+
+        foreach (var providers in new[] { Providers(dispatched, steamPeerVerified: false), Providers(dispatched, trustedClient: false) })
+        {
+            Assert.False(providers.CheckDesktop(game).Available);
+            Assert.Throws<InvalidOperationException>(() => providers.DispatchDesktop(game));
+        }
+        Assert.Throws<InvalidOperationException>(() => Providers(dispatched).DispatchDesktop(game,
+            beforeStart: () => throw new InvalidOperationException("A conflict was found before dispatch.")));
+        Assert.Empty(dispatched);
+
+        Assert.Throws<InvalidOperationException>(() => Providers(dispatched, userLaunchSucceeds: false).DispatchDesktop(game));
+        Assert.Single(dispatched);
+    }
+
+    [Theory]
+    [InlineData(GamePlatform.Steam, "250820")]
+    [InlineData(GamePlatform.Steam, "042")]
+    [InlineData(GamePlatform.Steam, "42 -other")]
+    [InlineData(GamePlatform.Steam, null)]
+    [InlineData(GamePlatform.Meta, "42")]
+    [InlineData(GamePlatform.Custom, "42")]
+    public void OnlyCanonicalSteamGamesOtherThanSteamVrAreDesktopSteamTitles(GamePlatform platform, string? appId)
+    {
+        var game = new LibraryGame { Name = "Synthetic", Platform = platform, AppId = appId };
+        var dispatched = new List<(string File, string Arguments)>();
+
+        Assert.False(PcvrLaunchProviders.IsDesktopSteamTitle(game));
+        Assert.False(Providers(dispatched).CheckDesktop(game).Available);
+        Assert.Throws<InvalidOperationException>(() => Providers(dispatched).DispatchDesktop(game));
+        Assert.Empty(dispatched);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("42 -other")]
+    [InlineData("42\" -applaunch 7")]
+    [InlineData("42/VR")]
+    public void SteamRunRequestAcceptsOnlyCanonicalAppIds(string appId)
+    {
+        SteamGame(url: null);
+        var dispatched = new List<(string File, string Arguments)>();
+        var client = new SteamClientLaunch(File.OpenRead, _ => true, (file, arguments, _) =>
+        {
+            dispatched.Add((file, arguments));
+            return null;
+        });
+
+        Assert.Throws<InvalidOperationException>(() => client.DispatchRun(_root, appId));
+        Assert.Empty(dispatched);
+        Assert.Equal("steam://run/42", SteamClientLaunch.RunUri("42"));
+    }
+
+    [Fact]
     public void MetaPreservesExactContainedExecutableForObservationWithoutLaunchingIt()
     {
         var executable = Path.Combine(_root, "Software", "studio-title", "bin", "game.exe");
@@ -201,15 +317,16 @@ public sealed class PcvrLaunchProviderTests : IDisposable
         Assert.Null(providers.Identity(game));
     }
 
-    private LibraryGame SteamGame(string url, string extra = "", string source = "steam")
+    /// <param name="url">The title's SteamVR launch URL, or null for a desktop-only game Steam does not list for VR.</param>
+    private LibraryGame SteamGame(string? url, string extra = "", string source = "steam")
     {
         Directory.CreateDirectory(Path.Combine(_root, "config"));
         Directory.CreateDirectory(Path.Combine(_root, "steamapps", "common", "SyntheticVR"));
         File.WriteAllText(Path.Combine(_root, "steam.exe"), "synthetic");
+        var application = url is null ? string.Empty
+            : $$"""{ "app_key": "steam.app.42", "launch_type": "url", "url": "{{url}}"{{extra}} }""";
         File.WriteAllText(Path.Combine(_root, "config", "steamapps.vrmanifest"), $$"""
-            { "source": "{{source}}", "applications": [
-              { "app_key": "steam.app.42", "launch_type": "url", "url": "{{url}}"{{extra}} }
-            ] }
+            { "source": "{{source}}", "applications": [ {{application}} ] }
             """);
         File.WriteAllText(Path.Combine(_root, "steamapps", "appmanifest_42.acf"), """
             "AppState"

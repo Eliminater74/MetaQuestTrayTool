@@ -120,9 +120,15 @@ Design constraints: keep the OTT-style shell and the Pure Black / Dark / Light p
   `meta:<id>`), so corrected names keep them. One inventory (`PcvrGameLibrary`) serves the desktop window and the
   SteamVR dashboard. The sidebar entry was removed because it duplicated the window; the window opens from
   **Game Settings** and **Advanced**.
-- **Open:** The original library launched any Steam game with `steam://run`; launch is now limited to verified
-  SteamVR titles through the verified Steam client. Restoring desktop-game launch needs the owner's decision.
-- **Tests:** `GameLibraryRegressionTests`, `LibraryWindowLayoutTests` (shipped XAML rendered with fixture art at
+- **Desktop Steam launch (restored 2026-12-06, owner-approved):** The original library launched any Steam game with
+  `steam://run`; `d8446d5` limited Launch to verified SteamVR titles. A Steam title without a verified VR launch mode
+  (`PcvrLaunchProviders.IsDesktopSteamTitle`) launches again with `steam://run/<id>`, through the same
+  `SteamClientLaunch` checks as VR titles (Valve signature, unelevated same-user Steam peers, strictly unelevated
+  start) instead of the original shell execute, which could start Steam elevated from an elevated tray. It is refused
+  while a managed session or restoration is pending, re-reads Steam's VR list before dispatch, and is not a game
+  session (no session profile, power plan or history).
+- **Tests:** `PcvrLaunchProviderTests` (desktop run request, VR titles never use it, revalidation, fail-closed
+  client checks, canonical app IDs), `GameLibraryRegressionTests`, `LibraryWindowLayoutTests` (shipped XAML rendered with fixture art at
   720×581, 820×681, 820×761 and 1100×900; six whole games at the default size), `VisualEvidenceCaptureTests`
   (original `0c55a6f`, `76e26e1` and corrected renders).
 - **Limitations:** Meta Horizon Link titles keep the name derived from their package name (for example
@@ -130,5 +136,6 @@ Design constraints: keep the OTT-style shell and the Pure Black / Dark / Light p
   Steam titles that SteamVR registers only as dashboard overlays (Touring Karts on the owner's PC) are labeled
   "SteamVR overlay" and are not offered in the headset.
 - **Files:** `Services/SteamAppMetadata.cs`, `Services/SteamLibraryService.cs`, `Services/SteamVrLibraryManifest.cs`,
+  `Services/PcvrLaunchProviders.cs`, `Services/SteamClientLaunch.cs`,
   `Services/LibraryArtworkService.cs`, `Services/GameLibraryPresentation.cs`, `Services/PcvrGameLibrary.cs`,
   `Views/LibraryPickerWindow.xaml(.cs)`, `Views/LibraryRow.cs`, `Views/ProfilesWindow.xaml.cs`

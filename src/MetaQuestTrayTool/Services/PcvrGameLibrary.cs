@@ -153,7 +153,8 @@ internal sealed class PcvrGameLibrary
             {
                 try
                 {
-                    var result = _providers.Check(entry.Game, available);
+                    var result = PcvrLaunchProviders.IsDesktopSteamTitle(entry.Game)
+                        ? _providers.CheckDesktop(entry.Game) : _providers.Check(entry.Game, available);
                     if (Entries.Any(candidate => ReferenceEquals(candidate, entry)))
                         _capabilities[entry.Id] = new(DateTimeOffset.UtcNow, available, result);
                 }
@@ -191,6 +192,35 @@ internal sealed class PcvrGameLibrary
             return Reject("A game is already running or a launch is in progress.");
         SetNotice(null);
         _app.ProcessWatcher?.Wake();
+        return true;
+    }
+
+    /// <summary>
+    /// Starts a desktop-only Steam game through the verified, unelevated Steam client with Steam's own run request, as
+    /// the original library did. It is not a game session: no session profile, power plan or restoration is involved.
+    /// </summary>
+    public bool LaunchDesktop(Guid id)
+    {
+        var entry = Entries.FirstOrDefault(candidate => candidate.Id == id);
+        if (entry is null)
+            return Reject("This game is no longer listed. Refresh the library and select it again.");
+        if (!PcvrLaunchProviders.IsDesktopSteamTitle(entry.Game))
+            return Reject("This title launches through a SteamVR game session.");
+        if (_sessions.ManagedKey is not null || HasPendingRecovery)
+            return Reject("Wait for the current game session or settings recovery to finish.");
+        try
+        {
+            _providers.DispatchDesktop(entry.Game);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            _app.Log.Warn($"Desktop Steam launch of {entry.Game.Name} ({entry.Game.AppId}) refused: {ex.Message}");
+            _capabilities.TryRemove(entry.Id, out _);
+            return Reject(ex.Message);
+        }
+
+        _app.Log.Info($"Asked Steam to start the desktop game {entry.Game.Name} ({entry.Game.AppId}).");
+        SetNotice($"Asked Steam to start {entry.Game.Name}.");
         return true;
     }
 

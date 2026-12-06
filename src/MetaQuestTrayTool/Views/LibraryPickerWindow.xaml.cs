@@ -393,6 +393,15 @@ public partial class LibraryPickerWindow : Window
     {
         if (SelectedEntry is not { } entry)
             return;
+        if (PcvrLaunchProviders.IsDesktopSteamTitle(entry.Game))
+        {
+            // Desktop-only Steam games start through Steam, as in the original library. No game session is involved,
+            // so the session profile association does not apply and cover loading continues.
+            _library.LaunchDesktop(entry.Id);
+            UpdateWindow();
+            return;
+        }
+
         var preference = _library.Preference(entry);
         var choice = PcvrGameLaunchChoice.Default;
         Guid? profileId = null;

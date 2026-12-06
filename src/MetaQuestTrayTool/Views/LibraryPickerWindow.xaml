@@ -33,7 +33,7 @@
                Margin="0,4,0,12"
                TextWrapping="Wrap"
                Foreground="{DynamicResource AppMutedBrush}"
-               Text="Launch starts verified SteamVR titles with their associated profile. Add selected only creates or edits a profile."/>
+               Text="Launch starts Steam games; SteamVR titles get their associated profile. Add selected only creates or edits a profile."/>
 
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
       <TextBox x:Name="SearchBox"
@@ -76,7 +76,7 @@
               IsEnabled="False"
               Style="{StaticResource AccentButtonStyle}"
               Click="Launch_Click"
-              ToolTip="Launch the selected verified SteamVR title through Steam with its associated profile."/>
+              ToolTip="Launch the selected game through Steam: a verified SteamVR title with its associated profile, or a desktop Steam game."/>
       <Button x:Name="AddButton"
               Content="Add selected"
               IsEnabled="False"

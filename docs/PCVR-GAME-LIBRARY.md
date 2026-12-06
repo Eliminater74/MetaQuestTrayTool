@@ -28,7 +28,7 @@ progress from the same session manager. Cancel is available while PureFusion VR 
 
 | Storefront | Inventory and observation | Launch |
 | --- | --- | --- |
-| Steam | Installed Steam manifests. Running identity comes from verified SteamVR scene data or an exact installed executable where the title supplies one. | Requires a verified cached VR launch mode and complete SteamVR installation. SteamVR OpenXR titles also require the matching active 64-bit OpenXR runtime and a live dashboard companion for scene observation. The verified Valve client receives Steam's fixed game launch request. |
+| Steam | Installed Steam manifests. Running identity comes from verified SteamVR scene data or an exact installed executable where the title supplies one. | Requires a verified cached VR launch mode and complete SteamVR installation. SteamVR OpenXR titles also require the matching active 64-bit OpenXR runtime and a live dashboard companion for scene observation. The verified Valve client receives Steam's fixed game launch request. A Steam game without a verified VR launch mode (a desktop game) starts on the desktop through the same verified client with Steam's `steam://run` request, as the original library did. That is not a game session: no session profile, power plan or history applies, and the SteamVR dashboard does not offer it. |
 | Meta Horizon Link | Installed Meta inventory. An exact known executable can provide read-only game detection while a Meta streaming connection is confirmed. | Use Meta Horizon Link to start the title. A supported entitlement-preserving launch operation is unavailable in this library. |
 | Custom | Personal entries with an installation path can appear in the desktop inventory. | Provider launch is unavailable. |
 

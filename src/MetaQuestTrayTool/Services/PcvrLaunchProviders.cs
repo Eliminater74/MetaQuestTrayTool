@@ -4,7 +4,7 @@ using MetaQuestTrayTool.Models;
 
 namespace MetaQuestTrayTool.Services;
 
-internal sealed record PcvrLaunchCapability(bool Available, string Detail);
+internal sealed record PcvrLaunchCapability(bool Available, string Detail, bool Desktop = false);
 internal sealed record PcvrGameIdentity(string ProcessName, string ExecutablePath);
 
 internal sealed class PcvrLaunchProviders
@@ -52,6 +52,30 @@ internal sealed class PcvrLaunchProviders
             throw new InvalidOperationException("Steam's VR launch information has changed. Refresh the library and try again.");
 
         _steamClient.Dispatch(root!, appId, mode, beforeStart);
+    }
+
+    /// <summary>
+    /// A Steam title without a verified VR launch mode. The library starts it through Steam's own run request, as the
+    /// original library did, without a game session or session profile.
+    /// </summary>
+    internal static bool IsDesktopSteamTitle(LibraryGame game) => game.Platform == GamePlatform.Steam
+        && IsSteamAppId(game.AppId) && game.AppId != SteamVrInstallService.SteamVrAppId && game.SteamVrMode is null;
+
+    internal PcvrLaunchCapability CheckDesktop(LibraryGame game)
+    {
+        var issue = PrepareDesktop(game, out var root) ?? _steamClient.Check(root!);
+        return new(issue is null, issue ?? "Ready through Steam as a desktop game. It starts without a game-session profile.",
+            Desktop: true);
+    }
+
+    internal void DispatchDesktop(LibraryGame game, Action? beforeStart = null)
+    {
+        if (PrepareDesktop(game, out var root) is { } issue)
+            throw new InvalidOperationException(issue);
+        if (SteamVrLibraryManifest.Read(root!).ContainsKey(game.AppId!))
+            throw new InvalidOperationException("Steam now lists a VR launch for this title. Refresh the library and try again.");
+
+        _steamClient.DispatchRun(root!, game.AppId!, beforeStart);
     }
 
     internal PcvrGameIdentity? Identity(LibraryGame game)
@@ -102,6 +126,18 @@ internal sealed class PcvrLaunchProviders
             return runtimeIssue;
         if (!steamSceneAvailable && (mode == SteamVrMode.OpenXr || Identity(game) is null))
             return "Start the PureFusion VR SteamVR dashboard so this title's running state can be verified.";
+
+        root = _steamRoot();
+        return root is null ? "The Steam client could not be located." : null;
+    }
+
+    private string? PrepareDesktop(LibraryGame game, out string? root)
+    {
+        root = null;
+        if (!IsDesktopSteamTitle(game))
+            return "This entry has no supported desktop launch provider.";
+        if (!SteamLibraryService.IsStillInstalled(game))
+            return "Steam reports this installation missing or incomplete. Refresh the library after Steam finishes installing it.";
 
         root = _steamRoot();
         return root is null ? "The Steam client could not be located." : null;

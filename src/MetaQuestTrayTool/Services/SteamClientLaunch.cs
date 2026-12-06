@@ -31,6 +31,18 @@ internal sealed class SteamClientLaunch
 
     internal string? Check(string steamRoot) => UseClient(steamRoot, arguments: null);
 
+    /// <summary>Steam's own request to start an installed game the way Steam would (desktop-only titles).</summary>
+    internal static string RunUri(string appId) => $"steam://run/{appId}";
+
+    internal void DispatchRun(string steamRoot, string appId, Action? beforeStart = null)
+    {
+        if (!PcvrLaunchProviders.IsSteamAppId(appId))
+            throw new InvalidOperationException("The Steam game launch identity is invalid.");
+
+        if (UseClient(steamRoot, $"-- \"{RunUri(appId)}\"", beforeStart) is { } issue)
+            throw new InvalidOperationException(issue);
+    }
+
     internal void Dispatch(string steamRoot, string appId, SteamVrMode mode, Action? beforeStart = null)
     {
         if (!PcvrLaunchProviders.IsSteamAppId(appId) || !Enum.IsDefined(mode))
