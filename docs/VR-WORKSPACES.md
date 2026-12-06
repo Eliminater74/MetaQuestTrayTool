@@ -114,13 +114,14 @@ authorized disposable display for full-monitor pixel measurements. Full-monitor 
 application/monitor presentation in a headset, and actual gameplay GPU and frame-time impact remain open.
 [Monitor acceptance](research/HARDWARE-ACCEPTANCE.md#purefusion-vr-monitor-acceptance)
 
-The native metadata probe verified one eligible 3,440 × 1,440 primary display at 180 Hz and 100% scale. In a
-separate GPU fixture, generated 3,840 × 2,160 textures downscaled to 1,536 × 864 and composed alongside a
-generated 1,280 × 720 texture at 19.7 FPS. The mixed reservation was 85.5 MiB and DXGI reported 90.9 MiB of
+The native metadata probe verified one eligible 3,440 × 1,440 primary display at 180 Hz and 100% scale. In the
+final Release GPU fixture, generated 3,840 × 2,160 textures downscaled to 1,536 × 864 and composed alongside a
+generated 1,280 × 720 texture at 19.6 FPS. The mixed reservation was 85.5 MiB and DXGI reported 90.9 MiB of
 local process memory. The hypothetical 4K panel reservation fell from 98.3 to 71.6 MiB once the frame proved
-shader-readable. The test process used 25.6% of one logical CPU in the short sample. These are generated
-texture results. They measure neither monitor acquisition nor motion-to-photon latency.
+shader-readable. The final Release sample used 2.0% of one logical CPU. An isolated Debug run measured 25.6%,
+so the brief process CPU samples do not establish monitor capture cost. Monitor acquisition and
+motion-to-photon latency still need measurement.
 
 Per-source grants, budget reservations, capture frames and the OpenVR presentation boundary provide extension
-points for later optimization, curvature and alternative presentation runtimes. Virtual displays, persistent
-workspaces and external streaming are outside this phase.
+points for later optimization, curvature and alternative presentation runtimes. Virtual displays and external
+streaming are outside this phase.
