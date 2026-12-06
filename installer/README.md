@@ -7,8 +7,8 @@ Users double-click **`MetaQuestTrayTool-Setup-x.y.z.exe`** and get a normal Wind
 - Self-contained **win-x64** build (no separate .NET install for end users)
 - Bundled Google **platform-tools** ADB
 - App icon, Start Menu shortcut, optional Desktop icon
-- Waits for the user to exit the tray before upgrading or uninstalling. Windows Restart Manager handles processes using files Setup needs to replace.
-- Leaves unrelated ADB servers alone. If bundled ADB still blocks installation, cancel and retry after a Windows restart. Uninstall can defer removal of locked package files until restart.
+- During an upgrade, Setup uses Windows Restart Manager to request graceful exit from the tray identified by its installed path, PID and start time. The tray closes its companions and releases its bundled ADB files. Setup waits for a clean exit and releases the upgrade gate before the selected post-install launch.
+- If active recovery, an unverified older tray, or a locked file prevents Setup from continuing, the wizard explains the blocker. For uninstall, exit the tray first. Uninstall can defer removal of locked package files until restart.
 - Leaves `%AppData%\MetaQuestTrayTool` and untracked install-folder files in place on uninstall.
 
 ## Build the Setup.exe (maintainer)

@@ -354,6 +354,9 @@ if (-not $SkipPublish) {
     if ($LASTEXITCODE -ne 0) {
         throw "dotnet publish failed with exit code $LASTEXITCODE"
     }
+    # Bind the supported shutdown protocol to this exact installed executable. A rollback can leave unrelated files.
+    $trayHash = (Get-FileHash -LiteralPath (Join-Path $publishDir 'MetaQuestTrayTool.exe') -Algorithm SHA256).Hash
+    Set-Content -LiteralPath (Join-Path $publishDir 'shutdown-protocol.txt') -Value $trayHash -Encoding ascii
 
     if ($PrivateCandidate) {
         $privateDocs = Join-Path $publishDir 'docs'
@@ -375,6 +378,7 @@ else {
 # ---- What gets packaged ----------------------------------------------------------------------------------
 $requiredFiles = @(
     "MetaQuestTrayTool.exe", "overlay\MetaQuestTrayTool.Overlay.exe", "recovery\MetaQuestTrayTool.Recovery.exe",
+    'shutdown-protocol.txt',
     'MetaQuestTrayTool.Bridge.dll', 'platform-tools\adb.exe', 'platform-tools\AdbWinApi.dll',
     'platform-tools\AdbWinUsbApi.dll', 'platform-tools\libwinpthread-1.dll', 'platform-tools\NOTICE.txt',
     'overlay\THIRD-PARTY-NOTICES.txt', 'overlay\Vortice.Direct3D11.dll', 'overlay\Vortice.D3DCompiler.dll',

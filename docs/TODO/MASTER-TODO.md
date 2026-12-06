@@ -201,7 +201,7 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | REL-005 | Release notes discipline | P2 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-006 | Update channel setting (Stable / Beta / Experimental) | P2 | AUTOMATED TESTS PASSED · HW pending (HW-033) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-007 | Installer integrity versus authenticity | P2 | DOCUMENTED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
-| REL-008 | Setup handles its locked ADB files during install and uninstall | P1 | Bundled-file handling revised for private candidate · installed validation pending · prior global close shipped in v1.2.2 | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-008 | Setup handles its locked ADB files during install and uninstall | P1 | Graceful verified tray shutdown and permanent regression coverage added · installed validation pending · prior global close shipped in v1.2.2 | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-009 | Channel-aware Release workflow, CI and CodeQL on all three branches | P1 | AUTOMATED TESTS PASSED · first live run passed (v1.3.0-experimental.1) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-010 | Development builds cannot pass for official releases | P2 | AUTOMATED TESTS PASSED · private candidate uses separate name and build metadata | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-011 | Channel-aware workflows on `beta` and `main` before their first release | P1 | COMPLETED (PR #33, 2026-11-29) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |

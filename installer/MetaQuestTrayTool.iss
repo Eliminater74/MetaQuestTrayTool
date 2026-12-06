@@ -90,12 +90,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog
 MinVersion=10.0
-; Let the tray exit normally so it can restore settings and close its authenticated companions.
-AppMutex=Global\MetaQuestTrayTool.SingleInstance
-CloseApplications=yes
-; The companion keeps MetaQuestTrayTool.Overlay.exe locked while SteamVR is open.
-; adb.exe is closed in [Code] first; listing it here is a backstop for a server started in between.
-CloseApplicationsFilter=MetaQuestTrayTool.exe,MetaQuestTrayTool.Overlay.exe,MetaQuestTrayTool.Recovery.exe,adb.exe
+; PrepareToInstall shuts down the exact installed tray. Do not ask Restart Manager to close arbitrary file holders.
+CloseApplications=no
 RestartApplications=no
 AllowNoIcons=yes
 VersionInfoVersion={#MyAppFileVersion}
@@ -126,13 +122,11 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; Tasks: start
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-#ifdef MyAppPrivateLabel
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser unchecked
-#else
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
-#endif
 
 [Code]
+#include "UpgradeShutdown.iss"
+
 // SEC-013: "Install for me only" puts the program in a folder this Windows account can change, so the tray never runs
 // as Administrator from there (it refuses elevation and the elevated logon task itself). Say so before installing.
 procedure InitializeWizard();

@@ -7,13 +7,19 @@ namespace MetaQuestTrayTool.Tests;
 /// </summary>
 public class InstallerScriptTests
 {
-    private static readonly string Script = File.ReadAllText(Path.Combine(RepositoryRoot(), "installer", "MetaQuestTrayTool.iss"));
+    private static readonly string Script = ReadInstaller("MetaQuestTrayTool.iss").Replace(
+        "#include \"UpgradeShutdown.iss\"", ReadInstaller("UpgradeShutdown.iss"), StringComparison.Ordinal);
+
+    private static string ReadInstaller(string file) => File.ReadAllText(Path.Combine(RepositoryRoot(), "installer", file));
 
     [Fact]
-    public void SetupWaitsForTheTrayAndLetsRestartManagerHandleInUseFiles()
+    public void SetupRequestsGracefulShutdownBeforeCheckingLockedFiles()
     {
-        Assert.Contains(@"AppMutex=Global\MetaQuestTrayTool.SingleInstance", Script);
-        Assert.Contains("CloseApplications=yes", Script);
+        Assert.DoesNotContain("AppMutex=", Script);
+        var body = ProcedureBody("function PrepareToInstall(");
+        Assert.Contains("PrepareApplicationFiles", body);
+        Assert.Contains("CloseApplications=no", Script);
+        Assert.Contains("RmShutdown(Session, 0, 0)", Script);
         Assert.DoesNotContain("taskkill", Script, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -34,14 +40,20 @@ public class InstallerScriptTests
     }
 
     [Fact]
-    public void RestartManagerFilterCoversTheTrayItsCompanionsAndAdb()
+    public void OnlyTheInstalledTrayReceivesShutdownAndItsOwnedFilesAreChecked()
     {
-        var filter = Regex.Match(Script, @"^CloseApplicationsFilter=(.+)$", RegexOptions.Multiline).Groups[1].Value.Trim();
-        var names = filter.Split(',', StringSplitOptions.TrimEntries);
-        Assert.Contains("MetaQuestTrayTool.exe", names);
-        Assert.Contains("MetaQuestTrayTool.Overlay.exe", names);
-        Assert.Contains("MetaQuestTrayTool.Recovery.exe", names);
-        Assert.Contains("adb.exe", names);
+        var body = ProcedureBody("function PrepareApplicationFiles(");
+        Assert.Contains("TryCloseInstalledTray(TrayPath)", body);
+        Assert.Contains(@"{app}\overlay\MetaQuestTrayTool.Overlay.exe", body);
+        Assert.Contains(@"{app}\recovery\MetaQuestTrayTool.Recovery.exe", body);
+        Assert.Contains(@"{app}\platform-tools\adb.exe", body);
+        Assert.Contains("WaitForApplicationFiles", body);
+        var shutdown = ProcedureBody("function TryCloseInstalledTray(");
+        Assert.Contains("CompareText(Image, TrayPath)", shutdown);
+        Assert.Contains("ReadProcessTimes", shutdown);
+        Assert.Contains("RmRegisterProcess", shutdown);
+        Assert.Contains("WaitForUpgradeProcess(Process, WaitMs)", shutdown);
+        Assert.Contains("(ExitCode = 0)", shutdown);
     }
 
     [Fact]
@@ -55,8 +67,22 @@ public class InstallerScriptTests
     public void SetupLaunchesTheOptionalTrayAsTheOriginalUser()
     {
         Assert.Contains(@"Filename: ""{app}\{#MyAppExeName}""; Description: ""Launch ", Script);
-        Assert.Contains("postinstall skipifsilent runasoriginaluser unchecked", Script);
+        Assert.Contains("postinstall skipifsilent runasoriginaluser", Script);
+        Assert.DoesNotContain("runasoriginaluser unchecked", Script);
+        Assert.Contains("ReleaseUpgradeGate", ProcedureBody("procedure CurStepChanged("));
         Assert.DoesNotMatch(@"\bExec\(", Script);
+    }
+
+    [Fact]
+    public void SetupFencesCompanionStartsAndBlocksUnsafeOrStaleLegacyUpgrades()
+    {
+        Assert.Contains(@"Global\MetaQuestTrayTool.Setup.Upgrade", Script);
+        Assert.Contains("CheckForMutexes(RecoveryWorkName)", Script);
+        Assert.Contains("CompareText(Trim(String(Marker)), GetSHA256OfFile(TrayPath))", Script);
+        var legacy = ProcedureBody("function CanRequestLegacyExit(");
+        Assert.Contains("pcvr-game-power-recovery.json", legacy);
+        Assert.Contains("stopservicewhentoolexits", legacy);
+        Assert.Contains("InstalledFileFree(RecoveryPath)", legacy);
     }
 
     [Fact]
