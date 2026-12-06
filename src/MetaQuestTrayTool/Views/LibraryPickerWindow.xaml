@@ -119,7 +119,12 @@
           <ComboBox x:Name="ProfileBox" Width="180" DisplayMemberPath="Name" Padding="4"
                     SelectionChanged="ProfileBox_SelectionChanged"
                     AutomationProperties.Name="Associated game profile"
-                    ToolTip="The personal profile used when this game is launched from the library."/>
+                    ToolTipService.ShowOnDisabled="True">
+            <ComboBox.ToolTip>
+              <TextBlock TextWrapping="Wrap"
+                         Text="Your saved personal profiles, as in Game Settings → View &amp; edit profiles. Built-in presets such as Beat Saber or Microsoft Flight Simulator 2024 are templates in the profile editor: use Add selected to create a profile for this game from one. A library launch uses only the profile's game power plan, as chosen beside this box; the profile's other settings apply through Auto-apply profiles when the game starts."/>
+            </ComboBox.ToolTip>
+          </ComboBox>
           <ComboBox x:Name="PolicyBox" Width="176" DisplayMemberPath="Label" Padding="4" Margin="8,0,0,0"
                     AutomationProperties.Name="Automatic profile behavior"
                     ToolTip="Never apply, ask before applying, or apply the profile automatically at launch."/>

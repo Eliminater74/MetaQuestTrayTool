@@ -23,6 +23,56 @@ public sealed class LibraryWindowLayoutTests : IDisposable
     private readonly string _art = Directory.CreateTempSubdirectory("mqt-library-art-").FullName;
 
     [Fact]
+    public void ProfileBoxSaysItListsSavedProfilesAndWhereTheBuiltInPresetsAre()
+    {
+        ShippedXamlHost.RunSta(() =>
+        {
+            // The owner expected the editor's built-in presets in this list (2026-12-06); it lists saved personal profiles.
+            var window = LoadLibrary(FixtureRows(_art));
+            var box = window.Find<ComboBox>("ProfileBox");
+            var text = Assert.IsType<TextBlock>(box.ToolTip);
+            Assert.True(ToolTipService.GetShowOnDisabled(box), "The explanation must show before a game is selected.");
+            foreach (var phrase in new[] { "saved personal profiles", "View & edit profiles", "Built-in presets", "Add selected", "power plan", "Auto-apply profiles" })
+                Assert.Contains(phrase, text.Text);
+
+            // A ToolTip only renders inside its own popup window, so lay the text out in the chrome of the shipped ToolTip
+            // style (App.xaml: at most 400 px wide, padding, border, font): every line wraps and nothing is clipped.
+            box.ToolTip = null;
+            var resources = ShippedXamlHost.LoadAppResources();
+            var style = (Style)resources[typeof(ToolTip)];
+            object Setting(DependencyProperty property) => style.Setters.OfType<Setter>().Single(setter => setter.Property == property).Value;
+            text.FontSize = (double)Setting(Control.FontSizeProperty);
+            text.FontWeight = (FontWeight)Setting(Control.FontWeightProperty);
+            text.SetResourceReference(TextBlock.ForegroundProperty, "AppTooltipForegroundBrush");
+            var chrome = new Border
+            {
+                MaxWidth = (double)Setting(FrameworkElement.MaxWidthProperty),
+                Padding = (Thickness)Setting(Control.PaddingProperty),
+                BorderThickness = (Thickness)Setting(Control.BorderThicknessProperty),
+                CornerRadius = new CornerRadius(8),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Child = text
+            };
+            chrome.SetResourceReference(Border.BackgroundProperty, "AppTooltipBackgroundBrush");
+            chrome.SetResourceReference(Border.BorderBrushProperty, "AppTooltipBorderBrush");
+            var host = new Border { Child = chrome, Padding = new Thickness(12), UseLayoutRounding = true };
+            host.Resources.MergedDictionaries.Add(resources);
+            host.SetResourceReference(Border.BackgroundProperty, "AppBackgroundBrush");
+            host.SetValue(System.Windows.Documents.TextElement.FontFamilyProperty, new FontFamily("Segoe UI"));
+            host.Measure(new Size(1000, 1000));
+            host.Arrange(new Rect(host.DesiredSize));
+            host.UpdateLayout();
+            Assert.Equal(400, chrome.MaxWidth);
+            Assert.True(chrome.ActualWidth <= 400.5, $"The tooltip is {chrome.ActualWidth}px wide.");
+            Assert.True(text.ActualHeight > 3 * text.FontSize * 1.2, "The explanation did not wrap.");
+            Assert.True(text.DesiredSize.Width <= text.ActualWidth + 0.5, "The explanation is clipped.");
+            if (ShippedXamlHost.CaptureDirectory is { } directory)
+                ShippedXamlHost.Render(host, Path.Combine(directory, "after-library-profile-tooltip.png"), 1.25);
+        });
+    }
+
+    [Fact]
     public void OriginalLibraryPresentationIsRestored()
     {
         ShippedXamlHost.RunSta(() =>

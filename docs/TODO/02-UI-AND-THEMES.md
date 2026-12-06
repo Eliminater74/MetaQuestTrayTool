@@ -120,6 +120,10 @@ Design constraints: keep the OTT-style shell and the Pure Black / Dark / Light p
   `meta:<id>`), so corrected names keep them. One inventory (`PcvrGameLibrary`) serves the desktop window and the
   SteamVR dashboard. The sidebar entry was removed because it duplicated the window; the window opens from
   **Game Settings** and **Advanced**.
+- **Profile box (2026-12-06, owner-approved):** The association list shows saved personal profiles only. The owner
+  expected the profile editor's 19 built-in presets there (3 templates and 16 game presets); a read-only check found
+  their 3 saved profiles intact. The box's tooltip now says what it lists and where the presets are, wraps inside the
+  400 px tooltip style, and shows while the box is disabled.
 - **Desktop Steam launch (restored 2026-12-06, owner-approved):** The original library launched any Steam game with
   `steam://run`; `d8446d5` limited Launch to verified SteamVR titles. A Steam title without a verified VR launch mode
   (`PcvrLaunchProviders.IsDesktopSteamTitle`) launches again with `steam://run/<id>`, through the same
@@ -127,7 +131,7 @@ Design constraints: keep the OTT-style shell and the Pure Black / Dark / Light p
   start) instead of the original shell execute, which could start Steam elevated from an elevated tray. It is refused
   while a managed session or restoration is pending, re-reads Steam's VR list before dispatch, and is not a game
   session (no session profile, power plan or history).
-- **Tests:** `PcvrLaunchProviderTests` (desktop run request, VR titles never use it, revalidation, fail-closed
+- **Tests:** `LibraryWindowLayoutTests.ProfileBoxSaysItListsSavedProfilesAndWhereTheBuiltInPresetsAre`, `PcvrLaunchProviderTests` (desktop run request, VR titles never use it, revalidation, fail-closed
   client checks, canonical app IDs), `GameLibraryRegressionTests`, `LibraryWindowLayoutTests` (shipped XAML rendered with fixture art at
   720×581, 820×681, 820×761 and 1100×900; six whole games at the default size), `VisualEvidenceCaptureTests`
   (original `0c55a6f`, `76e26e1` and corrected renders).
