@@ -40,7 +40,13 @@ public partial class BridgeControlWindow : Window
             [BridgeControlText.PreventDashOff] = (PreventDashOffButton, "Let Meta launch Oculus Dash again (asks first).")
         };
         _timer = new DispatcherTimer { Interval = BridgeReconnectPolicy.ConnectedInterval };
-        _timer.Tick += async (_, _) => await RefreshAsync(manual: false);
+        _timer.Tick += async (_, _) =>
+        {
+            if (MetaQuestTrayTool.Bridge.Security.InstallerActivity.UpgradeInProgress)
+                Close();
+            else
+                await RefreshAsync(manual: false);
+        };
         Loaded += async (_, _) =>
         {
             ClientText.Text = BridgeControlText.DescribeClient(_client.Self, Environment.ProcessId);

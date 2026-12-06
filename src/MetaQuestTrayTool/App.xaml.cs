@@ -4,6 +4,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading;
 using System.Windows;
+using MetaQuestTrayTool.Bridge.Security;
 using MetaQuestTrayTool.Models;
 using MetaQuestTrayTool.Services;
 using MetaQuestTrayTool.Services.Bridge;
@@ -28,6 +29,7 @@ public partial class App : System.Windows.Application
     private bool _isBridgeClient;
     private Mutex? _bridgeClientMutex;
     private bool _allowExitCleanup;
+    private bool _exitForInstaller;
 
     /// <summary>
     /// Set when this copy hands over to another copy before any service has started (UAC hand-over, SEC-013 step-down).
@@ -180,6 +182,11 @@ public partial class App : System.Windows.Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (InstallerActivity.UpgradeInProgress)
+        {
+            Shutdown();
+            return;
+        }
 
         if (SessionHelperHost.IsHelperProcess(e.Args))
         {
@@ -226,7 +233,7 @@ public partial class App : System.Windows.Application
         // after a crash. It is not a second tray instance and should not block startup.
         SessionHelperClient.RequestQuit();
         _allowExitCleanup = true;
-        SessionEnding += (_, _) => RequestUserExit(UserExitSource.WindowsSession);
+        SessionEnding += OnSessionEnding;
         ArmShowShellListener();
 
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
@@ -601,10 +608,37 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var first = _userExit.TryBegin(source, Shutdown);
+        var first = _userExit.TryBegin(source, () =>
+        {
+            _exitForInstaller |= source is UserExitSource.Installer or UserExitSource.Updater;
+            Shutdown();
+        });
         Log.Info(first
             ? "Exit requested from " + source + "."
             : "Duplicate exit ignored from " + source + ".");
+    }
+
+    private void OnSessionEnding(object? sender, SessionEndingCancelEventArgs e)
+    {
+        if (!InstallerActivity.UpgradeInProgress)
+        {
+            RequestUserExit(UserExitSource.WindowsSession);
+            return;
+        }
+
+        // Keep Windows from ending the process while the ordinary exit sequence drains on the Dispatcher.
+        // Setup waits on the verified tray process handle, even when Restart Manager reports a veto.
+        e.Cancel = true;
+        if (IsShuttingDown)
+            return;
+        if (!Updates.TryPrepareInstallerShutdown(out var reason))
+        {
+            Log.Info("Setup exit deferred: " + reason);
+            return;
+        }
+
+        IsShuttingDown = true;
+        _ = Dispatcher.BeginInvoke(new Action(() => RequestUserExit(UserExitSource.Installer)));
     }
 
     public void TrayNotify(string title, string message) => _tray?.Notify(title, message);
@@ -796,7 +830,11 @@ public partial class App : System.Windows.Application
         // start spends ~4 s in the session-helper step (two 2 s connect attempts while no helper exists yet).
         var watchdog = new ShutdownWatchdog(
             message => Log.Warn(message),
-            () => System.Diagnostics.Process.GetCurrentProcess().Kill(),
+            () =>
+            {
+                if (!_exitForInstaller)
+                    System.Diagnostics.Process.GetCurrentProcess().Kill();
+            },
             logSlowStep: message => Log.Info(message));
 
         // 1. Block new automatic work before restoring anything: no SteamVR arming, recovery or stops, no session
@@ -870,6 +908,19 @@ public partial class App : System.Windows.Application
         // Session watchers were stopped first, so stopping OVRService does not fire exit toasts / audio restore races.
         _headsetWatcher?.Dispose();
         _audioWatcher?.Dispose();
+        if (_exitForInstaller)
+        {
+            watchdog.Step("release bundled ADB for Setup", TimeSpan.FromSeconds(15));
+            try
+            {
+                Log.Info(Adb.KillServerForUpdate());
+                Log.Info(Adb.WaitUntilProcessesExit(TimeSpan.FromSeconds(8)));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+            {
+                Log.Warn("Could not release the bundled ADB file for Setup: " + ex.Message);
+            }
+        }
         HotKeys.Dispose();
         Voice.Dispose();
         ExperimentalMsfsVr.Dispose();
@@ -899,7 +950,7 @@ public partial class App : System.Windows.Application
         var meta = _metaExit.Run(
             new MetaLinkExitRequest
             {
-                StopMetaOnExit = Settings.Current.Service.StopServiceWhenToolExits,
+                StopMetaOnExit = !_exitForInstaller && Settings.Current.Service.StopServiceWhenToolExits,
                 ClientExecutable = client,
                 RuntimeServerExecutable = server
             },

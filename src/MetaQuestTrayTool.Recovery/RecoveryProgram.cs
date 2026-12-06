@@ -13,6 +13,9 @@ internal static class RecoveryProgram
     [STAThread]
     internal static int Main(string[] args)
     {
+        if (InstallerActivity.UpgradeInProgress)
+            return 1;
+
         using var session = TryConnect(args);
         if (session is null)
         {

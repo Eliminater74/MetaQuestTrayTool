@@ -11,8 +11,8 @@ public sealed record UpdateInstallContext
 }
 
 /// <summary>
-/// Installing an update closes the tray (it restores session overrides on the way out) and runs Setup, which
-/// closes every adb.exe. That must never happen in the middle of a PCVR session or a profiled game, whether the
+/// Installing an update closes the tray (it restores session overrides on the way out). That must never
+/// happen in the middle of a PCVR session or a profiled game, whether the
 /// check was scheduled or the user clicked Check now. A blocked update is offered again once the session ends.
 /// The guard never stops or restarts OVRService or SteamVR.
 /// </summary>
@@ -24,8 +24,8 @@ public static class UpdateInstallGuard
         if (context.PcvrSessionActive)
         {
             var session = string.IsNullOrWhiteSpace(context.SessionDescription) ? "a PCVR session" : context.SessionDescription;
-            reason = $"A PCVR session is active ({session}). Installing now would close Meta Quest Tray Tool and every "
-                     + "adb.exe in the middle of it, so the update was not installed. Check for updates again after the session ends.";
+            reason = $"A PCVR session is active ({session}). The update was not installed because Setup would close "
+                     + "Meta Quest Tray Tool during the session. Check for updates again after the session ends.";
             return false;
         }
 

@@ -208,6 +208,9 @@ internal sealed class RecoveryCenterLauncher
 
     internal void Open(Window owner)
     {
+        if (_app.IsShuttingDown || InstallerActivity.UpgradeInProgress)
+            return;
+
         if (_lease is not null)
         {
             _module.Focus();

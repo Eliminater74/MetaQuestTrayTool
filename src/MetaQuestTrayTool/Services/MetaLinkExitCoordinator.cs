@@ -197,6 +197,7 @@ public static class UserExitSource
     public const string MainWindow = "main window";
     public const string QuickControl = "quick control";
     public const string Updater = "updater";
+    public const string Installer = "installer";
     public const string WindowsSession = "windows session";
 }
 

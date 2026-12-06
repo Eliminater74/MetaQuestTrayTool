@@ -9,6 +9,9 @@ internal static class Program
 {
     private static int Main()
     {
+        if (InstallerActivity.UpgradeInProgress)
+            return 1;
+
         try
         {
             using var single = new Mutex(true, @"Local\MetaQuestTrayTool.Overlay", out var ownsCompanion);

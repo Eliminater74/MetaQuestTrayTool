@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
+using MetaQuestTrayTool.Bridge.Security;
 using MetaQuestTrayTool.Services.Recovery;
 
 namespace MetaQuestTrayTool.Recovery;
@@ -327,6 +328,13 @@ public partial class RecoveryWindow : Window
     {
         if (_work is not null || _closing || _hostLifetime.IsCancellationRequested)
             return;
+
+        using var recoveryWork = InstallerActivity.TryBeginRecoveryWork();
+        if (recoveryWork is null)
+        {
+            Status.Text = "Wait for Meta Quest Tray Tool Setup to finish.";
+            return;
+        }
 
         using var work = CancellationTokenSource.CreateLinkedTokenSource(_hostLifetime);
         _work = work;

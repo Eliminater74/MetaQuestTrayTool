@@ -278,6 +278,19 @@ internal sealed class PcvrGameLibrary
         return null;
     }
 
+    internal bool FinishRestorationForInstaller()
+    {
+        if (!HasPendingRecovery)
+            return true;
+        if (Active || (_transaction.PendingProcess is null && _transaction.PendingLaunchSince is { } since
+                && DateTimeOffset.UtcNow - since < TimeSpan.FromMinutes(2)))
+            return false;
+
+        var result = _transaction.Recover(CanRestorePowerPlan);
+        _app.Log.Info("Power-plan restoration before Setup: " + result.Message);
+        return !result.RecoveryPending;
+    }
+
     private bool CanRestorePowerPlan()
     {
         var fresh = ObserveProcesses(includeLegacy: false);

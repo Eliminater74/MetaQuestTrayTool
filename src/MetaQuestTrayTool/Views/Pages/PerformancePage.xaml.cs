@@ -344,6 +344,9 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
 
     internal string StartDashboard()
     {
+        if (App.Instance.IsShuttingDown || MetaQuestTrayTool.Bridge.Security.InstallerActivity.UpgradeInProgress)
+            return "Wait for Meta Quest Tray Tool Setup to finish.";
+
         if (IsDashboardRunning)
             return "PureFusion VR is running. Open its Desktop page in SteamVR.";
         if (_overlay is not null)

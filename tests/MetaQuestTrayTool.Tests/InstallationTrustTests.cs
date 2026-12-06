@@ -496,7 +496,9 @@ public sealed class InstallationTrustTests
         Assert.True(stepDown < app.IndexOf("Log.Info(Bridge.Start());", StringComparison.Ordinal));
         Assert.Contains("\"--restart --no-elevate \" + StartupRegistrationService.SteppedDownArgument", app);
         Assert.Contains("if (_handingOver)", app);
-        var handOverExit = app[app.IndexOf("if (_handingOver)", StringComparison.Ordinal)..app.IndexOf("IsShuttingDown = true;", StringComparison.Ordinal)];
+        var handOverStart = app.IndexOf("if (_handingOver)", StringComparison.Ordinal);
+        var fullShutdownStart = app.IndexOf("IsShuttingDown = true;", handOverStart, StringComparison.Ordinal);
+        var handOverExit = app[handOverStart..fullShutdownStart];
         Assert.DoesNotContain("_metaExit", handOverExit);
         Assert.DoesNotContain("Power.", handOverExit);
         Assert.Contains("ReleaseMutex", handOverExit);

@@ -275,7 +275,7 @@ public sealed class UpdateService
     {
         var context = new UpdateInstallContext
         {
-            GameProfileActive = _app.IsGameProfileActive,
+            GameProfileActive = _app.IsGameProfileActive || _app.GameSessions.Active,
             GameProfileName = _app.ActiveProfileName
         };
         try
@@ -293,6 +293,28 @@ public sealed class UpdateService
             _app.Log.Warn("Update install guard could not read the PCVR session state: " + ex.Message);
             return context with { PcvrSessionActive = true, SessionDescription = "session state unknown" };
         }
+    }
+
+    internal bool TryPrepareInstallerShutdown(out string reason) =>
+        TryPrepareInstallerShutdown(GatherInstallContext(), MetaQuestTrayTool.Bridge.Security.InstallerActivity.RecoveryInProgress,
+            _app.Oculus.IsMutationInProgress, _app.GameSessions.FinishRestorationForInstaller, out reason);
+
+    internal static bool TryPrepareInstallerShutdown(UpdateInstallContext context, bool recoveryBusy, bool serviceBusy,
+        Func<bool> finishRestoration, out string reason)
+    {
+        if (!UpdateInstallGuard.CanInstallNow(context, out reason))
+            return false;
+        if (recoveryBusy || serviceBusy)
+        {
+            reason = "A Recovery Center or Meta service operation is still running.";
+            return false;
+        }
+        if (!finishRestoration())
+        {
+            reason = "A Windows power-plan restoration still needs to finish safely.";
+            return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -316,7 +338,9 @@ public sealed class UpdateService
             throw new InvalidOperationException(notEligible);
         }
 
-        if (!UpdateInstallGuard.CanInstallNow(sessionState ?? GatherInstallContext(), out var blocked))
+        if (!TryPrepareInstallerShutdown(sessionState ?? GatherInstallContext(),
+                MetaQuestTrayTool.Bridge.Security.InstallerActivity.RecoveryInProgress, _app.Oculus.IsMutationInProgress,
+                _app.GameSessions.FinishRestorationForInstaller, out var blocked))
         {
             SetInstallStatus("Install deferred: " + blocked);
             throw new InvalidOperationException(blocked);
