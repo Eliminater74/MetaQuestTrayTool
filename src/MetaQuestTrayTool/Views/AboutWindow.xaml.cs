@@ -11,8 +11,7 @@ public partial class AboutWindow : Window
         TitleText.Text = AppInfo.ProductName;
         AuthorText.Text = $"By {AppInfo.Author}";
         var build = Services.Updates.InstalledBuild.Current;
-        VersionText.Text = $"Version {build.Label} · {build.ChannelName}"
-                           + (build.IsDevelopmentBuild ? $"\nDevelopment build ({build.BuildMetadata}) — not an official release" : string.Empty)
+        VersionText.Text = build.Describe()
                            + $"\nUpdate channel: {Models.ReleaseChannels.DisplayName(App.Instance.Settings.Current.Tray.SelectedUpdateChannel)}";
         DonateBlurbText.Text = AppInfo.DonateBlurb;
     }

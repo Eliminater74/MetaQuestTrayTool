@@ -50,14 +50,18 @@ public sealed class InstalledBuild
     /// <summary>True for any build that is not an official release build (it has build metadata).</summary>
     public bool IsDevelopmentBuild => BuildMetadata is not null;
 
+    public bool IsPrivateCandidate => BuildMetadata?.StartsWith("private.", StringComparison.Ordinal) == true;
+
     public string ChannelName => Channel is { } channel ? ReleaseChannels.DisplayName(channel) : "Unrecognized";
+
+    public string BuildLabel => IsPrivateCandidate ? "private testing build" : "development build";
 
     /// <summary>One line for the UI, logs and support bundles, e.g. "v1.2.2 Stable" or "v1.2.2 Stable · development build (dev)".</summary>
     public string Describe()
     {
         var text = $"v{Label} {ChannelName}";
         return IsDevelopmentBuild
-            ? text + $" · development build ({BuildMetadata}), not an official release"
+            ? text + $" · {BuildLabel} ({BuildMetadata}), not an official release"
             : text;
     }
 

@@ -223,6 +223,21 @@ public class ReleaseChannelEligibilityTests
     }
 
     [Fact]
+    public void APrivateCandidateCanOnlyBeReplacedByAStrictlyNewerEligibleRelease()
+    {
+        var build = Installed("1.3.0-experimental.1+private.345ed8e");
+        ReleaseVersion.TryParse("1.3.0-experimental.1", out var same);
+        ReleaseVersion.TryParse("1.2.2", out var older);
+        ReleaseVersion.TryParse("1.3.0-experimental.2", out var later);
+        Assert.True(build.IsPrivateCandidate);
+        Assert.Contains("private testing build", UpdateChannelPresenter.InstalledText(build));
+        Assert.False(UpdateSelector.MayInstall(build, ReleaseChannel.Experimental, same, out _));
+        Assert.False(UpdateSelector.MayInstall(build, ReleaseChannel.Experimental, older, out _));
+        Assert.False(UpdateSelector.MayInstall(build, ReleaseChannel.Stable, later, out _));
+        Assert.True(UpdateSelector.MayInstall(build, ReleaseChannel.Experimental, later, out _));
+    }
+
+    [Fact]
     public void TheDowngradeExplanationSaysNothingIsDowngraded()
     {
         ReleaseVersion.TryParse("1.2.2", out var stable);

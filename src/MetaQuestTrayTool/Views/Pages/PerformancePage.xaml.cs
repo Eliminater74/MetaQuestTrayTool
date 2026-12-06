@@ -331,19 +331,20 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
 
     private void Overlay_Click(object sender, RoutedEventArgs e)
     {
-        if (_overlay is not null)
+        if (IsDashboardRunning)
         {
             StopDashboard();
-            SummaryText.Text = "PureFusion VR stopped.";
             return;
         }
 
         StartDashboard();
     }
 
+    internal bool IsDashboardRunning => _overlay is not null && OverlayProcessHost.IsRunning;
+
     internal string StartDashboard()
     {
-        if (_overlay is not null && OverlayProcessHost.IsRunning)
+        if (IsDashboardRunning)
             return "PureFusion VR is running. Open its Desktop page in SteamVR.";
         if (_overlay is not null)
             StopDashboard();
@@ -426,7 +427,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         };
     }
 
-    private void StopDashboard()
+    internal void StopDashboard()
     {
         DesktopViewing.Leave();
         _dashboardTelemetry?.Dispose();
@@ -443,6 +444,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
 
         _framesTimer.Stop();
         OverlayButton.Content = "Start PureFusion VR";
+        SummaryText.Text = "PureFusion VR stopped.";
         ShowSteamVrTiming();
     }
 

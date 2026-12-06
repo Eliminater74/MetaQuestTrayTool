@@ -35,8 +35,12 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="4,0,10,0">
       <DockPanel Margin="0,0,0,10" LastChildFill="True">
-        <Button DockPanel.Dock="Right" Content="Start PureFusion VR" Click="Companion_Click"
-                Style="{StaticResource WorkspaceButton}" Margin="8,0,0,0" VerticalAlignment="Top"/>
+        <StackPanel DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Top">
+          <Button x:Name="StartCompanionButton" Content="Start PureFusion VR" Click="StartCompanion_Click"
+                  Style="{StaticResource WorkspaceButton}"/>
+          <Button x:Name="StopCompanionButton" Content="Stop PureFusion VR" Click="StopCompanion_Click"
+                  Style="{StaticResource WorkspaceButton}" Visibility="Collapsed"/>
+        </StackPanel>
         <StackPanel>
           <TextBlock Text="VR workspace" FontSize="20" FontWeight="SemiBold"/>
           <TextBlock x:Name="ConnectionText" TextWrapping="Wrap" Margin="0,3,0,0"

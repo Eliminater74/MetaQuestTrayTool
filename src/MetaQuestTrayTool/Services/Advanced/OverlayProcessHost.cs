@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
+using System.Reflection;
 
 namespace MetaQuestTrayTool.Services;
 
@@ -47,6 +48,21 @@ public static class OverlayProcessHost
         }
     }
 
+    internal static string? CheckCompanion(string executable, string? hostBuild)
+    {
+        try
+        {
+            return !string.IsNullOrWhiteSpace(hostBuild)
+                && string.Equals(FileVersionInfo.GetVersionInfo(executable).ProductVersion, hostBuild, StringComparison.Ordinal)
+                ? null
+                : "The PureFusion VR companion is from a different or unrecognized build. Reinstall the matching package.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            return "The PureFusion VR companion build could not be verified. Reinstall the matching package.";
+        }
+    }
+
     public static string TryStart(string token, Action? onExited = null)
     {
         if (string.IsNullOrWhiteSpace(token) || token.Any(char.IsWhiteSpace))
@@ -57,8 +73,11 @@ public static class OverlayProcessHost
         var executable = FindExecutable();
         if (executable is null)
         {
-            return "Overlay companion executable was not found. The tray process did not load OpenVR.";
+            return "The PureFusion VR companion is missing. Reinstall the matching package.";
         }
+        var hostBuild = typeof(OverlayProcessHost).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (CheckCompanion(executable, hostBuild) is { } mismatch)
+            return mismatch;
 
         lock (Gate)
         {

@@ -6,6 +6,17 @@ namespace MetaQuestTrayTool.Tests;
 public class OverlayCompanionTests
 {
     [Fact]
+    public void PackagedOverlayMustMatchTheFullHostBuildIdentity()
+    {
+        var executable = OverlayProcessHost.FindExecutable();
+        Assert.NotNull(executable);
+        var version = System.Diagnostics.FileVersionInfo.GetVersionInfo(executable).ProductVersion;
+        Assert.False(string.IsNullOrWhiteSpace(version));
+        Assert.Null(OverlayProcessHost.CheckCompanion(executable, version));
+        Assert.Contains("different or unrecognized build", OverlayProcessHost.CheckCompanion(executable, version + ".stale"));
+    }
+
+    [Fact]
     public void TrayAssemblyDoesNotReferenceTheOverlayOrOpenVr()
     {
         var names = typeof(OverlayProcessHost).Assembly.GetReferencedAssemblies().Select(assembly => assembly.Name).ToList();

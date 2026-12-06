@@ -10,7 +10,7 @@ public static class UpdateChannelPresenter
         ArgumentNullException.ThrowIfNull(installed);
         var text = $"Installed version: v{installed.Label} · {installed.ChannelName}";
         return installed.IsDevelopmentBuild
-            ? text + $" · development build ({installed.BuildMetadata}), not an official release"
+            ? text + $" · {installed.BuildLabel} ({installed.BuildMetadata}), not an official release"
             : text;
     }
 

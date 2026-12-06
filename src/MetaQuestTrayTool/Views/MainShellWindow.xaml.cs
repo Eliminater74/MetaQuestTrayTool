@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using MetaQuestTrayTool.Services;
+using MetaQuestTrayTool.Services.Updates;
 using MetaQuestTrayTool.Views.Pages;
 
 namespace MetaQuestTrayTool.Views;
@@ -27,7 +28,9 @@ public partial class MainShellWindow : Window
     {
         InitializeComponent();
         AuthorText.Text = $"By {AppInfo.Author}";
-        VersionText.Text = $"v{App.GetVersion()}";
+        var build = InstalledBuild.Current;
+        VersionText.Text = build.IsPrivateCandidate ? $"v{build.Label} · Private" : $"v{build.Label}";
+        VersionText.ToolTip = build.Describe();
         ApplyAltTabPreference();
         NavStatus.IsChecked = true;
         Closed += (_, _) => CancelOwnedSessions();
@@ -107,7 +110,7 @@ public partial class MainShellWindow : Window
             "Link" => _linkPage,
             "Headset" => _headsetPage,
             "Performance" => _performancePage,
-            "VrDesktop" => _desktopPage ??= new(_performancePage.DesktopViewing, _performancePage.StartDashboard),
+            "VrDesktop" => _desktopPage ??= new(_performancePage),
             "Info" => _infoPage,
             "VrTools" => _vrToolsPage,
             "Game" => _gamePage,
@@ -155,6 +158,9 @@ public partial class MainShellWindow : Window
 
     private void OpenRecoveryCenter_Click(object sender, RoutedEventArgs e) =>
         App.Instance.RecoveryCenter.Open(this);
+
+    private void OpenGameLibrary_Click(object sender, RoutedEventArgs e) =>
+        new LibraryPickerWindow { Owner = this }.ShowDialog();
 
     private void About_Click(object sender, RoutedEventArgs e)
     {

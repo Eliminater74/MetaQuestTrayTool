@@ -17,7 +17,7 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
     private static readonly bool CaptureSupported = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362);
 
     private readonly DesktopWorkspaceHost _viewing;
-    private readonly Func<string> _startCompanion;
+    private readonly PerformancePage _dashboard;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private DesktopWorkspaceSnapshot? _snapshot;
     private DesktopWorkspaceOptions? _loadedOptions;
@@ -31,10 +31,10 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
     private bool _working;
     private PanelPreview[] _preview = [];
 
-    internal VrDesktopPage(DesktopWorkspaceHost viewing, Func<string> startCompanion)
+    internal VrDesktopPage(PerformancePage dashboard)
     {
-        _viewing = viewing;
-        _startCompanion = startCompanion;
+        _dashboard = dashboard;
+        _viewing = dashboard.DesktopViewing;
         InitializeComponent();
 
         _timer.Tick += (_, _) => Refresh();
@@ -161,9 +161,16 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         }
     }
 
-    private void Companion_Click(object sender, RoutedEventArgs e)
+    private void StartCompanion_Click(object sender, RoutedEventArgs e)
     {
-        _message = _startCompanion();
+        _message = _dashboard.StartDashboard();
+        Refresh();
+    }
+
+    private void StopCompanion_Click(object sender, RoutedEventArgs e)
+    {
+        _dashboard.StopDashboard();
+        _message = "PureFusion VR stopped.";
         Refresh();
     }
 
@@ -289,7 +296,11 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         if (_snapshot is not { } snapshot)
             return;
 
+        var running = _dashboard.IsDashboardRunning;
+        StartCompanionButton.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
+        StopCompanionButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         ConnectionText.Text = !CaptureSupported ? "Desktop capture requires Windows 10 version 1903 or later."
+            : !running ? "Start PureFusion VR, then open its Desktop page in SteamVR."
             : !_ready ? "Open Desktop in the PureFusion VR dashboard to start viewing."
             : "Desktop is open in SteamVR. Add a window or monitor to start viewing.";
 

@@ -104,16 +104,21 @@
             <RadioButton x:Name="NavHeadset" Content="Headset" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="Headset"
                          ToolTip="ADB tweaks for your trusted Quest. Props do not survive reboot — apply on connect."/>
-            <Button Content="Update Recovery Center…" Style="{StaticResource GhostButtonStyle}"
-                    HorizontalContentAlignment="Left" Margin="0,2,0,2" Click="OpenRecoveryCenter_Click"/>
             <RadioButton x:Name="NavPerformance" Content="Performance" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="Performance"
-                         ToolTip="Advisory performance samples, PC GPU history, and bottleneck notes. Does not change settings."/>
+                         ToolTip="Start or stop the PureFusion VR dashboard and view performance telemetry."/>
+            <Button Content="PCVR Game Library…" Style="{StaticResource GhostButtonStyle}"
+                    HorizontalContentAlignment="Left" Margin="0,2,0,2" Click="OpenGameLibrary_Click"
+                    ToolTip="Browse your installed Steam and Meta games, favorites, and launch profiles."/>
+            <RadioButton x:Name="NavDesktop" Content="VR Desktop" Style="{StaticResource NavButtonStyle}"
+                         GroupName="ShellNav" Checked="Nav_Checked" Tag="VrDesktop"
+                         ToolTip="View a window or monitor in SteamVR and manage saved workspaces."/>
             <RadioButton x:Name="NavVrTools" Content="VR Tools" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="VrTools"
                          ToolTip="Curated links to Revive, Advanced Settings, overlays, wireless PCVR, and more."/>
-            <RadioButton x:Name="NavDesktop" Content="VR Desktop" Style="{StaticResource NavButtonStyle}"
-                         GroupName="ShellNav" Checked="Nav_Checked" Tag="VrDesktop"/>
+            <Button Content="Update Recovery Center…" Style="{StaticResource GhostButtonStyle}"
+                    HorizontalContentAlignment="Left" Margin="0,2,0,2" Click="OpenRecoveryCenter_Click"
+                    ToolTip="Review Meta Horizon Link update diagnostics and recovery history."/>
             <RadioButton x:Name="NavInfo" Content="Info" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="Info"
                          ToolTip="Full diagnostics report, PCVR Ready checklist, and copy/export helpers."/>
@@ -129,10 +134,6 @@
       </Grid.RowDefinitions>
 
       <DockPanel Grid.Row="0" Margin="24,16,24,0">
-        <TextBlock DockPanel.Dock="Right"
-                   Text="Modern OTT-style shell"
-                   Foreground="{DynamicResource AppMutedBrush}"
-                   VerticalAlignment="Center"/>
         <TextBlock x:Name="PageHeaderText"
                    FontSize="16"
                    FontWeight="SemiBold"
