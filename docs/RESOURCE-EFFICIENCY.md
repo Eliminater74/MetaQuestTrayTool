@@ -213,14 +213,28 @@ still costs a sample from the shared watcher. Measure CPU, memory, wake-ups, and
 this implementation as evidence that the resource targets are met. See [PFVR-024](TODO/PUREFUSION-VR/TESTING-AND-HARDWARE-ACCEPTANCE.md)
 and [HW-037](research/HARDWARE-ACCEPTANCE.md#hw-037--module-lifecycle-and-idle-resources-p2).
 
-The VR desktop foundation models caller-pulled frames after explicit opt-in and disposes its capture session on hide
-or cancellation. It has only synthetic providers at this milestone, so it contributes no live capture cost to the tray.
-
 A December 5 host fixture loaded the desktop WPF library and laid out 200 synthetic entries without starting the
 tray, Steam, or a headset session. First construction and layout took 235 ms. Including 120 re-layouts, the fixture
 used 250 ms of process CPU and its working set moved from 49.2 to 76.8 MiB. These measurements describe the
 isolated WPF fixture. The installed tray, SteamVR dashboard, and active PCVR resource targets still require HW-037
 and PFVR-024 evidence.
+
+### VR Desktop Phase 1
+
+Windows Graphics Capture and D3D11 live in the existing unelevated companion. One visible grant owns a
+two-frame WGC pool, reusable intermediate and presentation textures, and a graphics context. Captured pixels stay
+on the GPU. The page caps acquisition and presentation, drops superseded frames and releases the session,
+its textures and the floating overlay on teardown. The tray status timer reads memory only while its page is
+visible. This path uses the existing dashboard process, pipe and telemetry service.
+
+On 2026-12-05, 10,000 hidden-player ticks allocated zero bytes on their test thread and created no capture
+resources. In an unelevated native generated-window fixture on Windows 11 build 26320, the Low preset
+composited 11.5 FPS over 2.5 seconds. The test process used 16.2% of one logical CPU and grew by 5.09 MiB
+of private bytes over that sample. The window animation, WPF and test runner were in the same process.
+Nominal capture and presentation texture data was about 4 MiB. The fixture verified texture reuse and release.
+These readings cover Windows capture plus Direct3D composition, with SteamVR and a headset absent.
+Measure installed idle and loaded gameplay, actual GPU allocations, VR presentation and headset end-to-end
+latency under PFVR-024/HW-037. [Method and presets](VR-DESKTOP.md#quality-and-measurement)
 
 ## Module lifecycle
 

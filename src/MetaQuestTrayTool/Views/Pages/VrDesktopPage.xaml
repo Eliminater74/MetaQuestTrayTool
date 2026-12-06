@@ -1,0 +1,51 @@
+<UserControl x:Class="MetaQuestTrayTool.Views.Pages.VrDesktopPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="20">
+      <TextBlock Text="View one Windows application in SteamVR" FontSize="19" FontWeight="SemiBold"
+                 TextWrapping="Wrap" Margin="0,0,0,8"/>
+      <TextBlock Text="Open PureFusion VR → Desktop in your headset. Choose a window here, select it, then start viewing."
+                 Foreground="{DynamicResource AppMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+      <WrapPanel Margin="0,0,0,8">
+        <Button x:Name="CompanionButton" Content="Start PureFusion VR" Click="Companion_Click"
+                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
+        <Button x:Name="RefreshButton" Content="Refresh Window List" Click="Refresh_Click"
+                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
+        <Button x:Name="SelectButton" Content="Select Window" Click="Select_Click" IsEnabled="False"
+                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
+      </WrapPanel>
+      <ListView x:Name="WindowsList" Height="238" SelectionMode="Single" SelectionChanged="Window_Changed"
+                AutomationProperties.Name="Available application windows">
+        <ListView.View>
+          <GridView>
+            <GridViewColumn Header="Application" Width="124" DisplayMemberBinding="{Binding Application}"/>
+            <GridViewColumn Header="Window title" Width="275" DisplayMemberBinding="{Binding Title}"/>
+            <GridViewColumn Header="Capture eligibility" Width="166" DisplayMemberBinding="{Binding Eligibility}"/>
+          </GridView>
+        </ListView.View>
+      </ListView>
+      <TextBlock x:Name="SelectionText" Text="Selected window: none" TextWrapping="Wrap"
+                 Foreground="{DynamicResource AppMutedBrush}" Margin="0,8,0,10"/>
+      <WrapPanel Margin="0,0,0,8">
+        <TextBlock Text="Viewing quality" VerticalAlignment="Center" Margin="0,0,8,6"/>
+        <ComboBox x:Name="QualityBox" SelectedIndex="1" MinWidth="176" Margin="0,0,8,6"
+                  AutomationProperties.Name="Viewing quality">
+          <ComboBoxItem Content="Low · up to 12 FPS"/>
+          <ComboBoxItem Content="Balanced · up to 20 FPS"/>
+          <ComboBoxItem Content="High · up to 30 FPS"/>
+        </ComboBox>
+        <Button x:Name="StartButton" Content="Start Viewing" Click="Start_Click" IsEnabled="False"
+                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
+        <Button x:Name="StopButton" Content="Stop Viewing" Click="Stop_Click" IsEnabled="False"
+                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
+      </WrapPanel>
+      <TextBlock x:Name="StatusText" Text="Capture is idle." TextWrapping="Wrap" FontWeight="SemiBold"
+                 AutomationProperties.LiveSetting="Polite" Margin="0,0,0,4"/>
+      <TextBlock x:Name="MetricsText" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" Margin="0,0,0,10"/>
+      <TextBlock x:Name="NoticeText" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" Margin="0,0,0,10"/>
+      <TextBlock Text="Viewing stays local. Windows can mark the captured window with a border. Leaving Desktop in SteamVR stops capture. Stop viewing before entering credentials in the selected app. High quality uses more GPU resources."
+                 TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}"/>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

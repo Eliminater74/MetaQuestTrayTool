@@ -19,6 +19,7 @@
 | [INSTALLATION-SECURITY.md](INSTALLATION-SECURITY.md) | **Installation security** (SEC-013, Experimental): the tray runs elevated only from an administrator-only folder; audit, per-user and development builds, migration, limits, HW-036 |
 | [RESOURCE-EFFICIENCY.md](RESOURCE-EFFICIENCY.md) | **Resource efficiency and modular architecture** — permanent rules, audit and measured baseline, targets, measurement procedure, module lifecycle, companion processes, shared telemetry, resource profiles, HW-037 |
 | [PCVR-GAME-LIBRARY.md](PCVR-GAME-LIBRARY.md) | **PCVR Game Library (Experimental)** — desktop and SteamVR controls, provider availability, game profiles, session ownership and recovery |
+| [VR-DESKTOP.md](VR-DESKTOP.md) | **VR Desktop Phase 1 (Experimental)** · single-window Windows capture, SteamVR presentation, privacy and acceptance |
 | [TODO/PUREFUSION-VR/AI-INTEGRATION.md](TODO/PUREFUSION-VR/AI-INTEGRATION.md) | Future optional BYOK AI (planning only, nothing implemented) |
 | [TODO/PUREFUSION-VR/HEADSET-RESOURCE-OPTIMIZATION.md](TODO/PUREFUSION-VR/HEADSET-RESOURCE-OPTIMIZATION.md) | Future Headset Resource Analyzer and PCVR Resource Optimization Mode (planning only) |
 | [RELEASE-CHANNELS.md](RELEASE-CHANNELS.md) | **Release channels** — Stable / Beta / Experimental, version and tag rules, version ordering, GitHub Latest, eligibility |

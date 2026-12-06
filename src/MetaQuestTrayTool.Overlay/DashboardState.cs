@@ -3,7 +3,7 @@ using MetaQuestTrayTool.Bridge.Dashboard;
 
 namespace MetaQuestTrayTool.Overlay;
 
-public enum DashboardPage { Home, Performance, QuickSettings, System, GameLibrary }
+public enum DashboardPage { Home, Performance, QuickSettings, System, GameLibrary, Desktop }
 
 public enum DashboardControl
 {
@@ -11,7 +11,7 @@ public enum DashboardControl
     GameLibrary, LibraryAll, LibraryFavorites, LibraryRecent, LibraryGame1, LibraryGame2, LibraryGame3, LibraryGame4,
     LibraryPrevious, LibraryNext, LibraryBack, LibraryLaunch, LibraryFavorite, LibraryProfiles, LibraryClearProfile,
     LibraryProfile1, LibraryProfile2, LibraryProfile3, LibraryProfile4, LibraryProfilePrevious, LibraryProfileNext,
-    LibraryConfirmPrimary, LibraryConfirmSecondary, LibraryCancelLaunch
+    LibraryConfirmPrimary, LibraryConfirmSecondary, LibraryCancelLaunch, Desktop, DesktopSmaller, DesktopLarger, DesktopStop, DesktopFloat
 }
 
 public enum DashboardInputKind { Move, Down, Up, Scroll, Leave, Disconnect, Reset }
@@ -31,10 +31,16 @@ public static class DashboardLayout
     public const int Height = 480;
 
     internal static readonly DashboardControl[] Navigation =
-        [DashboardControl.Home, DashboardControl.Performance, DashboardControl.QuickSettings, DashboardControl.System, DashboardControl.GameLibrary];
+        [DashboardControl.Home, DashboardControl.Performance, DashboardControl.QuickSettings, DashboardControl.System,
+            DashboardControl.GameLibrary, DashboardControl.Desktop];
 
     internal static readonly DashboardControl[] Settings =
         [DashboardControl.PcMetrics, DashboardControl.PointerHighlights, DashboardControl.Brightness, DashboardControl.CancelBenchmark];
+
+    internal static readonly DashboardControl[] DesktopControls =
+        [DashboardControl.DesktopSmaller, DashboardControl.DesktopLarger, DashboardControl.DesktopStop, DashboardControl.DesktopFloat];
+
+    internal static readonly DesktopRect DesktopPanel = new(228, 155, 504, 232);
 
     public static DashboardRect Bounds(DashboardControl control) => control switch
     {
@@ -43,6 +49,11 @@ public static class DashboardLayout
         DashboardControl.QuickSettings => new(24, 236, 184, 46),
         DashboardControl.System => new(24, 291, 184, 46),
         DashboardControl.GameLibrary => new(24, 346, 184, 46),
+        DashboardControl.Desktop => new(24, 401, 184, 43),
+        DashboardControl.DesktopSmaller => new(228, 392, 86, 35),
+        DashboardControl.DesktopLarger => new(320, 392, 90, 35),
+        DashboardControl.DesktopStop => new(552, 392, 180, 35),
+        DashboardControl.DesktopFloat => new(325, 114, 98, 34),
         DashboardControl.PcMetrics => new(234, 130, 510, 47),
         DashboardControl.PointerHighlights => new(234, 189, 510, 47),
         DashboardControl.Brightness => new(234, 248, 510, 47),
@@ -79,6 +90,7 @@ public sealed class DashboardState
         public uint Device;
         public DashboardControl Hover;
         public DashboardControl Pressed;
+        public (float X, float Y)? DesktopHover;
     }
 
     public bool Active { get; private set; }
@@ -90,6 +102,29 @@ public sealed class DashboardState
     public Guid? BenchmarkId { get; private set; }
     public DashboardLibraryState Library { get; } = new();
     public long Revision { get; private set; }
+    internal DesktopCaptureState DesktopStatus { get; private set; }
+    internal int DesktopWidth { get; private set; }
+    internal int DesktopHeight { get; private set; }
+    internal int DesktopScale { get; private set; } = 100;
+    internal bool DesktopReady { get; private set; }
+    internal DesktopRect DesktopImage => DesktopGeometry.Fit(DashboardLayout.DesktopPanel, DesktopWidth, DesktopHeight, DesktopScale / 100.0);
+    internal (float X, float Y)? DesktopHover
+    {
+        get
+        {
+            if (!PointerHighlights || !Active || Page != DashboardPage.Desktop || DesktopStatus != DesktopCaptureState.Viewing)
+                return null;
+            foreach (var pointer in _pointers)
+                if (pointer.DesktopHover is { } hit)
+                    return hit;
+            return null;
+        }
+    }
+    internal bool CanStopDesktop => DesktopStatus is DesktopCaptureState.Starting or DesktopCaptureState.Waiting or DesktopCaptureState.Viewing;
+    internal bool DesktopStopRequested { get; private set; }
+    internal bool DesktopLeft { get; private set; }
+    internal bool DesktopFloating { get; private set; }
+    internal bool DesktopFloatAvailable { get; private set; } = true;
 
     public DashboardDemand Demand => !Active ? DashboardDemand.Hidden : Page switch
     {
@@ -98,6 +133,7 @@ public sealed class DashboardState
         DashboardPage.QuickSettings => DashboardDemand.QuickSettings,
         DashboardPage.System => DashboardDemand.System,
         DashboardPage.GameLibrary => DashboardDemand.Library,
+        DashboardPage.Desktop => DashboardDemand.Desktop,
         _ => DashboardDemand.Hidden
     };
 
@@ -108,7 +144,10 @@ public sealed class DashboardState
 
         Active = active;
         if (!active)
+        {
             Library.Reset();
+            DesktopLeft = true;
+        }
         ResetPointers();
         Revision++;
     }
@@ -129,6 +168,51 @@ public sealed class DashboardState
     }
 
     public bool IsHovered(DashboardControl control) => _pointers.Any(pointer => pointer.Hover == control);
+
+    internal void SetDesktop(DesktopReport report, bool ready)
+    {
+        if (DesktopStatus != report.State || DesktopWidth != report.SourceWidth || DesktopHeight != report.SourceHeight)
+        {
+            DesktopStatus = report.State;
+            DesktopWidth = report.SourceWidth;
+            DesktopHeight = report.SourceHeight;
+            if (!CanStopDesktop)
+                DesktopFloating = false;
+            ResetPointers();
+            Revision++;
+        }
+        if (DesktopReady != ready)
+        {
+            DesktopReady = ready;
+            Revision++;
+        }
+    }
+
+    internal DesktopPoint? MapDesktopPointer(float x, float y) => Active
+        && Page == DashboardPage.Desktop && DesktopStatus == DesktopCaptureState.Viewing
+        ? DesktopGeometry.Map(DesktopImage, x, y, DesktopWidth, DesktopHeight) : null;
+
+    internal bool TakeDesktopStop()
+    {
+        var requested = DesktopStopRequested;
+        DesktopStopRequested = false;
+        return requested;
+    }
+
+    internal bool TakeDesktopLeave()
+    {
+        var left = DesktopLeft;
+        DesktopLeft = false;
+        return left;
+    }
+
+    internal void RejectDesktopFloat()
+    {
+        DesktopFloating = false;
+        DesktopFloatAvailable = false;
+        ResetPointers();
+        Revision++;
+    }
 
     public void SetLibrary(DashboardLibrarySnapshot? snapshot)
     {
@@ -184,6 +268,10 @@ public sealed class DashboardState
         }
 
         var hit = HitTest(input.X, input.Y);
+        if (Page == DashboardPage.Desktop && DesktopStatus == DesktopCaptureState.Viewing)
+        {
+            pointer.DesktopHover = MapDesktopPointer(input.X, input.Y) is not null ? (input.X, input.Y) : null;
+        }
         if (pointer.Hover != hit)
         {
             pointer.Hover = hit;
@@ -239,6 +327,14 @@ public sealed class DashboardState
                     return control;
             }
         }
+        if (Page == DashboardPage.Desktop)
+        {
+            foreach (var control in DashboardLayout.DesktopControls)
+                if ((control != DashboardControl.DesktopStop || CanStopDesktop)
+                    && (control != DashboardControl.DesktopFloat || DesktopFloatAvailable && DesktopStatus == DesktopCaptureState.Viewing)
+                    && DashboardLayout.Bounds(control).Contains(x, y))
+                    return control;
+        }
 
         return Page == DashboardPage.Performance && DashboardLayout.Bounds(DashboardControl.More).Contains(x, y)
             ? DashboardControl.More : DashboardControl.None;
@@ -262,6 +358,24 @@ public sealed class DashboardState
                 break;
             case DashboardControl.GameLibrary:
                 Navigate(DashboardPage.GameLibrary);
+                break;
+            case DashboardControl.Desktop:
+                Navigate(DashboardPage.Desktop);
+                break;
+            case DashboardControl.DesktopSmaller:
+            case DashboardControl.DesktopLarger:
+                DesktopScale = Math.Clamp(DesktopScale + (control == DashboardControl.DesktopLarger ? 25 : -25), 50, 100);
+                ResetPointers();
+                Revision++;
+                break;
+            case DashboardControl.DesktopStop:
+                DesktopStopRequested = true;
+                ResetPointers();
+                break;
+            case DashboardControl.DesktopFloat:
+                DesktopFloating = !DesktopFloating;
+                ResetPointers();
+                Revision++;
                 break;
             case DashboardControl.PcMetrics:
                 LivePcMetrics = !LivePcMetrics;
@@ -294,6 +408,11 @@ public sealed class DashboardState
             return;
         if (Page == DashboardPage.GameLibrary)
             Library.Reset();
+        if (Page == DashboardPage.Desktop)
+        {
+            DesktopLeft = true;
+            DesktopFloating = false;
+        }
 
         Page = page;
         ShowFrameDetails = false;

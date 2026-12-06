@@ -112,6 +112,8 @@
             <RadioButton x:Name="NavVrTools" Content="VR Tools" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="VrTools"
                          ToolTip="Curated links to Revive, Advanced Settings, overlays, wireless PCVR, and more."/>
+            <RadioButton x:Name="NavDesktop" Content="VR Desktop" Style="{StaticResource NavButtonStyle}"
+                         GroupName="ShellNav" Checked="Nav_Checked" Tag="VrDesktop"/>
             <RadioButton x:Name="NavInfo" Content="Info" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="Info"
                          ToolTip="Full diagnostics report, PCVR Ready checklist, and copy/export helpers."/>

@@ -19,6 +19,9 @@ an account, pays a fee or submits an application.
   issued game/profile identities. Steam launch uses the verified normal-user Valve client. Meta launching remains
   unavailable through the library. The game profile transaction accepts only an installed Windows scheme and
   compares before restoring the recorded plan. [Security controls](../../SECURITY.md#performance-overlay)
+- **Desktop Phase 1 implementation:** Single-window grants belong to a visible dashboard visit. The unelevated
+  companion verifies the target and respects OS capture protections. Capture has no privileged or input
+  command route. [Desktop privacy boundary](../../VR-DESKTOP.md#privacy-and-follow-on-scope)
 - **Dependencies:** SEC-xxx items in [18-SECURITY-AND-RELIABILITY.md](../18-SECURITY-AND-RELIABILITY.md).
 - **Acceptance:** threat model per milestone; security review before each public module.
 
@@ -33,6 +36,8 @@ an account, pays a fee or submits an application.
 - **Known licences (verified 2026-11-28, see RESEARCH-SOURCES):** OpenVR SDK BSD-3-Clause; OpenXR SDK Apache-2.0;
   ALVR MIT; Quest3-Pyrowave MIT; Revive MIT; OculusKiller Unlicense (archived); Desktop+ GPL-3.0;
   OpenComposite GPL-3.0+; Monado BSL-1.0 core; PresentMon MIT; AMD AMF MIT-style with codec notice; Intel libvpl MIT.
+- **Desktop Phase 1 dependencies:** The companion packages MIT-licensed Vortice and SharpGen bindings with
+  the overlay notices. Windows supplies WGC, DXGI and the Direct3D runtime. Vortice stays out of the tray and bridge.
 - **Acceptance:** a third-party notices file per installer; licence check in CI before a module ships.
 
 ### PFVR-022 · Distribution channel research

@@ -45,3 +45,7 @@
 - **Priority / Status:** P4 · PLANNED
 - **Description:** Live FPS and frame timing (TEL-008), headset and controller battery, streaming bitrate when a provider exposes it, profile and audio quick controls, screenshot and benchmark controls, wrist-mounted mode. Every value keeps its provenance label.
 - **Phase 1:** Frame interval and compositor counters plus cancellation of an existing desktop PC benchmark are wired. The broader content and controls remain open under OVL-003 and the [PureFusion VR roadmap](PUREFUSION-VR/MASTER-ROADMAP.md).
+- **VR Desktop Phase 1:** The same companion submits one GPU-composited, explicitly authorized window in the
+  active Desktop tab. Float uses a view-only OpenVR handle owned by the active dashboard. Docked hover, scale,
+  Stop Viewing and cleanup use the existing dashboard renderer and controller lifecycle. Physical
+  presentation, focus, teardown and resource checks stay under OVL-001 and PFVR-024. [VR Desktop](../VR-DESKTOP.md)

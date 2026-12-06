@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using MetaQuestTrayTool.Bridge.Dashboard;
 using MetaQuestTrayTool.Models;
 using MetaQuestTrayTool.Services;
+using MetaQuestTrayTool.Services.VrDesktop;
 
 namespace MetaQuestTrayTool.Views.Pages;
 
@@ -25,6 +26,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
     private int _headsetFlight;
     private bool _loading = true;
     private OverlayIpcServer? _overlay;
+    internal DesktopViewingHost DesktopViewing { get; } = new();
     private DashboardTelemetry? _dashboardTelemetry;
     private volatile bool _desktopTimingVisible;
     private string _overlaySnapshot = "no-sample";
@@ -336,6 +338,16 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
             return;
         }
 
+        StartDashboard();
+    }
+
+    internal string StartDashboard()
+    {
+        if (_overlay is not null && OverlayProcessHost.IsRunning)
+            return "PureFusion VR is running. Open its Desktop page in SteamVR.";
+        if (_overlay is not null)
+            StopDashboard();
+
         var app = App.Instance;
         var server = _overlay = new OverlayIpcServer();
         var telemetry = _dashboardTelemetry = new DashboardTelemetry(app.Telemetry);
@@ -351,7 +363,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
                 });
             }, library: app.GameSessions.ReadDashboardLibrary,
             libraryCommand: app.GameSessions.HandleDashboardLibrary,
-            observeSteamScene: app.GameSessions.ObserveSteamScene);
+            observeSteamScene: app.GameSessions.ObserveSteamScene, desktop: DesktopViewing);
         var companion = OverlayProcessHost.TryStart(server.Token, () =>
         {
             telemetry.Dispose();
@@ -374,6 +386,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
         }
 
         SummaryText.Text = companion;
+        return companion;
     }
 
     private DashboardSnapshot ReadDashboard(App app, DashboardTelemetry telemetry, DashboardDemand demand)
@@ -415,6 +428,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
 
     private void StopDashboard()
     {
+        DesktopViewing.Leave();
         _dashboardTelemetry?.Dispose();
         _dashboardTelemetry = null;
         var server = _overlay;

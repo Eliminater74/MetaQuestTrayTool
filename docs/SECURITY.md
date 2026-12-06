@@ -87,6 +87,13 @@ entitlement stay with the store. The library grants no new privileged bridge ope
 power plan is the only reversible setting under this session path. Game plan writes and recovery run with the
 unelevated tray and accept installed power scheme GUIDs. See [PCVR Game Library](PCVR-GAME-LIBRARY.md).
 
+VR Desktop adds a versioned, bounded heartbeat to the same authenticated pipe. The tray grants capture only
+after the user explicitly selects and starts a window while the headset's Desktop page is active. The companion
+validates the handle and process identity against the current unelevated user and session, checks the input
+desktop and applies the OS capture rules. The grant expires on hidden, disconnected or replaced visits. The pipe
+contains no titles, file paths, captured content or input commands. DWM metadata queries resolve from System32
+in the tray. SEC-013 and SEC-015 hardware gates remain open. [VR Desktop](VR-DESKTOP.md)
+
 ## Device and process actions
 
 Custom ADB commands require a classified VR headset and, by default, explicit trust for that

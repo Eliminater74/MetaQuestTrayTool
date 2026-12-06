@@ -93,6 +93,7 @@ public sealed partial class DashboardSurface : IDisposable
             DashboardPage.QuickSettings => DashboardControl.QuickSettings,
             DashboardPage.System => DashboardControl.System,
             DashboardPage.GameLibrary => DashboardControl.GameLibrary,
+            DashboardPage.Desktop => DashboardControl.Desktop,
             _ => DashboardControl.None
         };
         foreach (var control in DashboardLayout.Navigation)
@@ -135,12 +136,56 @@ public sealed partial class DashboardSurface : IDisposable
             case DashboardPage.GameLibrary:
                 DrawLibrary(canvas, state, view, tile);
                 break;
+            case DashboardPage.Desktop:
+                DrawDesktop(canvas, state, tile);
+                break;
         }
 
         var footer = !view.InputAvailable ? "STEAMVR POINTER INPUT UNAVAILABLE"
+            : state.Page == DashboardPage.Desktop ? "VIEW ONLY / LEAVING DESKTOP STOPS CAPTURE"
             : state.Page == DashboardPage.GameLibrary && state.Library.Snapshot?.Session?.CanReturn == true
                 ? "RETURN TO GAME WITH THE STEAMVR DASHBOARD BUTTON" : "CLOSE WITH THE STEAMVR DASHBOARD BUTTON";
         canvas.Text(24, 450, footer, Muted);
+    }
+
+    private static void DrawDesktop(OverlaySurface canvas, DashboardState state, uint tile)
+    {
+        var status = state.DesktopStatus switch
+        {
+            DesktopCaptureState.Viewing => $"LIVE  {state.DesktopWidth} X {state.DesktopHeight}",
+            DesktopCaptureState.Waiting or DesktopCaptureState.Starting => "WAITING FOR WINDOW",
+            DesktopCaptureState.Closed => "SOURCE CLOSED",
+            DesktopCaptureState.Minimized => "SOURCE MINIMIZED",
+            DesktopCaptureState.Restricted => "SOURCE RESTRICTED",
+            DesktopCaptureState.GraphicsChanged => "GRAPHICS CHANGED",
+            DesktopCaptureState.Unsupported => "CAPTURE UNAVAILABLE",
+            DesktopCaptureState.TooLarge => "SOURCE TOO LARGE",
+            DesktopCaptureState.Failed => "CAPTURE FAILED",
+            DesktopCaptureState.Disconnected => "TRAY DISCONNECTED",
+            DesktopCaptureState.Stopped => "VIEWING STOPPED",
+            _ => "READY FOR A WINDOW"
+        };
+        canvas.Text(232, 124, "DESKTOP", Ink, 2);
+        canvas.Text(429, 124, status, state.DesktopStatus == DesktopCaptureState.Viewing ? Accent : Muted, 2, 299);
+        canvas.Fill(228, 155, 504, 232, 0xff14100e);
+        if (state.DesktopStatus == DesktopCaptureState.Viewing)
+        {
+            if (state.DesktopFloatAvailable)
+                DrawButton(canvas, state, DashboardControl.DesktopFloat, state.DesktopFloating ? "DOCK" : "FLOAT", tile);
+            if (state.DesktopFloating)
+                canvas.Text(247, 251, "WINDOW IN FLOATING PANEL", Muted);
+        }
+        else
+        {
+            canvas.Text(247, 251, state.DesktopStatus == DesktopCaptureState.Waiting ? "WAITING FOR A FRESH FRAME"
+                : state.DesktopReady ? "SELECT A WINDOW IN THE TRAY APP" : "WAITING FOR THE TRAY APP", Muted, 2, 465);
+            canvas.Text(247, 277, "USE VR DESKTOP / START VIEWING", Muted, 1);
+        }
+        DrawButton(canvas, state, DashboardControl.DesktopSmaller, "SMALLER", tile);
+        DrawButton(canvas, state, DashboardControl.DesktopLarger, "LARGER", tile);
+        canvas.Text(425, 404, state.DesktopScale.ToString(CultureInfo.InvariantCulture) + "%", Muted, 2);
+        if (state.CanStopDesktop)
+            DrawButton(canvas, state, DashboardControl.DesktopStop, "STOP VIEWING", tile);
     }
 
     private static void DrawPerformance(OverlaySurface canvas, DashboardState state, DashboardView view, uint tile)

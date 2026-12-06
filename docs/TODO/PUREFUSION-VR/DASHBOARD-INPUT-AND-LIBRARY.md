@@ -35,7 +35,7 @@ during Steam Link sessions).
   titles, profile selection, launch confirmation and session status. The existing SteamVR laser and focus rules
   apply. Launch waits on the provider, and cancel is offered during preparation. SteamVR's dashboard close control
   returns controller interaction to the current game. See [PCVR Game Library](../../PCVR-GAME-LIBRARY.md).
-- **Future pages:** Desktop Interaction, Headset Optimization and PureFusion Link remain on their roadmap items.
+- **Desktop:** Phase 1 adds the view-only Desktop page. Application input, Headset Optimization and PureFusion Link remain on their roadmap items.
 - **Motivation:** The first place a third-party dashboard can live today is OpenVR: dashboard overlays are a
   documented, public mechanism (Official/Source: `IVROverlay::CreateDashboardOverlay`, up to 128 overlays,
   `IsDashboardVisible`).
@@ -123,13 +123,17 @@ during Steam Link sessions).
   running session the user did not ask to stop. **Hardware:** PFVR-024.
 
 ### PFVR-013 · VR desktop and productivity modules (Milestone 8)
-- **Priority / Status:** P4 · IN PROGRESS · contracts and synthetic fixtures implemented locally.
+- **Priority / Status:** P4 · IN PROGRESS · Phase 1 implemented locally, native desktop fixture passed, physical acceptance open.
 - **Delivered foundation:** Display and window enumeration contracts, selection and capture consent, pull-based
   frames, focused pointer mapping with revocable authorization, and cleanup on hide or cancellation. Candidate
   selection filters unknown and restricted surfaces. Three synthetic fixtures exercise selection, mapping,
   authorization and cleanup.
-- **Remaining:** Windows capture backend, dashboard wiring, practical secure/protected-content checks,
-  controller event delivery, and hardware/resource acceptance.
+- **Phase 1 implementation:** Single-window Windows Graphics Capture, tray selection and revocable consent, Direct3D
+  presentation in the existing SteamVR dashboard and optional floating view, presets, view-only hover, and
+  visible-only lifecycle. The generated native fixture exercised protected-target rejection, GPU pixels,
+  texture reuse, resize, minimize and closure. [Architecture and evidence](../../VR-DESKTOP.md)
+- **Remaining:** Physical docked and floating presentation, mixed-DPI and multi-GPU tests, in-game resource
+  measurements, controller application input with separate authorization and release, and later monitor and panel support.
 - **Requirements:** on-demand capture (Windows Graphics Capture per window; DXGI Desktop Duplication per monitor);
   GPU-resident textures shared with the renderer, no CPU copies; floating, movable, resizable windows; multiple
   monitors; virtual keyboard with two-handed input; audio mixer (per-app volume via Windows audio sessions).

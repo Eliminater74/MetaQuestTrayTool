@@ -4,8 +4,6 @@ internal enum DesktopTargetKind { Display, Window }
 internal enum DesktopTargetAccess { Unknown, UserDesktop, Restricted }
 
 internal sealed record DesktopTarget(Guid Id, DesktopTargetKind Kind, string Label, DesktopTargetAccess Access);
-internal readonly record struct DesktopRect(double X, double Y, double Width, double Height);
-internal readonly record struct DesktopPoint(int X, int Y);
 internal sealed record DesktopFrame(int Width, int Height, ReadOnlyMemory<byte> Bgra);
 
 internal interface IDesktopTargets
@@ -88,15 +86,8 @@ internal sealed class DesktopInteraction(IDesktopTargets targets, IDesktopCaptur
     {
         if (!hasFocus || _captureStop?.IsCancellationRequested == true)
             _pointerGrant = null;
-        if (_pointerGrant != grant || _session is null || pixelWidth <= 0 || pixelHeight <= 0
-            || !double.IsFinite(imageBounds.Width) || !double.IsFinite(imageBounds.Height)
-            || imageBounds.Width <= 0 || imageBounds.Height <= 0)
-            return null;
-        var u = (x - imageBounds.X) / imageBounds.Width;
-        var v = (y - imageBounds.Y) / imageBounds.Height;
-        if (!(u >= 0 && u < 1 && v >= 0 && v < 1))
-            return null;
-        return new((int)(u * pixelWidth), (int)(v * pixelHeight));
+        return _pointerGrant == grant && _session is not null
+            ? DesktopGeometry.Map(imageBounds, x, y, pixelWidth, pixelHeight) : null;
     }
 
     public void Stop()

@@ -7,6 +7,7 @@ using System.Security.Principal;
 using System.Text;
 using MetaQuestTrayTool.Bridge.Dashboard;
 using MetaQuestTrayTool.Bridge.Security;
+using MetaQuestTrayTool.Services.VrDesktop;
 
 namespace MetaQuestTrayTool.Services;
 
@@ -17,7 +18,7 @@ public static class OverlayCommands
     public static string Handle(string? line, Func<string>? snapshot = null, string? expectedToken = null,
         Action<SteamVrFrameBatch>? frames = null, Func<DashboardDemand, DashboardSnapshot>? dashboard = null,
         Action<Guid>? cancelDashboardBenchmark = null, DashboardLibraryAccess? library = null,
-        Action<DashboardSteamScene?, DashboardSteamSceneState>? observeSteamScene = null)
+        Action<DashboardSteamScene?, DashboardSteamSceneState>? observeSteamScene = null, DesktopViewingHost? desktop = null)
     {
         if (string.IsNullOrWhiteSpace(line) || line.Length > MaxLineLength || line.Contains('\n') || line.Contains('\r') || line.Contains('\0'))
         {
@@ -46,8 +47,17 @@ public static class OverlayCommands
             return library?.TryDispatch(libraryCommand) == true ? "OK dashboard library action accepted" : "ERR dashboard library action rejected";
 
         var hasScene = DashboardWire.TryReadStatusScene(command, out var status, out var scene, out var sceneState);
+        if (DashboardWire.ReadDesktopRequest(status) is { } viewing)
+        {
+            library?.Clear();
+            if (hasScene)
+                observeSteamScene?.Invoke(scene, sceneState);
+            return dashboard is null || desktop is null ? "ERR VR Desktop unavailable"
+                : DashboardWire.WriteReply(dashboard(DashboardDemand.Desktop) with { Desktop = desktop.Observe(viewing) });
+        }
         if (DashboardWire.ReadLibraryRequest(status) is { } query)
         {
+            desktop?.Leave();
             if (hasScene)
                 observeSteamScene?.Invoke(scene, sceneState);
             return dashboard is null || library is null ? "ERR dashboard library not available"
@@ -57,6 +67,7 @@ public static class OverlayCommands
         if (DashboardWire.ReadRequest(status) is { } demand && demand != DashboardDemand.Library)
         {
             library?.Clear();
+            desktop?.Leave();
             if (hasScene)
                 observeSteamScene?.Invoke(scene, sceneState);
             return dashboard is null ? "ERR dashboard not available" : DashboardWire.WriteReply(dashboard(demand));
@@ -201,6 +212,7 @@ public sealed class OverlayIpcServer : IDisposable
     private Action<Guid>? _cancelDashboardBenchmark;
     private DashboardLibraryAccess? _library;
     private Action<DashboardSteamScene?, DashboardSteamSceneState>? _observeSteamScene;
+    private DesktopViewingHost? _desktop;
     private string _token = string.Empty;
     private long _rejected;
 
@@ -230,7 +242,7 @@ public sealed class OverlayIpcServer : IDisposable
     public void Start(Func<string> snapshot, Action<string>? command = null, Action<SteamVrFrameBatch>? frames = null,
         Func<DashboardDemand, DashboardSnapshot>? dashboard = null, Action<Guid>? cancelDashboardBenchmark = null,
         Func<DashboardLibraryQuery, DashboardLibrarySnapshot>? library = null, Func<DashboardLibraryCommand, bool>? libraryCommand = null,
-        Action<DashboardSteamScene?, DashboardSteamSceneState>? observeSteamScene = null)
+        Action<DashboardSteamScene?, DashboardSteamSceneState>? observeSteamScene = null, DesktopViewingHost? desktop = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         Stop();
@@ -241,6 +253,7 @@ public sealed class OverlayIpcServer : IDisposable
         _cancelDashboardBenchmark = cancelDashboardBenchmark;
         _library = library is not null && libraryCommand is not null ? new(library, libraryCommand) : null;
         _observeSteamScene = observeSteamScene;
+        _desktop = desktop;
         _token = OverlayCommands.CreateToken();
         _cancel = new CancellationTokenSource();
         IsRunning = true;
@@ -274,6 +287,8 @@ public sealed class OverlayIpcServer : IDisposable
         _cancelDashboardBenchmark = null;
         _library = null;
         _observeSteamScene = null;
+        _desktop?.Leave();
+        _desktop = null;
     }
 
     public void Dispose() => Stop();
@@ -357,7 +372,7 @@ public sealed class OverlayIpcServer : IDisposable
         else
         {
             response = OverlayCommands.Handle(line, _snapshot, _token, _frames, _dashboard, _cancelDashboardBenchmark,
-                _library, _observeSteamScene);
+                _library, _observeSteamScene, _desktop);
             if (response.StartsWith("OK benchmark-stop", StringComparison.OrdinalIgnoreCase))
             {
                 _command?.Invoke("benchmark-stop");

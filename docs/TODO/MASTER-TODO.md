@@ -284,7 +284,9 @@ The PFVR items are tracked separately from the summary above. The dashboard and 
 PFVR-006 and PFVR-007 are implemented locally with physical acceptance open. PFVR-004 now has a shared installed
 inventory and both library surfaces. PFVR-005 has conditional Steam launch, session monitoring and an opt-in
 reversible Windows power plan. Meta launching, broader settings, and physical acceptance remain on these items.
-PFVR-013 has internal selection, frame, pointer-authorization and cleanup contracts with synthetic fixtures.
+PFVR-013 Phase 1 implements opt-in, single-window Windows Graphics Capture and SteamVR Desktop presentation on
+local Experimental. Native Windows capture and Direct3D composition passed a generated-window fixture. Physical
+headset presentation and resource acceptance remain open under PFVR-024 and OVL-001.
 See [PCVR Game Library and game sessions](../PCVR-GAME-LIBRARY.md).
 
 ## Recommended next stage
@@ -295,6 +297,7 @@ See [PCVR Game Library and game sessions](../PCVR-GAME-LIBRARY.md).
 2a. `v1.3.0-experimental.1`, the first Experimental release, is published (prerelease; Latest stays v1.2.2). REL-014 (the release-workflow fix on `beta` and `main`) was completed on 2026-11-30. Next: HW-033 with real installs; `v1.3.0-experimental.2` will be the first Experimental-to-Experimental update test.
 2b. 2026-11-30: SEC-013 (installation security), the module lifecycle and shared telemetry foundation (RES-004, RES-005) and the resource-efficiency architecture are on `experimental` with automated tests. SEC-015 source is on GitHub `main` (PR #38, `e9a47c1`) and the SEC-013 path checks are already on GitHub `experimental` (`5ba7e18`). The 2026-12-04 beta and experimental carry commits were local and not pushed. No published installer contains the hotfix, and the real-PC check has not been run.
 2c. 2026-12-05: PureFusion VR dashboard Phase 1 proceeded locally on `experimental` after the owner deferred Recovery Center installed-system acceptance, HW-036 and HW-037. Those items remain release gates where applicable. Track physical dashboard and controller acceptance separately under OVL-001 / HW-014 and TEL-008 / HW-017. Versioning, promotion and release require owner authorization.
-2d. 2026-12-05: The shared PCVR library and the Steam launch and restoration slice advanced PFVR-004 and PFVR-005 on local `experimental`. Use the PFVR-024 checklist for installed Steam and headset evidence. The PFVR-013 foundation is in place. Its next development slice is an opt-in, single-window Windows capture backend and a visible-only dashboard proof of concept.
+2d. 2026-12-05: The shared PCVR library and the Steam launch and restoration slice advanced PFVR-004 and PFVR-005 on local `experimental`. Use the PFVR-024 checklist for installed Steam and headset evidence. The PFVR-013 foundation is in place.
+2e. 2026-12-05: PFVR-013 Desktop Phase 1 added a native capture backend, tray authorization and visible-only dashboard presentation. Keep the existing deferrals in place. The next implementation slice is separately authorized focus and cancel/release behavior for controller-driven application input. [VR Desktop](../VR-DESKTOP.md)
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).
 

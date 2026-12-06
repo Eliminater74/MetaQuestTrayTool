@@ -360,6 +360,22 @@ runtime versions, headset and connection, tray and Steam token state, game statu
 The [PFVR-024 roadmap](../TODO/PUREFUSION-VR/TESTING-AND-HARDWARE-ACCEPTANCE.md) tracks broader provider coverage
 and desktop interaction. [Session architecture and limitations](../PCVR-GAME-LIBRARY.md)
 
+## PureFusion VR Desktop acceptance
+
+**Physical and installed-system execution deferred.** Native evidence uses one generated WPF window and
+a hardware D3D11 device on an unelevated Windows desktop. Complete these checks on an authorized test system
+after the owner resumes physical acceptance. The OVL-001/HW-014, TEL-008/HW-017 and HW-037 requirements still apply.
+
+| Area | Check |
+| --- | --- |
+| Authorization and privacy | Use a generated test window with nonsensitive content. Check eligible and protected fixtures, the Windows capture indicator, explicit select and start, and no surprise capture at startup or on reopening Desktop. Check that a secure input desktop and Windows credential surfaces stay excluded. |
+| Presentation | Verify the docked image and floating placement, visibility, scaling and colors in a headset. Use landscape and portrait fixtures with mixed DPI, resize while viewing and compare pixels at the letterbox boundaries. Exercise multiple graphics adapters and display configuration changes. |
+| Controllers | Check lasers, hover, scale, stop, back and focus handoff with the controllers disconnecting mid-action. No app input should be generated. |
+| Teardown | Stop from each surface. Hide the floating panel, switch pages, close the dashboard, minimize and close the source, exit the tray, and restart SteamVR. Check for immediate stale-image removal and no automatic reauthorization. |
+| Resource cost | Compare hidden, docked and floating at Low, Balanced and High during an authorized test game. Record acquisition/presentation FPS, GPU time, VRAM, CPU, private bytes and game frame-time percentiles. Repeat stop/start to check for resource growth. |
+
+Monitor and multiple-window checks remain scoped to later Desktop phases. [VR Desktop](../VR-DESKTOP.md)
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

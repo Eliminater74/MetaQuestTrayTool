@@ -24,6 +24,10 @@ checklist is [19-TESTING-AND-HARDWARE-VALIDATION.md](../19-TESTING-AND-HARDWARE-
 - **Phase 2 fixtures:** provider launch and manifest validation, policy and authorization, managed and external
   session transitions, power recovery and compare-before-restore, typed dashboard actions, and shared ownership.
   Installed behavior remains pending on the [library and session checklist](../../research/HARDWARE-ACCEPTANCE.md#purefusion-vr-library-and-game-session-acceptance).
+- **VR Desktop Phase 1:** Synthetic tests cover consent, protected target policy, pipe metadata, visibility,
+  teardown, cadence and pointer input boundaries. The opt-in Windows fixture checks real WGC frames and
+  Direct3D composition using generated content. Installed SteamVR rendering, focus and game impact await
+  the [Desktop acceptance checklist](../../research/HARDWARE-ACCEPTANCE.md#purefusion-vr-desktop-acceptance).
 - **Physical acceptance (community testers, never fabricated, nothing overheated on purpose):**
 
 | Area | Rows |
@@ -33,7 +37,7 @@ checklist is [19-TESTING-AND-HARDWARE-VALIDATION.md](../19-TESTING-AND-HARDWARE-
 | Dashboard | Opens from SteamVR dashboard; hidden cost; no game input leak; accessibility options |
 | Dual controller | Both pointers hover and click independently; haptics per hand; single-pointer mode; MultiCursor behavior on SteamVR |
 | Library / launch | Meta-only title, Steam-only title, OpenXR title on each runtime; entitlement prompts left to the store |
-| Desktop | Window and monitor capture, mixed DPI, multiple monitors, capture stops when hidden |
+| Desktop | Single-window docked and floating presentation, mixed DPI, graphics changes, hidden panel and Stop. Multi-window and monitor coverage remain later-phase cases. |
 | Safety | Thermal watch still active with dashboard and Performance Mode; empty-property restore |
 | Headsets | Quest 2, Quest 3 / 3S, Quest Pro; Rift / Rift S where the runtime still supports them |
 

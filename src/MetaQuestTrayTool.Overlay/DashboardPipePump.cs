@@ -15,6 +15,8 @@ internal sealed class DashboardPipePump : IDisposable
     private readonly Task _worker;
     private DashboardDemand _demand;
     private DashboardLibraryQuery? _libraryQuery;
+    private DesktopRequest? _desktopRequest;
+    private DesktopLease? _desktopLease;
     private DashboardLibraryCommand? _libraryCommand;
     private bool _librarySending;
     private string? _libraryFeedback;
@@ -44,13 +46,32 @@ internal sealed class DashboardPipePump : IDisposable
 
     public DashboardSnapshot? Latest => Volatile.Read(ref _latest);
 
-    public void SetDemand(DashboardDemand demand, DashboardLibraryQuery? libraryQuery = null)
+    public sealed record DesktopLease(Guid Runtime, DesktopGrant? Grant, long RequestedAt)
+    {
+        public bool IsCurrent(Guid runtime, long now) =>
+            Runtime == runtime && now - RequestedAt is >= 0 and < DashboardWire.DesktopLeaseMilliseconds;
+    }
+
+    public DesktopLease? ViewingLease => Volatile.Read(ref _desktopLease);
+
+    public void SetDemand(DashboardDemand demand, DashboardLibraryQuery? libraryQuery = null, DesktopRequest? desktop = null)
     {
         lock (_gate)
         {
+            if (demand != DashboardDemand.Desktop || desktop is null)
+            {
+                desktop = null;
+                if (demand == DashboardDemand.Desktop)
+                    demand = DashboardDemand.Hidden;
+            }
+            var runtimeChanged = _desktopRequest?.Runtime != desktop?.Runtime;
+            var ended = desktop?.Report.IsTerminal == true && _desktopRequest?.Report != desktop.Report;
+            _desktopRequest = desktop;
             libraryQuery = demand == DashboardDemand.Library ? libraryQuery ?? new() : null;
-            if (_demand == demand && _libraryQuery == libraryQuery)
+            if (_demand == demand && _libraryQuery == libraryQuery && !runtimeChanged && !ended)
                 return;
+            if (runtimeChanged)
+                Volatile.Write(ref _desktopLease, null);
             _demand = demand;
             _libraryQuery = libraryQuery;
             _demandVersion++;
@@ -169,6 +190,7 @@ internal sealed class DashboardPipePump : IDisposable
             if (result.Outcome != OverlayPipeOutcome.Ok)
             {
                 Volatile.Write(ref _latest, null);
+                Volatile.Write(ref _desktopLease, null);
                 DiscardFrames();
                 if (lastProblem != result.Outcome)
                     Console.Error.WriteLine("overlay: " + result.Outcome + ": " + result.Detail);
@@ -191,6 +213,7 @@ internal sealed class DashboardPipePump : IDisposable
 
                 DashboardDemand demand;
                 DashboardLibraryQuery? query;
+                DesktopRequest? viewing;
                 DashboardSteamScene? scene;
                 DashboardSteamSceneState sceneState;
                 long version;
@@ -198,6 +221,7 @@ internal sealed class DashboardPipePump : IDisposable
                 {
                     demand = _demand;
                     query = _libraryQuery;
+                    viewing = _desktopRequest;
                     scene = _scene;
                     sceneState = _sceneState;
                     version = _demandVersion;
@@ -206,7 +230,8 @@ internal sealed class DashboardPipePump : IDisposable
                 var now = Environment.TickCount64;
                 if (version != previousVersion || now >= nextStatus)
                 {
-                    var request = query is not null ? DashboardWire.WriteLibraryRequest(query) : DashboardWire.WriteRequest(demand);
+                    var request = viewing is not null ? DashboardWire.WriteDesktopRequest(viewing)
+                        : query is not null ? DashboardWire.WriteLibraryRequest(query) : DashboardWire.WriteRequest(demand);
                     var reply = Send(DashboardWire.WriteStatusScene(request, scene, sceneState));
                     if (reply.Outcome != OverlayPipeOutcome.Ok)
                     {
@@ -221,13 +246,22 @@ internal sealed class DashboardPipePump : IDisposable
                     lock (_gate)
                     {
                         if (_demandVersion == version)
+                        {
                             Volatile.Write(ref _latest, lastStatusSnapshot);
+                            Volatile.Write(ref _desktopLease, viewing is not null && lastStatusSnapshot is not null
+                                ? new DesktopLease(viewing.Runtime, lastStatusSnapshot.Desktop, now) : null);
+                        }
                         if (lastStatusSnapshot?.CaptureDesktopFrames != true)
                             _frames.Clear();
                     }
 
                     previousVersion = version;
-                    nextStatus = Environment.TickCount64 + (demand == DashboardDemand.Hidden ? 2000 : 1000);
+                    nextStatus = Environment.TickCount64 + (demand switch
+                    {
+                        DashboardDemand.Desktop => 500,
+                        DashboardDemand.Hidden => 2000,
+                        _ => 1000
+                    });
                     continue;
                 }
 

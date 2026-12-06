@@ -18,6 +18,7 @@ public partial class MainShellWindow : Window
     private readonly QuestLinkPage _linkPage = new();
     private readonly HeadsetPage _headsetPage = new();
     private readonly PerformancePage _performancePage = new();
+    private VrDesktopPage? _desktopPage;
     private readonly InfoPage _infoPage = new();
     private readonly VrToolsPage _vrToolsPage = new();
     private bool _forceClose;
@@ -59,6 +60,7 @@ public partial class MainShellWindow : Window
             "Link" => NavLink,
             "Headset" => NavHeadset,
             "Performance" => NavPerformance,
+            "VrDesktop" => NavDesktop,
             "Info" => NavInfo,
             "VrTools" => NavVrTools,
             "Game" => NavGame,
@@ -105,6 +107,7 @@ public partial class MainShellWindow : Window
             "Link" => _linkPage,
             "Headset" => _headsetPage,
             "Performance" => _performancePage,
+            "VrDesktop" => _desktopPage ??= new(_performancePage.DesktopViewing, _performancePage.StartDashboard),
             "Info" => _infoPage,
             "VrTools" => _vrToolsPage,
             "Game" => _gamePage,
@@ -122,6 +125,7 @@ public partial class MainShellWindow : Window
             "Link" => "Quest Link",
             "Headset" => "Headset",
             "Performance" => "Performance",
+            "VrDesktop" => "VR Desktop",
             "Info" => "Info",
             "VrTools" => "VR Tools",
             "Game" => "Game Settings",

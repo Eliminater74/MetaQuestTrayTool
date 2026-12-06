@@ -10,7 +10,8 @@ public enum DashboardDemand
     PerformancePaused,
     QuickSettings,
     System,
-    Library
+    Library,
+    Desktop
 }
 
 public sealed record DashboardSnapshot(
@@ -29,7 +30,8 @@ public sealed record DashboardSnapshot(
     double? VramTotalMiB = null,
     double? MemoryUsedMiB = null,
     double? MemoryTotalMiB = null,
-    DashboardLibrarySnapshot? Library = null);
+    DashboardLibrarySnapshot? Library = null,
+    DesktopGrant? Desktop = null);
 
 /// <summary>Dashboard demand, snapshots and explicitly allowlisted actions on the authenticated overlay pipe.</summary>
 public static partial class DashboardWire
@@ -77,7 +79,8 @@ public static partial class DashboardWire
 
         try
         {
-            return JsonSerializer.Deserialize<DashboardSnapshot>(reply[Reply.Length..]);
+            var snapshot = JsonSerializer.Deserialize<DashboardSnapshot>(reply[Reply.Length..]);
+            return snapshot?.Desktop is { IsValid: false } ? null : snapshot;
         }
         catch (JsonException)
         {

@@ -23,6 +23,7 @@ internal sealed class OpenVrDashboardSession : IDisposable
     private readonly ulong _thumbnail;
     private readonly DashboardSurface _surface = new();
     private readonly Action<byte[]> _submit;
+    private readonly DesktopPlayer _desktop;
     private readonly string? _runtimeVersion;
     private readonly StringBuilder _sceneKey = new(128);
     private DashboardView _view = new();
@@ -38,6 +39,12 @@ internal sealed class OpenVrDashboardSession : IDisposable
     private bool _overlayValid = true;
     private bool _inputAvailable;
     private bool _capturePaused;
+    private Guid _desktopVisit;
+    private bool _chromeChanged;
+    private bool _desktopFramePending;
+    private OpenVrFloatingDesktop? _floating;
+    private (float X, float Y)? _lastDesktopPointer;
+    private DesktopFramePacer _desktopPresentationPacer;
 
     static OpenVrDashboardSession()
     {
@@ -53,6 +60,7 @@ internal sealed class OpenVrDashboardSession : IDisposable
         _main = main;
         _thumbnail = thumbnail;
         _submit = SubmitMain;
+        _desktop = new(OpenDesktop, ClearDesktopTexture);
         _runtimeVersion = system.GetRuntimeVersion()?.Trim();
     }
 
@@ -153,7 +161,7 @@ internal sealed class OpenVrDashboardSession : IDisposable
             return false;
 
         var wasActive = state.Active;
-        state.SetActive(_overlay.IsActiveDashboardOverlay(_main));
+        state.SetActive(_overlay.IsDashboardVisible() && _overlay.IsActiveDashboardOverlay(_main));
         if (wasActive && !state.Active)
         {
             _overlay.ClearOverlayTexture(_main);
@@ -180,7 +188,7 @@ internal sealed class OpenVrDashboardSession : IDisposable
         if (pipe.TakeLibraryFeedback() is { } feedback)
             state.SetLibraryFeedback(feedback);
         PollOverlay(state, pipe, now);
-        pipe.SetDemand(state.Demand, state.Library.Query);
+        UpdateDesktop(state, pipe, now);
 
         var showTimings = state.Active && state.Page == DashboardPage.Performance;
         UpdateTimings(pipe, now, showTimings, host?.CaptureDesktopFrames == true);
@@ -191,7 +199,7 @@ internal sealed class OpenVrDashboardSession : IDisposable
             if (now >= _textureRetryAt)
             {
                 state.SetBenchmark(state.Page == DashboardPage.QuickSettings ? host?.BenchmarkId : null);
-                _surface.Draw(state, _view, _submit);
+                RenderDashboard(state, now);
             }
         }
 
@@ -211,6 +219,9 @@ internal sealed class OpenVrDashboardSession : IDisposable
 
             if (ev.eventType == (uint)EVREventType.VREvent_TrackedDeviceDeactivated)
                 state.Apply(new(DashboardInputKind.Disconnect, 0, ev.trackedDeviceIndex));
+            else if ((EVREventType)ev.eventType is EVREventType.VREvent_Compositor_DisplayDisconnected
+                     or EVREventType.VREvent_Compositor_DisplayReconnected or EVREventType.VREvent_Compositor_DisplayModeNotSupported)
+                _desktop.Stop(DesktopCaptureState.GraphicsChanged);
         }
 
         return true;
@@ -228,13 +239,21 @@ internal sealed class OpenVrDashboardSession : IDisposable
             {
                 acceptInput = false;
                 libraryAction = null;
-                state.Apply(new(DashboardInputKind.Reset, 0, 0));
+                if (state.Active)
+                {
+                    state.SetActive(false);
+                    _surface.Dispose();
+                    _overlay.ClearOverlayTexture(_main);
+                }
             }
             else if (type == EVREventType.VREvent_ImageFailed && state.Active)
             {
+                _desktop.Stop(DesktopCaptureState.Failed);
                 _surface.Invalidate();
                 _textureRetryAt = now + 500;
             }
+            else if (type == EVREventType.VREvent_OverlayGamepadFocusLost)
+                state.Apply(new(DashboardInputKind.Reset, 0, 0));
             else if (_inputAvailable && acceptInput && OpenVrDashboardInput.TryTranslate(ev, out var input))
             {
                 if (state.Apply(input) && state.BenchmarkId is { } run)
@@ -414,12 +433,134 @@ internal sealed class OpenVrDashboardSession : IDisposable
 
     private void SubmitMain(byte[] pixels)
     {
+        if (_floating is null && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362) && _desktop.Session is WindowsDesktopSession desktop
+            && _desktop.Report.State == DesktopCaptureState.Viewing)
+        {
+            desktop.UploadChrome(pixels);
+            _chromeChanged = true;
+            return;
+        }
         var result = Submit(_main, pixels, DashboardLayout.Width, DashboardLayout.Height);
+        _chromeChanged = _floating is not null;
         if (result != EVROverlayError.None)
         {
             _overlayValid = false;
             Console.Error.WriteLine("overlay: dashboard texture submission failed: " + result);
         }
+    }
+
+    private IDesktopWindowSession OpenDesktop(DesktopWindowKey window, DesktopPreset preset)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362))
+            throw new DesktopCaptureException(DesktopCaptureState.Unsupported);
+        var adapter = -1;
+        _system.GetDXGIOutputInfo(ref adapter);
+        return WindowsDesktopSession.Open(window, preset, adapter);
+    }
+
+    private void ClearDesktopTexture()
+    {
+        _floating?.Dispose();
+        _floating = null;
+        _overlay.ClearOverlayTexture(_main);
+        _surface.Invalidate();
+        _lastDesktopPointer = null;
+        _chromeChanged = false;
+        _desktopFramePending = false;
+        _desktopPresentationPacer = default;
+    }
+
+    private void UpdateDesktop(DashboardState state, DashboardPipePump pipe, long now)
+    {
+        var stop = state.TakeDesktopStop();
+        if (state.TakeDesktopLeave())
+        {
+            _desktopVisit = Guid.Empty;
+            _desktop.Stop(DesktopCaptureState.Stopped);
+        }
+        if (!state.Active || state.Page != DashboardPage.Desktop)
+        {
+            _desktopVisit = Guid.Empty;
+            _desktop.Tick(false, null, now);
+            state.SetDesktop(default, false);
+            pipe.SetDemand(state.Demand, state.Library.Query);
+            return;
+        }
+        if (_desktopVisit == Guid.Empty)
+            _desktopVisit = Guid.NewGuid();
+
+        if (stop)
+            _desktop.Stop(DesktopCaptureState.Stopped);
+        if (_floating?.WasHidden == true)
+            _desktop.Stop(DesktopCaptureState.Stopped);
+        var lease = pipe.ViewingLease;
+        var ready = lease?.IsCurrent(_desktopVisit, Environment.TickCount64) == true;
+        if (!ready)
+            _desktop.Stop(DesktopCaptureState.Disconnected);
+        else if (!stop)
+            _desktop.Tick(true, lease!.Grant, now);
+
+        state.SetDesktop(_desktop.Report, ready);
+        pipe.SetDemand(DashboardDemand.Desktop, desktop: new(_desktopVisit, _desktop.Report));
+    }
+
+    private void RenderDashboard(DashboardState state, long now)
+    {
+        try
+        {
+            UpdateFloating(state);
+            _surface.Draw(state, _view, _submit);
+            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362) || _desktop.Session is not WindowsDesktopSession desktop
+                || _desktop.Report.State != DesktopCaptureState.Viewing)
+                return;
+
+            var pointer = _floating is null ? state.DesktopHover : null;
+            _desktopFramePending |= _desktop.FreshFrame;
+            if (now < _desktopPresentationPacer.Due || !_desktopFramePending && !_chromeChanged && _lastDesktopPointer == pointer)
+                return;
+
+            var marker = pointer is { } hit ? new DesktopPoint((int)hit.X, (int)hit.Y) : (DesktopPoint?)null;
+            var image = _floating is null ? state.DesktopImage
+                : DesktopGeometry.Fit(new(0, 0, DashboardLayout.Width, DashboardLayout.Height), state.DesktopWidth, state.DesktopHeight, 1);
+            var handle = desktop.Compose(image, marker, _floating is not null);
+            if (handle == 0)
+                throw new DesktopCaptureException(DesktopCaptureState.Failed);
+            var texture = new Texture_t { handle = handle, eType = ETextureType.DirectX, eColorSpace = EColorSpace.Gamma };
+            if (_floating is { } floating)
+            {
+                if (!floating.Submit(ref texture, state.DesktopScale))
+                {
+                    state.RejectDesktopFloat();
+                    ClearDesktopTexture();
+                    return;
+                }
+            }
+            else if (_overlay.SetOverlayTexture(_main, ref texture) != EVROverlayError.None)
+                throw new DesktopCaptureException(DesktopCaptureState.Failed);
+            _lastDesktopPointer = pointer;
+            _desktopPresentationPacer.Advance(now, desktop.FramesPerSecond);
+            _chromeChanged = false;
+            _desktopFramePending = false;
+        }
+        catch (Exception ex) when (_desktop.Session is not null && DesktopGraphicsError.Classify(ex) is { } reason)
+        {
+            _desktop.Stop(reason);
+        }
+    }
+
+    private void UpdateFloating(DashboardState state)
+    {
+        if (state.DesktopFloating && state.DesktopStatus == DesktopCaptureState.Viewing)
+        {
+            if (_floating is not null)
+                return;
+            ClearDesktopTexture();
+            _floating = OpenVrFloatingDesktop.TryCreate(_overlay);
+            if (_floating is null)
+                state.RejectDesktopFloat();
+        }
+        else if (_floating is not null)
+            ClearDesktopTexture();
     }
 
     private EVROverlayError Submit(ulong handle, byte[] pixels, uint width, uint height)
@@ -437,6 +578,7 @@ internal sealed class OpenVrDashboardSession : IDisposable
 
     public void Dispose()
     {
+        _desktop.Dispose();
         _surface.Dispose();
         try
         {

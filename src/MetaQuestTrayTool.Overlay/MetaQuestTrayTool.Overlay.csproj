@@ -2,7 +2,10 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>7.0</SupportedOSPlatformVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);OVERLAY_DESKTOP</DefineConstants>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>MetaQuestTrayTool.Overlay</AssemblyName>
@@ -14,6 +17,12 @@
     <!-- SEC-012: verifies the tray's pipe before sending its token (BridgeEndpointVerifier). -->
     <ProjectReference Include="..\MetaQuestTrayTool.Bridge\MetaQuestTrayTool.Bridge.csproj" />
     <InternalsVisibleTo Include="MetaQuestTrayTool.Tests" />
+    <Compile Include="..\MetaQuestTrayTool\Services\VrDesktop\DesktopGeometry.cs" Link="Desktop\DesktopGeometry.cs" />
+    <Compile Include="..\MetaQuestTrayTool\Services\VrDesktop\DesktopWindowCatalog.cs" Link="Desktop\DesktopWindowCatalog.cs" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.8.3" />
+    <None Update="ThirdParty\NOTICE.txt" TargetPath="THIRD-PARTY-NOTICES.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
