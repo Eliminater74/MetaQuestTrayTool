@@ -126,6 +126,20 @@ public sealed class PcvrGameSessionTests
     }
 
     [Fact]
+    public void FirstIdleObservationAfterUncertainHandoffDoesNotRestore()
+    {
+        var fixture = new Fixture();
+        Assert.True(fixture.Manager.RequestLaunch(First, new GameProfile()));
+        fixture.Tick();
+        fixture.Tick(First);
+        fixture.Manager.Advance(DateTimeOffset.UnixEpoch.AddSeconds(15), [], false, observationCertain: false);
+        fixture.Manager.Advance(DateTimeOffset.UnixEpoch.AddMinutes(2), [], false);
+        Assert.Equal(0, fixture.Restores);
+        fixture.Manager.Advance(DateTimeOffset.UnixEpoch.AddMinutes(2).AddSeconds(5), [], false);
+        Assert.Equal(1, fixture.Restores);
+    }
+
+    [Fact]
     public void UnconfirmedPowerWriteLeavesRecoveryOwnershipToTheJournal()
     {
         var fixture = new Fixture { Preparation = new(false, "Power write timed out", RetainForRecovery: true) };

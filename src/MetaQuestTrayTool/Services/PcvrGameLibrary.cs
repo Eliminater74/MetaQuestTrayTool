@@ -51,7 +51,7 @@ internal sealed class PcvrGameLibrary
                 return new(result.Success, result.Message, RetainForRecovery: !result.Success && result.RecoveryPending,
                     NeedsRestoration: result.RecoveryPending);
             },
-            id => _transaction.Restore(id).Message);
+            id => _transaction.Restore(id, CanRestorePowerPlan).Message);
         _sessions.Changed += session =>
         {
             if (session.Stage != PcvrGameSessionStage.Selected)
@@ -278,6 +278,16 @@ internal sealed class PcvrGameLibrary
         return null;
     }
 
+    private bool CanRestorePowerPlan()
+    {
+        var fresh = ObserveProcesses(includeLegacy: false);
+        return !fresh.SteamUncertain && fresh.Running.Length == 0 && !HasJournalProcess(fresh, _transaction.PendingProcess);
+    }
+
+    private static bool HasJournalProcess(ProcessObservation observation, PcvrGameProfileProcess? pending) =>
+        pending is not null && (observation.UncertainPids.Contains(pending.ProcessId)
+            || (observation.Images.TryGetValue(pending.ProcessId, out var live) && live.Started == pending.Started));
+
     private ProcessObservation ObserveProcesses(bool includeLegacy)
     {
         var pending = _transaction.PendingProcess;
@@ -370,8 +380,7 @@ internal sealed class PcvrGameLibrary
         if (_sessions.ManagedKey is not null || !HasPendingRecovery || _recoveryChecked || !Volatile.Read(ref _inventoryLoaded))
             return;
         var key = _transaction.PendingGameKey;
-        if (observation.Running.Length > 0 || (pending is not null && (observation.UncertainPids.Contains(pending.ProcessId)
-                || (observation.Images.TryGetValue(pending.ProcessId, out var live) && live.Started == pending.Started))))
+        if (observation.Running.Length > 0 || HasJournalProcess(observation, pending))
         {
             _recoveryIdlePolls = 0;
             return;
@@ -384,8 +393,9 @@ internal sealed class PcvrGameLibrary
         }
         if (++_recoveryIdlePolls < 2)
             return;
-        var result = _transaction.Recover();
-        Volatile.Write(ref _recoveryChecked, true);
+        var result = _transaction.Recover(CanRestorePowerPlan);
+        _recoveryIdlePolls = 0;
+        Volatile.Write(ref _recoveryChecked, result.Status != PcvrGameProfileStatus.Deferred);
         _app.Log.Info("PCVR profile recovery: " + result.Message);
         SetNotice(result.Message);
     }

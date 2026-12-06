@@ -35,7 +35,7 @@ internal sealed class PcvrGameSessionManager(
     private bool _cancelled;
     private bool _ownsSettings;
     private DateTimeOffset _dispatched;
-    private DateTimeOffset _firstExitSample;
+    private DateTimeOffset? _firstExitSample;
     private string? _launchDetail;
     private (PcvrGameSessionStage Stage, string Detail)? _pendingFinish;
 
@@ -124,15 +124,21 @@ internal sealed class PcvrGameSessionManager(
             case PcvrGameSessionStage.Running:
                 if (!isRunning)
                 {
-                    _firstExitSample = now;
+                    _firstExitSample = !_ownsSettings || observationCertain && running.Count == 0 ? now : null;
                     Publish(managed with { Stage = PcvrGameSessionStage.Exiting, Detail = "Waiting for the game process to exit or return." });
                 }
                 break;
             case PcvrGameSessionStage.Exiting:
                 if (isRunning)
                     Publish(managed with { Stage = PcvrGameSessionStage.Running, Detail = "Game running. " + _launchDetail });
-                else if (now - _firstExitSample >= IdleCadence.Active && (!_ownsSettings || observationCertain && running.Count == 0))
-                    Finish(managed, now, PcvrGameSessionStage.Completed, "Game session completed.", _ownsSettings);
+                else if (_ownsSettings && (!observationCertain || running.Count > 0))
+                    _firstExitSample = null;
+                else
+                {
+                    _firstExitSample ??= now;
+                    if (now - _firstExitSample.Value >= IdleCadence.Active)
+                        Finish(managed, now, PcvrGameSessionStage.Completed, "Game session completed.", _ownsSettings);
+                }
                 break;
             case PcvrGameSessionStage.RestoringProfile:
                 if (_pendingFinish is { } pending && observationCertain && running.Count == 0)

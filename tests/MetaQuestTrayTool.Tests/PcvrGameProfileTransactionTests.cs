@@ -102,6 +102,19 @@ public sealed class PcvrGameProfileTransactionTests : IDisposable
     }
 
     [Fact]
+    public void LastMomentRestoreConflictKeepsTheJournalAndCanBeRetried()
+    {
+        Assert.Equal(PcvrGameProfileStatus.Applied, Create().Begin(_session, Profile(), GameKey).Status);
+        var restarted = Create();
+        var waiting = restarted.Recover(canRestore: () => false);
+        Assert.Equal(PcvrGameProfileStatus.Deferred, waiting.Status);
+        Assert.True(waiting.RecoveryPending);
+        Assert.Equal(new[] { Preferred }, _power.Writes);
+        Assert.Equal(PcvrGameProfileStatus.Restored, restarted.Recover(canRestore: () => true).Status);
+        Assert.Equal(new[] { Preferred, Original }, _power.Writes);
+    }
+
+    [Fact]
     public async Task PendingRecoveryReadDoesNotWaitOnAPowerOperation()
     {
         var transaction = Create();

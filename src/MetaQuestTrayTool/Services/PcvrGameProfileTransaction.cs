@@ -13,13 +13,14 @@ public enum PcvrGameProfileStatus
     Applied,
     Restored,
     PreservedUserChange,
+    Deferred,
     Unavailable,
     Failed
 }
 
 public sealed record PcvrGameProfileResult(PcvrGameProfileStatus Status, string Message, bool RecoveryPending = false)
 {
-    public bool Success => Status is not (PcvrGameProfileStatus.Unavailable or PcvrGameProfileStatus.Failed);
+    public bool Success => Status is not (PcvrGameProfileStatus.Deferred or PcvrGameProfileStatus.Unavailable or PcvrGameProfileStatus.Failed);
 }
 
 public sealed record PcvrGameProfileProcess(int ProcessId, DateTimeOffset Started);
@@ -182,25 +183,25 @@ public sealed class PcvrGameProfileTransaction
         }
     }
 
-    public PcvrGameProfileResult Restore(Guid sessionId)
+    public PcvrGameProfileResult Restore(Guid sessionId, Func<bool>? canRestore = null)
     {
         lock (_gate)
         {
             if (ReadJournal().Entry is { } journal && journal.SessionId != sessionId)
                 return Result(PcvrGameProfileStatus.Unavailable, "Another game session owns the Windows power-plan change.");
 
-            return RestorePending();
+            return RestorePending(canRestore);
         }
     }
 
     /// <summary>Called only after session monitoring has ruled out a live owner.</summary>
-    public PcvrGameProfileResult Recover()
+    public PcvrGameProfileResult Recover(Func<bool>? canRestore = null)
     {
         lock (_gate)
         {
             if (ReadJournal().Error is not null)
                 _journalState = LoadJournal();
-            return RestorePending();
+            return RestorePending(canRestore);
         }
     }
 
@@ -228,13 +229,11 @@ public sealed class PcvrGameProfileTransaction
             error = ex.Message;
         }
 
-        if (canRestore?.Invoke() == false)
-            return Result(PcvrGameProfileStatus.Failed, "Could not apply the game power plan. Recovery is pending. " + error);
-        var rollback = RestorePending();
+        var rollback = RestorePending(canRestore);
         return Result(PcvrGameProfileStatus.Failed, "Could not apply the game power plan. " + error + " " + rollback.Message);
     }
 
-    private PcvrGameProfileResult RestorePending()
+    private PcvrGameProfileResult RestorePending(Func<bool>? canRestore)
     {
         var recovery = ReadJournal();
         if (recovery.Error is not null)
@@ -258,6 +257,8 @@ public sealed class PcvrGameProfileTransaction
                 current = ReadActivePlan(_listPlans()).Guid;
                 if (current == journal.Expected)
                 {
+                    if (canRestore?.Invoke() == false)
+                        return Result(PcvrGameProfileStatus.Deferred, "Windows power-plan restoration is waiting for an idle PCVR session.");
                     _setActivePlan(journal.Original);
                     var restored = ReadActivePlan(_listPlans());
                     if (restored.Guid == journal.Original)
