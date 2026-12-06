@@ -5,12 +5,20 @@ inventory, game preferences, and session state. Physical launch, controller, and
 
 ## Open the library
 
-- On the PC, select **Game Settings → Game library**. Search and filter by storefront, sort by recent play, open
+- On the PC, select **Game Settings → Steam & Meta library** (or **Advanced → Steam + Meta Library → View &
+  Import**). This is the original library window: each installed game is listed with its cover art, name and
+  "Steam · process" line. Search and filter by storefront, sort by recent play or show favorites only, open
   **Session history**, or choose **Add favorite** for a title. The details show installation, launch availability,
-  runtime requirements, and the associated profile.
+  runtime requirements, and the associated profile. **Add selected** creates or edits a personal profile without
+  launching.
 - In SteamVR, open the **PureFusion VR** dashboard and select **Game Library**. Browse **All games**, **Favorites**,
   or **Recent**. Select a title for its details, profile, and launch controls. SteamVR owns dashboard focus and laser
   routing. Use SteamVR's dashboard control to close the panel and resume interaction with the running game.
+
+Both surfaces read one inventory. The desktop lists every installed Steam and Meta game and your custom entries;
+Steam runtime components are not listed. The SteamVR dashboard offers only titles Steam lists as SteamVR games,
+Meta titles and custom entries. Steam names come from the app manifest, then SteamVR's app list, then the
+installation folder, so a game is never shown as `appid_<number>` when a better name exists.
 
 The desktop saves association and policy. The dashboard can choose or remove an existing profile, and follows the
 saved policy at launch. A newly associated profile starts at **Never apply**. Desktop and dashboard show

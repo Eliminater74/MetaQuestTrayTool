@@ -42,7 +42,7 @@ Want Steam games with SS / ASW / Link bitrate? Use Link + [[Dash-to-SteamVR]] �
 
 ### Experimental PCVR Game Library
 
-In the profile editor, set **Game session power plan**. Then open **Game Settings → Game library**, choose a game
+In the profile editor, set **Game session power plan**. Then open **Game Settings → Steam & Meta library**, choose a game
 and the existing profile, and save the association with **Never apply**, **Ask before applying**, or
 **Apply automatically**. A new association defaults to **Never apply**. The SteamVR dashboard can select an
 existing profile and asks for launch confirmation.
@@ -58,7 +58,7 @@ game may appear in the library with no automatic profile changes.
 1. Select **Profiles → New** to create a custom profile.
 2. Set the **process name** (e.g. `BeatSaber.exe`) and overrides (SS, ASW, Link, OpenXR, custom CLI/ADB).
 3. For a custom executable you configured, use **Launch** from the desktop Profiles window. For Steam or Meta
-   profiles, **Launch** opens the PCVR Game Library.
+   profiles, **Launch** opens the Steam & Meta library.
 4. When automatic process profiles are enabled and a matching custom process starts, the legacy profile can
    apply. The tray can notify on apply and optionally announce it in the headset.
 5. When it exits, **global defaults restore**.

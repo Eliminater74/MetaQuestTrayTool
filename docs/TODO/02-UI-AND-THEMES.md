@@ -74,3 +74,61 @@ Design constraints: keep the OTT-style shell and the Pure Black / Dark / Light p
 - **Priority / Status:** P3 · PLANNED
 - **Description:** `AutomationProperties.Name` for controls whose visible label is separate (combo boxes beside a label TextBlock), keyboard tab order on long pages, and focus visuals on custom-templated buttons.
 - **Acceptance:** Narrator reads each Headset and Quest Link control with its label; every control reachable by Tab.
+
+### UI-011 · Sidebar entries consistent and never partially visible
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED (installed-build visual check by the owner pending, see UI-005)
+- **Category:** Regression (2026-12-06, local `experimental`)
+- **Description:** The sidebar entries that open a companion window (Update Recovery Center, and the PCVR Game Library
+  entry removed under UI-012) used `GhostButtonStyle` with their own margin, so they were sized, padded, aligned and
+  hovered differently from the page entries. The sidebar's physical scrolling stopped at any pixel, so entries were
+  drawn cut off at the top or bottom edge. Every entry now takes its padding, margin and corner radius from the shared
+  `NavItemPadding`, `NavItemMargin` and `NavItemCornerRadius` resources (`NavButtonStyle` for pages,
+  `NavActionButtonStyle` for companion windows, same metrics and hover). `WholeRowScrolling` snaps wheel, scroll bar and
+  keyboard scrolling to whole entries, adds only the trailing space needed to reach the last entry, and does not draw an
+  entry (opacity 0, not hit-testable, still keyboard-focusable) unless it is wholly inside the viewport.
+- **Compatibility / safety:** The fixed footer (Donate, About, author, version) is unchanged and pinned by a markup and
+  style snapshot. Page entry sizes are unchanged.
+- **Acceptance:** At client heights from 560 to 1080 px, including fractional heights, every drawn entry is wholly
+  inside the viewport after wheel scrolling, scroll-bar dragging, keyboard focus and resizing; all entries share height,
+  width, left edge and text start; the footer does not move at any scroll position.
+- **Tests:** `MainShellNavigationTests` (`FooterXamlIsExactlyTheApprovedFooterAndStaysOutsideTheScrollingNavigation`,
+  `FooterButtonStylesAreUnchanged`, `EveryNavigationEntryUsesTheSharedNavigationStylesWithoutLocalOverrides`,
+  `NavigationStylesShareEveryMetricAndTheSameHoverState`, `RenderedEntriesAreIdenticalInSizePositionAndTextAlignment`,
+  `NoNavigationRowIsEverPartiallyVisibleWhileScrollingByWheel`, `ScrollBarDraggingHidesPartialRowsAndSnapsWhenReleased`,
+  `KeyboardFocusBringsAHiddenRowFullyIntoView`, `ResizingKeepsWholeRowsAndTheFooterFixed`,
+  `FooterKeepsItsRenderedLayoutAtEveryScrollPosition`). With whole-row scrolling disabled the wheel test fails on the
+  original defect ("'VR Tools' is drawn while only partly visible"). Screenshots: `VisualEvidenceCaptureTests`.
+- **Files:** `App.xaml`, `Views/MainShellWindow.xaml`, `Views/WholeRowLayout.cs`, `Views/WholeRowScrolling.cs`
+
+### UI-012 · Original Steam & Meta library (Show Games) restored on the shared inventory
+- **Priority / Status:** P0 · AUTOMATED TESTS PASSED (installed-build visual check by the owner pending; live launch
+  stays under PFVR-024)
+- **Category:** Regression (2026-12-06, local `experimental`)
+- **Description:** The PCVR Game Library work (`d8446d5`) rewrote the original library window in place: the list no
+  longer loaded cover art (only the selected game's), and Steam games whose manifest has no name showed as
+  `appid_<number>`. A second sidebar entry opened the same window as "PCVR Game Library". The original window is back
+  (cover art beside each game, name, "Steam · process" line, search, platform filter, Launch / Add selected / Cancel)
+  with the shared library's favorites, recently played sort, profile association, automatic profile behavior and
+  session history beneath the list. Names come from Steam's manifest, then SteamVR's app list, then the installation
+  folder. Cover art comes from Steam's local library cache, Meta store assets or the game's icon, read off the UI
+  thread; missing Steam covers are fetched only while no game session is active. Steam runtime components are not
+  listed, and the headset library offers only verified SteamVR titles, Meta titles and custom entries. The process
+  name (used by **Add selected**) comes from a bounded breadth-first walk (4 levels, 256 folders, no junctions) that
+  skips crash reporters and installers; the window opens at 800 px (capped to the work area) so the list shows six
+  whole games like the original 780×620 window.
+- **Compatibility / safety:** Favorites, associations and history are keyed by provider identity (`steam:<id>`,
+  `meta:<id>`), so corrected names keep them. One inventory (`PcvrGameLibrary`) serves the desktop window and the
+  SteamVR dashboard. The sidebar entry was removed because it duplicated the window; the window opens from
+  **Game Settings** and **Advanced**.
+- **Open:** The original library launched any Steam game with `steam://run`; launch is now limited to verified
+  SteamVR titles through the verified Steam client. Restoring desktop-game launch needs the owner's decision.
+- **Tests:** `GameLibraryRegressionTests`, `LibraryWindowLayoutTests` (shipped XAML rendered with fixture art at
+  720×581, 820×681, 820×761 and 1100×900; six whole games at the default size), `VisualEvidenceCaptureTests`
+  (original `0c55a6f`, `76e26e1` and corrected renders).
+- **Limitations:** Meta Horizon Link titles keep the name derived from their package name (for example
+  "inc google earth vr"): Meta's local manifests carry no display name, and most executables carry no product name.
+  Steam titles that SteamVR registers only as dashboard overlays (Touring Karts on the owner's PC) are labeled
+  "SteamVR overlay" and are not offered in the headset.
+- **Files:** `Services/SteamAppMetadata.cs`, `Services/SteamLibraryService.cs`, `Services/SteamVrLibraryManifest.cs`,
+  `Services/LibraryArtworkService.cs`, `Services/GameLibraryPresentation.cs`, `Services/PcvrGameLibrary.cs`,
+  `Views/LibraryPickerWindow.xaml(.cs)`, `Views/LibraryRow.cs`, `Views/ProfilesWindow.xaml.cs`
