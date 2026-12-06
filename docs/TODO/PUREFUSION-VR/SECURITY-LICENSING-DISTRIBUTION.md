@@ -15,6 +15,10 @@ an account, pays a fee or submits an application.
   - Imported content (profiles, commands, community data) stays behind the SEC-008 review gate.
   - Privacy: no telemetry leaves the PC unless the user exports it; exports use per-run identifier tokens.
   - Automatic interventions are bounded (circuit breakers) and can be suspended (observe-only).
+- **Phase 2 implementation:** The library uses the authenticated dashboard pipe with bounded requests and freshly
+  issued game/profile identities. Steam launch uses the verified normal-user Valve client. Meta launching remains
+  unavailable through the library. The game profile transaction accepts only an installed Windows scheme and
+  compares before restoring the recorded plan. [Security controls](../../SECURITY.md#performance-overlay)
 - **Dependencies:** SEC-xxx items in [18-SECURITY-AND-RELIABILITY.md](../18-SECURITY-AND-RELIABILITY.md).
 - **Acceptance:** threat model per milestone; security review before each public module.
 

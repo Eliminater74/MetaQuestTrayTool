@@ -40,10 +40,27 @@ Want Steam games with SS / ASW / Link bitrate? Use Link + [[Dash-to-SteamVR]] �
 
 ## Profiles
 
-1. **Profiles → New** or import from Steam / Meta library (cover art).
+### Experimental PCVR Game Library
+
+In the profile editor, set **Game session power plan**. Then open **Game Settings → Game library**, choose a game
+and the existing profile, and save the association with **Never apply**, **Ask before applying**, or
+**Apply automatically**. A new association defaults to **Never apply**. The SteamVR dashboard can select an
+existing profile and asks for launch confirmation.
+
+The library applies only the selected Windows power plan. It requires the unelevated tray, Windows Power Options
+automatic switching turned off, and the dashboard companion active for Steam launch. Enable the companion from
+**Performance → Start PureFusion VR**. The library saves the original Windows plan before launch and checks
+the active plan before restoring it. It keeps a different plan you selected during the game. An externally started
+game may appear in the library with no automatic profile changes.
+
+### Legacy process profiles
+
+1. Select **Profiles → New** to create a custom profile.
 2. Set the **process name** (e.g. `BeatSaber.exe`) and overrides (SS, ASW, Link, OpenXR, custom CLI/ADB).
-3. Optional **Launch** via `steam://run/{appId}`.
-4. When that process starts, the profile auto-applies (tray notification + optional headset announcement).
+3. For a custom executable you configured, use **Launch** from the desktop Profiles window. For Steam or Meta
+   profiles, **Launch** opens the PCVR Game Library.
+4. When automatic process profiles are enabled and a matching custom process starts, the legacy profile can
+   apply. The tray can notify on apply and optionally announce it in the headset.
 5. When it exits, **global defaults restore**.
 
 The launcher will not replace an already-active game profile. Close the active game first so its settings are restored before starting another profiled game.
@@ -58,13 +75,17 @@ Built-in presets exist for several PCVR titles (MSFS 2024, Beat Saber, HL:Alyx, 
 
 ### Experimental MSFS 2024 VR launch
 
-Edit the MSFS 2024 profile and enable **Experimental MSFS 2024 VR launch**. This is opt-in and off by default. When enabled, a launch:
+Edit your custom MSFS 2024 profile and enable **Experimental MSFS 2024 VR launch**. This is opt-in and off by default.
+It runs from the desktop profile launch path. When enabled, a launch:
 
 1. Prepares the configured PCVR path (Meta Horizon Link, or SteamVR over Meta Link when Dash → SteamVR is configured).
 2. Starts MSFS normally with the profile's launch arguments. If the arguments are blank, the tool uses `-FastLaunch`.
 3. Waits for the `FlightSimulator2024` window, focuses it, and—if enabled—sends the configured toggle after the delay (default `Ctrl+Tab` after 45 seconds).
 
-This is best-effort automation, not a native MSFS VR boot. It does not click verification dialogs or detect when a flight is ready, and MSFS may ignore the toggle while a menu is loading. Confirm the first run manually and adjust the delay or disable automatic toggle if needed. The tool records the simulator processes that existed before launch and only sends input to a newly appeared `FlightSimulator2024` window that still belongs to that process. Steam launch arguments are passed through the Steam run URI; if Steam ignores them, put `-FastLaunch` in Steam's normal Launch Options.
+This automation waits for the configured delay and can send the toggle while a menu is loading. Confirm the first
+run manually and adjust the delay or disable automatic toggle if needed. The tool records the simulator processes
+that existed before launch and only sends input to a newly appeared `FlightSimulator2024` window that still belongs
+to that process. For Steam titles, configure Steam's own Launch Options.
 
 Profiles file: `%AppData%\MetaQuestTrayTool\profiles.json`. Export/import everything from **Advanced**.
 

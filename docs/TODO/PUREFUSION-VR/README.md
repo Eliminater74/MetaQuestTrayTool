@@ -1,9 +1,9 @@
 # PureFusion VR — planning index
 
 PureFusion VR is the long-term vision for this project: a free, open-source, modular PCVR environment that can
-manage Meta, SteamVR and OpenXR games from one lightweight interface. The [Phase 1 SteamVR dashboard](DASHBOARD-INPUT-AND-LIBRARY.md)
-is implemented locally on `experimental`, with headset acceptance pending. MetaQuestTrayTool continues as a
-standalone utility, and later PureFusion VR milestones remain roadmap items.
+manage Meta, SteamVR and OpenXR games from one lightweight interface. The [SteamVR dashboard](DASHBOARD-INPUT-AND-LIBRARY.md)
+and [shared PCVR library](../../PCVR-GAME-LIBRARY.md) are implemented locally on `experimental`. Installed launch,
+headset, and active-session measurements remain open. MetaQuestTrayTool continues as a standalone utility.
 
 Created 2026-11-28 (Phase 3). Part of the authoritative TODO system: items are listed in
 [MASTER-TODO.md](../MASTER-TODO.md) and use the `PFVR-` prefix (checked: no other prefix uses it).

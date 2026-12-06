@@ -1,7 +1,7 @@
 # PureFusion VR — master roadmap
 
-Planning began 2026-11-28. On 2026-12-05, local experimental development began on dashboard Milestone 3 and the
-SteamVR laser input portion of Milestone 4. Back to [README](README.md).
+Planning began 2026-11-28. Local Experimental development has delivered host-tested slices of Milestones 2–4.
+Back to [README](README.md).
 
 ## Milestones
 
@@ -32,16 +32,16 @@ Cross-cutting from Milestone 1 on: PFVR-020 (security and entitlements), PFVR-02
 | PFVR-001 | MetaQuestTrayTool reliability foundation | P1 | PLANNED (Phase 3 code done, hardware pending) | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
 | PFVR-002 | Shared provider and runtime interfaces | P2 | PLANNED | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
 | PFVR-003 | Read-only runtime capability discovery | P2 | PLANNED | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
-| PFVR-004 | Unified local VR library | P2 | PLANNED | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
-| PFVR-005 | Runtime-aware game launching | P2 | PLANNED | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
-| PFVR-006 | SteamVR dashboard prototype | P3 | IN PROGRESS · Phase 1 host tests passed on `experimental` | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-004 | Unified local VR library | P2 | IN PROGRESS · shared inventory and both surfaces implemented locally · installed acceptance open | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-005 | Runtime-aware game launching | P2 | IN PROGRESS · Steam dispatch, session lifecycle and Windows power recovery implemented locally · Meta launch and installed acceptance open | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-006 | SteamVR dashboard prototype | P3 | IN PROGRESS · Phase 1 host tests passed · Game Library added locally · headset acceptance open | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
 | PFVR-007 | Independent dual-controller interaction | P3 | IN PROGRESS · SteamVR laser fixture tests passed on `experimental` | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
 | PFVR-008 | Lite edition preset | P3 | PLANNED | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
 | PFVR-009 | Resource budgets and measurement methodology | P2 | RESEARCH | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
 | PFVR-010 | Performance Mode | P3 | RESEARCH | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
 | PFVR-011 | Meta-native dashboard feasibility | P3 | RESEARCH | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
 | PFVR-012 | OpenXR overlay and runtime expansion | P3 | RESEARCH | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
-| PFVR-013 | VR desktop and productivity modules | P4 | PLANNED | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-013 | VR desktop and productivity modules | P4 | IN PROGRESS · internal contracts and synthetic fixtures · Windows capture and UI integration open | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
 | PFVR-014 | Full edition modular installation | P4 | PLANNED | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
 | PFVR-015 | AutoTune integration | P3 | PLANNED | [LINK-AUTOTUNE-DOCTOR](LINK-AUTOTUNE-DOCTOR.md) |
 | PFVR-016 | PCVR Doctor integration | P2 | PLANNED | [LINK-AUTOTUNE-DOCTOR](LINK-AUTOTUNE-DOCTOR.md) |

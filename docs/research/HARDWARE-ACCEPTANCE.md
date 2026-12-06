@@ -342,6 +342,24 @@ The standard-token isolated host fixture uses the packaged companion and tray la
 
 Phase 5 observed no Recovery companion in 20 passive process samples over 60 seconds beside the earlier `b0a5d7b` installation. The current candidate was absent from that desktop. Installed-candidate HW-037 and active-PCVR measurements remain open. [Recovery compatibility and limitations](../UPDATE-RECOVERY-CENTER.md)
 
+## PureFusion VR library and game session acceptance
+
+**Pending.** Phase 2 implementation and host fixtures are local Experimental evidence. Use an isolated test
+account and test games after the owner authorizes installed and headset testing. Record the build, storefront and
+runtime versions, headset and connection, tray and Steam token state, game status and session timing.
+
+| Area | Check |
+| --- | --- |
+| Inventory | With both clients installed, compare desktop and headset rows against the Steam and Meta inventories. Exercise search, favorites, recently played, installation state and history. Confirm source store files stay intact. |
+| Steam dispatch | Launch a supported SteamVR title from each surface. Check runtime/install capability, duplicate refusal, pre-dispatch cancellation and session completion. Repeat with the tray elevated and Steam running normally. Check that an elevated or unverifiable Steam client is refused. Verify the store owns any entitlement prompt. |
+| Runtime and storefront boundaries | Try a supported SteamVR OpenXR title with the expected runtime and scene evidence, then with runtime or scene checks unsatisfied. Confirm unavailable Meta launch has a clear reason. Launch from Meta Horizon Link separately to evaluate read-only detection during an already confirmed Meta stream. |
+| Recovery | From the unelevated tray, use a test power plan and check Never, Ask and Automatic. Confirm a profiled Steam launch requires live scene observation, then exercise a launcher-to-game handoff. Verify the original plan after normal exit and launch failure. Change to a different plan during play and verify it is preserved. Interrupt and restart the tray with the game active, confirm recovery waits, then exit the game and verify the original plan or preserved user selection. Interrupt scene observation with SteamVR running and confirm uncertain ownership keeps recovery pending. Check an overlapping game case. |
+| Controllers and focus | Use single and supported secondary lasers for selection, profile choice and launch confirmation. Close and reopen the runtime dashboard during a game, switch tabs, disconnect a controller and restart SteamVR. Record whether input returns to the game with no stuck dashboard action. These extend the open HW-014 and HW-017 cases. |
+| Resources | Use the PFVR-009/HW-037 method to compare idle tray, visible and hidden dashboard, and active gameplay. Record CPU, memory, wake-ups and frame time. Verify no extra resident companion or GPU collector and that library requests stop when the panel is hidden. |
+
+The [PFVR-024 roadmap](../TODO/PUREFUSION-VR/TESTING-AND-HARDWARE-ACCEPTANCE.md) tracks broader provider coverage
+and desktop interaction. [Session architecture and limitations](../PCVR-GAME-LIBRARY.md)
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

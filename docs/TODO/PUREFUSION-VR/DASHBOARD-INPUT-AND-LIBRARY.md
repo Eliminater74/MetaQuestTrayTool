@@ -1,6 +1,6 @@
 # PureFusion VR — dashboard, dual-controller input, library and VR desktop
 
-Planning began 2026-11-28. Phase 1 is implemented locally on `experimental` (2026-12-05).
+Planning began 2026-11-28. Dashboard and library work is implemented locally on `experimental` (2026-12-05).
 Back to [README](README.md) · [MASTER-ROADMAP](MASTER-ROADMAP.md). Evidence classes as
 defined in the README; sources in [RESEARCH-SOURCES](RESEARCH-SOURCES.md).
 
@@ -20,7 +20,7 @@ during Steam Link sessions).
 ## Items
 
 ### PFVR-006 · SteamVR dashboard prototype (Milestone 3)
-- **Priority / Status:** P3 · IN PROGRESS · Phase 1 host tests passed on `experimental`.
+- **Priority / Status:** P3 · IN PROGRESS · Phase 1 host tests passed · Game Library added locally · headset acceptance open.
 - **Phase 1 entry point:** Start SteamVR, select **Performance → Start PureFusion VR**, then open the SteamVR dashboard
   and select **PureFusion VR**. Close with SteamVR's dashboard control or switch tabs. Stop the companion from the
   desktop button. Navigating away from the desktop Performance page leaves the enabled in-headset dashboard available.
@@ -31,16 +31,18 @@ during Steam Link sessions).
   System shows Windows, available graphics/headset drivers, SteamVR, controller connectivity, supported cached
   transport and the tray module state. CPU temperature has no source yet. NVIDIA graphics-driver version is available
   from a recent shared PC sample. A SteamVR scene alone cannot identify Steam Link or the underlying transport.
-- **Future pages:** The shared page state, navigation hit targets, renderer and typed read-only snapshot can be
-  extended for Game Library, Game Profiles, Desktop Interaction, Headset Optimization and PureFusion Link as each
-  feature becomes usable. Milestone exit criteria below still include launching a library title and device acceptance.
+- **Game Library:** Uses typed, authenticated requests to the tray for listing, details, favorites, recently played
+  titles, profile selection, launch confirmation and session status. The existing SteamVR laser and focus rules
+  apply. Launch waits on the provider, and cancel is offered during preparation. SteamVR's dashboard close control
+  returns controller interaction to the current game. See [PCVR Game Library](../../PCVR-GAME-LIBRARY.md).
+- **Future pages:** Desktop Interaction, Headset Optimization and PureFusion Link remain on their roadmap items.
 - **Motivation:** The first place a third-party dashboard can live today is OpenVR: dashboard overlays are a
   documented, public mechanism (Official/Source: `IVROverlay::CreateDashboardOverlay`, up to 128 overlays,
   `IsDashboardVisible`).
 - **Requirements:** an out-of-process companion owns OpenVR, redraws on input or data change, and submits no main
   texture while hidden. Phase 1 uses OpenVR raw RGBA submission. D3D11 remains a candidate after PFVR-009 measurement.
-  The SEC-012 overlay pipe carries status and sampling demand and retains its existing narrowly scoped benchmark
-  cancellation. Future privileged actions require the SEC-010 bridge, and library launches belong to the tray.
+  The SEC-012 overlay pipe carries status, sampling demand, bounded Library requests, and the existing benchmark
+  cancellation. The tray validates and dispatches library launches; the companion handles dashboard input.
 - **Dependencies:** PFVR-002, PFVR-004, PFVR-009. **Interfaces:** OpenVR `IVROverlay`, `IVRSystem` (poses),
   `IVRInput`; tray pipe protocol (extend the overlay companion's authenticated pipe, `Services/Advanced/OverlayCommands.cs`). **Compatibility:** SteamVR over Meta Link, Steam Link,
   Virtual Desktop (SteamVR mode); not the Meta runtime (see PFVR-011).
@@ -87,9 +89,10 @@ during Steam Link sessions).
 - **Hardware:** Quest 2 / 3 / Pro controllers over Link, Steam Link, VD; hand tracking where the provider supports it.
 
 ### PFVR-004 · Unified local VR library (Milestone 2)
-- **Priority / Status:** P2 · PLANNED. The tray already reads Steam libraries (`libraryfolders.vdf`,
-  `appmanifest_*.acf`) and Meta `Manifests` (`SteamLibraryService`, `MetaLibraryService`) and launches through
-  `GameLaunchService`; this item turns that into one model.
+- **Priority / Status:** P2 · IN PROGRESS · shared local inventory and both surfaces implemented · installed acceptance open.
+- **Delivered:** Installed Steam and Meta data and configured custom profile entries feed the same library. Both
+  surfaces share favorites, recent sessions, profile association and launch capability. Third-party Meta entries
+  are labeled for inspection. Standalone identity and additional provider adapters remain open.
 - **Sources:** installed Meta PCVR apps (Meta library manifests), Steam apps (library folders, app manifests),
   standalone executables, user-defined entries, OpenXR apps, VR utilities.
 - **Metadata:** identifier, display name, store, install location, executable or launch URI, artwork, runtime
@@ -101,10 +104,15 @@ during Steam Link sessions).
   store's files. **Hardware:** none (desktop) plus PFVR-024 library rows.
 
 ### PFVR-005 · Runtime-aware game launching
-- **Priority / Status:** P2 · PLANNED.
+- **Priority / Status:** P2 · IN PROGRESS · conditional Steam dispatch and reversible Windows power plans implemented locally.
+- **Delivered:** Checks Steam VR launch metadata, installation, client trust and runtime compatibility before
+  dispatch through unelevated Steam. One session manager observes launch and exit and holds an owned power
+  plan until safe restoration. A Steam launch with a game power plan requires live scene observation through
+  the dashboard companion. Profile policy defaults to Never. Meta inventory is present and safe Meta dispatch
+  remains unavailable. See [session architecture](../../PCVR-GAME-LIBRARY.md#session-architecture-and-recovery).
 - **Requirements:** identify the runtime a title needs; start only required components; never end an unrelated
-  active session; apply compatible profiles; launch through platform mechanisms (`steam://run/<appid>`, the Meta
-  client's own launch path); respect store authentication and entitlement checks; track the game process; restore
+  active session; apply compatible profiles; launch through platform mechanisms and use the storefront's own
+  entitlement checks; track the game process; restore
   owned settings at exit; return to the dashboard where supported.
 - **Never:** store passwords or platform tokens; bypass entitlement; switch the OpenXR runtime while an incompatible
   OpenXR application is running.
@@ -115,7 +123,13 @@ during Steam Link sessions).
   running session the user did not ask to stop. **Hardware:** PFVR-024.
 
 ### PFVR-013 · VR desktop and productivity modules (Milestone 8)
-- **Priority / Status:** P4 · PLANNED.
+- **Priority / Status:** P4 · IN PROGRESS · contracts and synthetic fixtures implemented locally.
+- **Delivered foundation:** Display and window enumeration contracts, selection and capture consent, pull-based
+  frames, focused pointer mapping with revocable authorization, and cleanup on hide or cancellation. Candidate
+  selection filters unknown and restricted surfaces. Three synthetic fixtures exercise selection, mapping,
+  authorization and cleanup.
+- **Remaining:** Windows capture backend, dashboard wiring, practical secure/protected-content checks,
+  controller event delivery, and hardware/resource acceptance.
 - **Requirements:** on-demand capture (Windows Graphics Capture per window; DXGI Desktop Duplication per monitor);
   GPU-resident textures shared with the renderer, no CPU copies; floating, movable, resizable windows; multiple
   monitors; virtual keyboard with two-handed input; audio mixer (per-app volume via Windows audio sessions).

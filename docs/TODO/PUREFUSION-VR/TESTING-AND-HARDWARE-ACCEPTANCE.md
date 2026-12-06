@@ -1,6 +1,6 @@
 # PureFusion VR — testing and hardware acceptance
 
-Planning only (2026-11-28). Back to [README](README.md) · [MASTER-ROADMAP](MASTER-ROADMAP.md). The current product's
+Planning began 2026-11-28. Back to [README](README.md) · [MASTER-ROADMAP](MASTER-ROADMAP.md). The current product's
 checklist is [19-TESTING-AND-HARDWARE-VALIDATION.md](../19-TESTING-AND-HARDWARE-VALIDATION.md) and
 [docs/research/HARDWARE-ACCEPTANCE.md](../../research/HARDWARE-ACCEPTANCE.md).
 
@@ -21,6 +21,9 @@ checklist is [19-TESTING-AND-HARDWARE-VALIDATION.md](../19-TESTING-AND-HARDWARE-
   demand and pipe authorization passed. In-game frame-time and GPU/VRAM impact remain physical checks.
 - **Phase 1 regression (2026-12-05):** Debug and Release built with zero warnings. Each suite passed 1,859 tests
   with 3 elevation-dependent skips. Release line coverage was 38.98% overall and 67.87% for Recovery.
+- **Phase 2 fixtures:** provider launch and manifest validation, policy and authorization, managed and external
+  session transitions, power recovery and compare-before-restore, typed dashboard actions, and shared ownership.
+  Installed behavior remains pending on the [library and session checklist](../../research/HARDWARE-ACCEPTANCE.md#purefusion-vr-library-and-game-session-acceptance).
 - **Physical acceptance (community testers, never fabricated, nothing overheated on purpose):**
 
 | Area | Rows |

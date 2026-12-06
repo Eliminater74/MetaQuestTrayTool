@@ -198,6 +198,30 @@ Separate assemblies are a packaging decision, not an optimization: what counts i
 held. The lifecycle code below is WPF-free and lives in the tray for now (`Services/Modules`); it moves to its own
 library (the PFVR-025 extraction path) when the first out-of-process module needs it, not before.
 
+### PCVR Game Library
+
+The Experimental library serves both front ends with cached inventory, one session manager, and the existing
+process watcher. It does the initial inventory read in the background and defers forced rescans while a managed
+game or recovery holds the configuration. The shared inventory requests no artwork. Dashboard pages request
+bounded data through the existing companion and only while that view is active. No additional resident process,
+GPU collector, or continuous capture is needed. Starting Steam uses the normal storefront client.
+
+The journal is loaded once per tray instance for status reads. Disk writes are tied to applying the Windows plan,
+recording a changed process identity, or clearing recovery. The temporary plan adds only bounded Windows power
+queries around preparation and restoration, with no gameplay power polling. Active-game process observation
+still costs a sample from the shared watcher. Measure CPU, memory, wake-ups, and in-game impact before treating
+this implementation as evidence that the resource targets are met. See [PFVR-024](TODO/PUREFUSION-VR/TESTING-AND-HARDWARE-ACCEPTANCE.md)
+and [HW-037](research/HARDWARE-ACCEPTANCE.md#hw-037--module-lifecycle-and-idle-resources-p2).
+
+The VR desktop foundation models caller-pulled frames after explicit opt-in and disposes its capture session on hide
+or cancellation. It has only synthetic providers at this milestone, so it contributes no live capture cost to the tray.
+
+A December 5 host fixture loaded the desktop WPF library and laid out 200 synthetic entries without starting the
+tray, Steam, or a headset session. First construction and layout took 235 ms. Including 120 re-layouts, the fixture
+used 250 ms of process CPU and its working set moved from 49.2 to 76.8 MiB. These measurements describe the
+isolated WPF fixture. The installed tray, SteamVR dashboard, and active PCVR resource targets still require HW-037
+and PFVR-024 evidence.
+
 ## Module lifecycle
 
 Implemented: `OnDemandModuleHost` and `IOnDemandModule` in

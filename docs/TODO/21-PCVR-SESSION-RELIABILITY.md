@@ -15,6 +15,10 @@ AUD-035 was already used in Phase 2; the finding is **AUD-038**. History was not
 `AUTOMATED TESTS PASSED · HW pending` means the code is changed and covered by host tests and replays; nothing here
 has been run on a headset.
 
+The Experimental game library layers provider-specific game identity and a reversible game power-plan transaction
+on this runtime lifecycle. See [PCVR game session architecture](../PCVR-GAME-LIBRARY.md#session-architecture-and-recovery)
+for game ownership, startup recovery and current limits. The runtime and physical acceptance rows below remain open.
+
 ### LIFE-001 · Arm SteamVR exit handling only for SteamVR over a live Meta stream
 - **Priority / Status:** P1 · AUTOMATED TESTS PASSED · HW pending (HW-019, HW-021)
 - **Root cause:** `SyncSteamVrExitWatch` armed for any SteamVR process while PreventDashLaunch was preferred, so a

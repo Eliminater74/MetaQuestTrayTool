@@ -70,14 +70,22 @@ clock, an effective panel rate, or a delivered frame rate. The review is recorde
 The Performance page can open named pipe `MetaQuestTrayTool.PerformanceOverlay` for the current
 user only. Administrators are not granted access. The pipe is labeled medium integrity and is
 not a network listener. Each command must present the token created when the pipe starts, and a
-message longer than 1024 bytes is rejected. Reads and writes time out after two seconds. The
-command list is fixed. Text that asks for ADB, a shell, command chaining, or a profile change is
-rejected. The tray does not load `openvr_api.dll`. The dashboard overlay runs in
+command line has a 1,024-character cap. Reads and writes time out after two seconds. The
+command list is fixed. ADB, shell, command chaining, and direct profile commands are rejected.
+The tray does not load `openvr_api.dll`. The dashboard overlay runs in
 `MetaQuestTrayTool.Overlay.exe`. The token is written to that process's standard input, not its
 command line. An elevated tray starts the companion with the interactive Explorer token and does
 not fall back to an elevated process. If SteamVR or the native library is missing, the companion
 exits and the tray keeps running. That has not been accepted inside a headset. A process that
 can read this tray's memory can still recover the token.
+
+The Experimental Game Library sends typed actions for recently issued game and profile rows. The tray checks
+the requested row, saved policy and selected profile before accepting launch. Steam dispatch validates the app
+ID and VR mode and checks the Valve-signed client image, the running client's identity, and the interactive user
+token. Meta manifest executable metadata can support read-only process recognition. Store authentication and
+entitlement stay with the store. The library grants no new privileged bridge operations. A configured Windows
+power plan is the only reversible setting under this session path. Game plan writes and recovery run with the
+unelevated tray and accept installed power scheme GUIDs. See [PCVR Game Library](PCVR-GAME-LIBRARY.md).
 
 ## Device and process actions
 
