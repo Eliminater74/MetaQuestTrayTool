@@ -118,7 +118,7 @@ public partial class ProfileEditorWindow : Window
 
             PopulateGamePowerPlans(plans);
             GamePowerPlanHint.Text = plans.Count > 0
-                ? "The PCVR Game Library can apply this plan before launch and restore the active plan from before the game."
+                ? "The Steam & Meta library can apply this plan before launch and restore the active plan from before the game."
                 : "Windows did not report any power plans.";
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or TimeoutException or System.IO.IOException)

@@ -117,7 +117,7 @@
 
         <TextBlock Text="Game session power plan" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,6"/>
         <ComboBox x:Name="GamePowerPlanBox" Margin="0,0,0,4"
-                  ToolTip="Windows power plan available to this profile when used by the PCVR Game Library."/>
+                  ToolTip="Windows power plan available to this profile when used by the Steam &amp; Meta library."/>
         <TextBlock x:Name="GamePowerPlanHint"
                    Text="Loading Windows power plans…"
                    TextWrapping="Wrap"

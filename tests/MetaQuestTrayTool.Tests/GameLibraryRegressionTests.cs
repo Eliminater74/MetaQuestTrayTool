@@ -245,6 +245,22 @@ public sealed class GameLibraryRegressionTests : IDisposable
     }
 
     [Fact]
+    public void NoTrayTextPointsToTheRemovedPcvrGameLibraryEntry()
+    {
+        // The PCVR Game Library sidebar entry was merged into the Steam & Meta library; messages must name a window
+        // the user can find.
+        var source = ShippedXamlHost.RepoSource();
+        var offenders = Directory.EnumerateFiles(source, "*.*", SearchOption.AllDirectories)
+            .Where(file => file.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase))
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
+                           && !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            .Where(file => File.ReadAllText(file).Contains("PCVR Game Library", StringComparison.OrdinalIgnoreCase))
+            .Select(file => Path.GetRelativePath(source, file))
+            .ToList();
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
     public void LibraryRowsForwardArtworkChangesAndReleaseTheSharedGameWhenDetached()
     {
         var game = new LibraryGame { Name = "Euro Truck Simulator 2", Platform = GamePlatform.Steam, AppId = "227300" };

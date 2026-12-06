@@ -10,10 +10,10 @@ public sealed class GameLaunchService(App app)
     {
         ArgumentNullException.ThrowIfNull(profile);
         if (profile.Platform != GamePlatform.Custom)
-            throw new InvalidOperationException("Open the PCVR Game Library to launch a storefront title.");
+            throw new InvalidOperationException("Open the Steam & Meta library to launch a storefront title.");
 
         if (app.GameSessions.Active || app.GameSessions.HasPendingRecovery)
-            throw new InvalidOperationException("The PCVR Game Library has an active session or pending restoration.");
+            throw new InvalidOperationException("The Steam & Meta library has an active session or pending restoration.");
         if (!TryResolveLaunchExecutable(profile.InstallPath, profile.LaunchFile, out var executable, out var pathError))
             throw new InvalidOperationException(pathError);
 
