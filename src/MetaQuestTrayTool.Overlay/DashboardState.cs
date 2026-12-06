@@ -11,7 +11,9 @@ public enum DashboardControl
     GameLibrary, LibraryAll, LibraryFavorites, LibraryRecent, LibraryGame1, LibraryGame2, LibraryGame3, LibraryGame4,
     LibraryPrevious, LibraryNext, LibraryBack, LibraryLaunch, LibraryFavorite, LibraryProfiles, LibraryClearProfile,
     LibraryProfile1, LibraryProfile2, LibraryProfile3, LibraryProfile4, LibraryProfilePrevious, LibraryProfileNext,
-    LibraryConfirmPrimary, LibraryConfirmSecondary, LibraryCancelLaunch, Desktop, DesktopSmaller, DesktopLarger, DesktopStop, DesktopFloat, DesktopKeyboard
+    LibraryConfirmPrimary, LibraryConfirmSecondary, LibraryCancelLaunch, Desktop, DesktopSmaller, DesktopLarger, DesktopStop, DesktopFloat, DesktopKeyboard,
+    WsPanels, WsWindows, WsLayouts, WsRow1, WsRow2, WsRow3, WsRow4, WsLeft, WsMidLeft, WsMidRight, WsRight,
+    WsBottomLeft, WsBottomMid, WsBottomRight
 }
 
 public enum DashboardInputKind { Move, Down, Up, Scroll, Leave, Disconnect, Reset }
@@ -103,6 +105,7 @@ public sealed class DashboardState
     public bool ShowFrameDetails { get; private set; }
     public Guid? BenchmarkId { get; private set; }
     public DashboardLibraryState Library { get; } = new();
+    internal DashboardWorkspaceState Workspace { get; } = new();
     public long Revision { get; private set; }
     internal DesktopCaptureState DesktopStatus { get; private set; }
     internal int DesktopWidth { get; private set; }
@@ -152,6 +155,7 @@ public sealed class DashboardState
         {
             Library.Reset();
             DesktopLeft = true;
+            Workspace.Reset();
         }
         ResetPointers();
         Revision++;
@@ -173,6 +177,15 @@ public sealed class DashboardState
     }
 
     public bool IsHovered(DashboardControl control) => _pointers.Any(pointer => pointer.Hover == control);
+
+    internal void SetWorkspace(DesktopWorkspaceSnapshot? snapshot)
+    {
+        if (Workspace.Set(snapshot, out var changed))
+        {
+            if (changed) ResetPointers();
+            Revision++;
+        }
+    }
 
     internal void SetDesktop(DesktopReport report, bool ready)
     {
@@ -350,6 +363,13 @@ public sealed class DashboardState
         }
         if (Page == DashboardPage.Desktop)
         {
+            if (Workspace.Enabled)
+            {
+                for (var control = DashboardControl.WsPanels; control <= DashboardControl.WsBottomRight; control++)
+                    if (DashboardWorkspaceState.Bounds(control).Contains(x, y) && Workspace.Label(control, DesktopInteractive) is not null)
+                        return control;
+                return DashboardControl.None;
+            }
             foreach (var control in DashboardLayout.DesktopControls)
                 if ((control != DashboardControl.DesktopStop || CanStopDesktop)
                     && (control != DashboardControl.DesktopFloat || DesktopFloatAvailable && DesktopStatus == DesktopCaptureState.Viewing)
@@ -402,6 +422,13 @@ public sealed class DashboardState
             case DashboardControl.DesktopKeyboard:
                 DesktopKeyboardRequested = true;
                 break;
+            case >= DashboardControl.WsPanels and <= DashboardControl.WsBottomRight:
+                if (Workspace.Activate(control, DesktopInteractive))
+                {
+                    ResetPointers();
+                    Revision++;
+                }
+                break;
             case DashboardControl.PcMetrics:
                 LivePcMetrics = !LivePcMetrics;
                 Revision++;
@@ -437,6 +464,7 @@ public sealed class DashboardState
         {
             DesktopLeft = true;
             DesktopFloating = false;
+            Workspace.Reset();
         }
 
         Page = page;

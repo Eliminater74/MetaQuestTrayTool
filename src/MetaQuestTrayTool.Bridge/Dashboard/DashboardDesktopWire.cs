@@ -5,7 +5,7 @@ public enum DesktopQuality { Low, Balanced, High }
 public enum DesktopCaptureState
 {
     Idle, Starting, Waiting, Viewing, Stopped, Closed, Minimized, Restricted,
-    Unsupported, GraphicsChanged, TooLarge, Failed, Disconnected
+    Unsupported, GraphicsChanged, TooLarge, Failed, Disconnected, ResourceLimited
 }
 
 public readonly record struct DesktopWindowKey(long Handle, uint ProcessId, uint ThreadId, long Created)
@@ -28,7 +28,7 @@ public readonly record struct DesktopReport(Guid Grant, DesktopCaptureState Stat
         width is > 0 and <= MaximumDimension && height is > 0 and <= MaximumDimension
         && (long)width * height <= MaximumPixels;
 
-    public bool IsTerminal => State is >= DesktopCaptureState.Stopped and <= DesktopCaptureState.Disconnected;
+    public bool IsTerminal => State is >= DesktopCaptureState.Stopped and <= DesktopCaptureState.ResourceLimited;
 
     public bool IsValid => Enum.IsDefined(State)
         && (State == DesktopCaptureState.Idle ? Grant == Guid.Empty : Grant != Guid.Empty)

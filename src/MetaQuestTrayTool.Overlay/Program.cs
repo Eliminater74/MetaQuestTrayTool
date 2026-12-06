@@ -90,7 +90,7 @@ internal static class Program
                     Console.Error.WriteLine("overlay: SteamVR disconnected. Waiting for the runtime to return.");
                 }
 
-                stop.Wait(state.Active ? (state.CanStopDesktop ? 16 : 33) : 200);
+                stop.Wait(state.Active ? (session.WorkspaceCaptureActive ? 16 : 33) : 200);
             }
         }
 

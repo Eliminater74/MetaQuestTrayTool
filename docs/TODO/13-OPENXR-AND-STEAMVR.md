@@ -49,3 +49,6 @@
   active Desktop tab. Float uses a view-only OpenVR handle owned by the active dashboard. Docked hover, scale,
   Stop Viewing and cleanup use the existing dashboard renderer and controller lifecycle. Physical
   presentation, focus, teardown and resource checks stay under OVL-001 and PFVR-024. [VR Desktop](../VR-DESKTOP.md)
+- **Desktop Phases 2 and 3:** The companion owns independent OpenVR handles for up to four workspace panels.
+  It supports headset-relative and standing placement and routes controller events to the one authorized panel.
+  The management page shares its workspace and selections with the tray. [Workspaces](../VR-WORKSPACES.md)

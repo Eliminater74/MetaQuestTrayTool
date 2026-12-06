@@ -4,7 +4,6 @@ using System.Runtime.Versioning;
 using MetaQuestTrayTool.Bridge.Dashboard;
 using MetaQuestTrayTool.Bridge.Security;
 using SharpGen.Runtime;
-using Vortice.Direct3D;
 using Vortice.Direct3D11;
 using Vortice.DXGI;
 using Vortice.Mathematics;
@@ -43,12 +42,11 @@ internal static class DesktopCaptureQueue
 internal sealed class WindowsDesktopSession : IDesktopWindowSession
 {
     private readonly DesktopWindowKey _window;
-    private readonly DesktopPreset _preset;
+    private DesktopPreset _preset;
     private readonly nint _monitor;
-    private IDXGIFactory1? _factory;
-    private ID3D11Device? _device;
-    private ID3D11DeviceContext? _context;
-    private IDirect3DDevice? _winrtDevice;
+    private readonly bool _ownsGraphics;
+    private DesktopGraphicsDevice? _graphics;
+    private DesktopTextureBudget.Lease? _memory;
     private GraphicsCaptureItem? _item;
     private Direct3D11CaptureFramePool? _pool;
     private GraphicsCaptureSession? _session;
@@ -59,22 +57,31 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
     private SizeInt32 _size;
     private int _closed;
 
-    private WindowsDesktopSession(DesktopWindowKey window, DesktopPreset preset)
+    private WindowsDesktopSession(DesktopWindowKey window, DesktopPreset preset, bool ownsGraphics)
     {
         _window = window;
         _preset = preset;
+        _ownsGraphics = ownsGraphics;
         _monitor = DesktopWindowCatalog.Monitor(window);
     }
 
     public nint ImageTexture => _image?.NativePointer ?? 0;
     public nint CanvasTexture => _canvas?.Texture ?? 0;
     public int FramesPerSecond => _preset.FramesPerSecond;
-    internal ID3D11Device Device => _device!;
-    internal ID3D11DeviceContext Context => _context!;
+    internal ID3D11Device Device => _graphics!.Device;
+    internal ID3D11DeviceContext Context => _graphics!.Context;
 
-    public static WindowsDesktopSession Open(DesktopWindowKey window, DesktopPreset preset, int? adapterIndex)
+    public static WindowsDesktopSession Open(DesktopWindowKey window, DesktopPreset preset, int? adapterIndex) =>
+        OpenCore(window, preset, () => DesktopGraphicsDevice.Create(adapterIndex), null, true);
+
+    public static WindowsDesktopSession OpenShared(DesktopWindowKey window, DesktopPreset preset,
+        Func<DesktopGraphicsDevice> getDevice, DesktopTextureBudget budget) =>
+        OpenCore(window, preset, getDevice, budget, false);
+
+    private static WindowsDesktopSession OpenCore(DesktopWindowKey window, DesktopPreset preset,
+        Func<DesktopGraphicsDevice> getDevice, DesktopTextureBudget? budget, bool ownsGraphics)
     {
-        var capture = new WindowsDesktopSession(window, preset);
+        var capture = new WindowsDesktopSession(window, preset, ownsGraphics);
         try
         {
             var identity = BridgeTokenInspector.CurrentProcess();
@@ -83,7 +90,7 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
             EnsureEligible(window);
             if (!GraphicsCaptureSession.IsSupported())
                 throw new DesktopCaptureException(DesktopCaptureState.Unsupported);
-            capture.Initialize(adapterIndex);
+            capture.Initialize(getDevice, budget);
             return capture;
         }
         catch (DesktopCaptureException)
@@ -103,7 +110,7 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
         }
     }
 
-    private void Initialize(int? adapterIndex)
+    private void Initialize(Func<DesktopGraphicsDevice> getDevice, DesktopTextureBudget? budget)
     {
         _item = DesktopCaptureInterop.ForWindow((nint)_window.Handle);
         _item.Closed += OnClosed;
@@ -111,22 +118,11 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
         _size = _item.Size;
         CheckSize(_size);
 
-        _factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
-        IDXGIAdapter1? adapter = null;
-        if (adapterIndex is { } index && (index < 0 || _factory.EnumAdapters1((uint)index, out adapter).Failure))
-            throw new DesktopCaptureException(DesktopCaptureState.GraphicsChanged);
-
-        using (adapter)
-        {
-            D3D11.D3D11CreateDevice(adapter, adapter is null ? DriverType.Hardware : DriverType.Unknown,
-                DeviceCreationFlags.BgraSupport, [FeatureLevel.Level_11_1, FeatureLevel.Level_11_0],
-                out _device, out _context).CheckError();
-        }
-        using (var threading = _context!.QueryInterface<ID3D11Multithread>())
-            threading.SetMultithreadProtected(true);
-
-        _winrtDevice = DesktopCaptureInterop.WrapDevice(_device!);
-        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized,
+        _memory = budget?.CreateLease();
+        if (_memory?.TrySet(EstimateBytes(_size, _preset, false)) == false)
+            throw new DesktopCaptureException(DesktopCaptureState.ResourceLimited);
+        _graphics = getDevice();
+        _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_graphics.CaptureDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized,
             DesktopCaptureQueue.Capacity, _size);
         _take = _pool.TryGetNextFrame;
         _session = _pool.CreateCaptureSession(_item);
@@ -148,7 +144,7 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
         var state = DesktopWindowCatalog.CheckWindow(_window);
         if (state != DesktopCaptureState.Waiting)
             return state;
-        return DesktopWindowCatalog.Monitor(_window) != _monitor || !_factory!.IsCurrent || _device!.DeviceRemovedReason.Failure
+        return DesktopWindowCatalog.Monitor(_window) != _monitor || !_graphics!.IsCurrent
             ? DesktopCaptureState.GraphicsChanged : DesktopCaptureState.Waiting;
     }
 
@@ -172,22 +168,27 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
                         return new(DesktopCaptureState.Failed);
                     if (_image is null)
                     {
-                        _image = _device!.CreateTexture2D(Format.B8G8R8A8_UNorm, (uint)_size.Width, (uint)_size.Height,
+                        _image = Device.CreateTexture2D(Format.B8G8R8A8_UNorm, (uint)_size.Width, (uint)_size.Height,
                             bindFlags: BindFlags.ShaderResource);
-                        _imageView = _device.CreateShaderResourceView(_image);
+                        _imageView = Device.CreateShaderResourceView(_image);
                     }
-                    _context!.CopySubresourceRegion(_image, 0, 0, 0, 0, texture, 0,
+                    Context.CopySubresourceRegion(_image, 0, 0, 0, 0, texture, 0,
                         new Box(0, 0, 0, _size.Width, _size.Height, 1));
 
-                    var pixelBytes = ((long)_size.Width * _size.Height * (DesktopCaptureQueue.Capacity + 1)
-                        + (long)_preset.CanvasWidth * _preset.CanvasHeight + DashboardLayout.Width * DashboardLayout.Height) * 4;
+                    var pixelBytes = _memory?.Bytes ?? EstimateBytes(_size, _preset, true);
                     return new(DesktopCaptureState.Viewing, _size.Width, _size.Height, (int)((pixelBytes + 1048575) / 1048576));
                 }
             }
 
             ReleaseImage();
-            _pool!.Recreate(_winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, DesktopCaptureQueue.Capacity, nextSize);
+            var requested = EstimateBytes(nextSize, _preset, false);
+            // Reserve both sets of pool buffers while WGC replaces its old allocations.
+            var oldPool = DesktopCaptureQueue.Capacity * DesktopTextureBudget.TextureBytes(_size.Width, _size.Height);
+            if (_memory?.TrySet(checked(requested + oldPool)) == false)
+                return new(DesktopCaptureState.ResourceLimited);
+            _pool!.Recreate(_graphics!.CaptureDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, DesktopCaptureQueue.Capacity, nextSize);
             _size = nextSize;
+            _memory?.TrySet(requested);
             return new(DesktopCaptureState.Waiting);
         }
         catch (Exception ex) when (DesktopGraphicsError.Classify(ex) is { } state)
@@ -198,18 +199,47 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
 
     public void UploadChrome(byte[] pixels)
     {
-        _canvas ??= new DesktopGpuCanvas(_device!, _context!, _preset);
+        _canvas ??= NewCanvas();
         _canvas.UploadChrome(pixels);
+    }
+
+    public DesktopPreset Configure(DesktopPreset preset, Action clear)
+    {
+        if (_preset == preset)
+            return _preset;
+        if (_preset.CanvasWidth != preset.CanvasWidth || _preset.CanvasHeight != preset.CanvasHeight)
+        {
+            if (_memory?.TrySet(EstimateBytes(_size, preset, false)) == false)
+                preset = _preset with { FramesPerSecond = preset.FramesPerSecond };
+            else
+            {
+                clear();
+                _canvas?.Dispose();
+                _canvas = null;
+            }
+        }
+        if (preset.FramesPerSecond != _preset.FramesPerSecond && OperatingSystem.IsWindowsVersionAtLeast(10, 0, 26100))
+            _session!.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / preset.FramesPerSecond);
+        _preset = preset;
+        return _preset;
     }
 
     public nint Compose(DesktopRect image, DesktopPoint? pointer, bool floating = false)
     {
-        if (_imageView is null || _canvas is null)
+        if (_imageView is null)
             return 0;
+        _canvas ??= NewCanvas();
         var texture = _canvas.Render(_imageView, image, pointer, floating);
-        _context!.Flush(); // Make writes to the shared texture visible before the compositor reads it.
+        Context.Flush(); // Make writes to the shared texture visible before the compositor reads it.
         return texture;
     }
+
+    private DesktopGpuCanvas NewCanvas() => new(Device, Context, _graphics!.Pipeline, _preset);
+
+    private static long EstimateBytes(SizeInt32 source, DesktopPreset preset, bool chrome) =>
+        DesktopTextureBudget.TextureBytes(source.Width, source.Height) * (DesktopCaptureQueue.Capacity + 1)
+        + DesktopTextureBudget.TextureBytes(preset.CanvasWidth, preset.CanvasHeight)
+        + (chrome ? DesktopTextureBudget.TextureBytes(DashboardLayout.Width, DashboardLayout.Height) : 0);
 
     public void Dispose()
     {
@@ -235,13 +265,11 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
         _canvas?.Dispose();
         _canvas = null;
         ReleaseImage();
-        CloseWinRt(ref _winrtDevice);
-        _context?.Dispose();
-        _context = null;
-        _device?.Dispose();
-        _device = null;
-        _factory?.Dispose();
-        _factory = null;
+        _memory?.Dispose();
+        _memory = null;
+        if (_ownsGraphics)
+            _graphics?.Dispose();
+        _graphics = null;
     }
 
     private static void CloseWinRt<T>(ref T? value) where T : class, IDisposable

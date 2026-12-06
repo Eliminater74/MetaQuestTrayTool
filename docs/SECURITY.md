@@ -94,6 +94,13 @@ desktop and applies the OS capture rules. The grant expires on hidden, disconnec
 contains no titles, file paths, captured content or input commands. DWM metadata queries resolve from System32
 in the tray. SEC-013 and SEC-015 hardware gates remain open. [VR Desktop](VR-DESKTOP.md)
 
+The workspace protocol accepts typed panel and layout commands scoped to the current dashboard visit.
+Candidate IDs resolve only in the tray's bounded window catalog and grants are revalidated at capture.
+Interactive authorization comes from an explicit tray action, applies to one selected foreground window,
+and expires on a changed or revoked grant. The companion routes supported UI Automation patterns locally and
+binds keyboard text to a verified focused non-password field. Saved layouts carry only local presentation
+preferences. [Workspace authorization](VR-WORKSPACES.md#interaction-and-privacy)
+
 ## Device and process actions
 
 Custom ADB commands require a classified VR headset and, by default, explicit trust for that

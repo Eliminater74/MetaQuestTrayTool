@@ -35,7 +35,7 @@ during Steam Link sessions).
   titles, profile selection, launch confirmation and session status. The existing SteamVR laser and focus rules
   apply. Launch waits on the provider, and cancel is offered during preparation. SteamVR's dashboard close control
   returns controller interaction to the current game. See [PCVR Game Library](../../PCVR-GAME-LIBRARY.md).
-- **Desktop:** Phase 1 adds the view-only Desktop page. Application input, Headset Optimization and PureFusion Link remain on their roadmap items.
+- **Desktop:** The tray and SteamVR manage the same workspace, with independently placed floating application panels and separately authorized foreground actions. Headset Optimization and PureFusion Link remain on their roadmap items.
 - **Motivation:** The first place a third-party dashboard can live today is OpenVR: dashboard overlays are a
   documented, public mechanism (Official/Source: `IVROverlay::CreateDashboardOverlay`, up to 128 overlays,
   `IsDashboardVisible`).
@@ -123,7 +123,7 @@ during Steam Link sessions).
   running session the user did not ask to stop. **Hardware:** PFVR-024.
 
 ### PFVR-013 · VR desktop and productivity modules (Milestone 8)
-- **Priority / Status:** P4 · IN PROGRESS · Phase 1 implemented locally, native desktop fixture passed, physical acceptance open.
+- **Priority / Status:** P4 · IN PROGRESS · Desktop Phases 1–3 implemented locally, physical acceptance open.
 - **Delivered foundation:** Display and window enumeration contracts, selection and capture consent, pull-based
   frames, focused pointer mapping with revocable authorization, and cleanup on hide or cancellation. Candidate
   selection filters unknown and restricted surfaces. Three synthetic fixtures exercise selection, mapping,
@@ -132,8 +132,11 @@ during Steam Link sessions).
   presentation in the existing SteamVR dashboard and optional floating view, presets, view-only hover, and
   visible-only lifecycle. The generated native fixture exercised protected-target rejection, GPU pixels,
   texture reuse, resize, minimize and closure. [Architecture and evidence](../../VR-DESKTOP.md)
-- **Remaining:** Physical docked and floating presentation, mixed-DPI and multi-GPU tests, in-game resource
-  measurements, controller application input with separate authorization and release, and later monitor and panel support.
+- **Phase 2 and 3 implementation:** Foreground-only UI Automation actions and keyboard entry are scoped to
+  the selected approved window. Four bounded capture sessions share one D3D11 device. Panels have independent
+  placement, visibility and quality in tray-owned saved workspaces. [Workspaces](../../VR-WORKSPACES.md)
+- **Remaining:** Physical floating presentation, tracking and controller focus, mixed-DPI and multi-GPU tests,
+  in-game resource measurements, live monitor capture and persistent or pinned panels.
 - **Requirements:** on-demand capture (Windows Graphics Capture per window; DXGI Desktop Duplication per monitor);
   GPU-resident textures shared with the renderer, no CPU copies; floating, movable, resizable windows; multiple
   monitors; virtual keyboard with two-handed input; audio mixer (per-app volume via Windows audio sessions).

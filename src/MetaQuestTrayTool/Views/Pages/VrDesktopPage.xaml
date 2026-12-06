@@ -1,55 +1,251 @@
 <UserControl x:Class="MetaQuestTrayTool.Views.Pages.VrDesktopPage"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="20">
-      <TextBlock Text="View one Windows application in SteamVR" FontSize="19" FontWeight="SemiBold"
-                 TextWrapping="Wrap" Margin="0,0,0,8"/>
-      <TextBlock Text="Open PureFusion VR → Desktop in your headset. Choose a window here, select it, then start viewing."
-                 Foreground="{DynamicResource AppMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,12"/>
-      <WrapPanel Margin="0,0,0,8">
-        <Button x:Name="CompanionButton" Content="Start PureFusion VR" Click="Companion_Click"
-                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
-        <Button x:Name="RefreshButton" Content="Refresh Window List" Click="Refresh_Click"
-                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
-        <Button x:Name="SelectButton" Content="Select Window" Click="Select_Click" IsEnabled="False"
-                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
-      </WrapPanel>
-      <ListView x:Name="WindowsList" Height="238" SelectionMode="Single" SelectionChanged="Window_Changed"
-                AutomationProperties.Name="Available application windows">
-        <ListView.View>
-          <GridView>
-            <GridViewColumn Header="Application" Width="124" DisplayMemberBinding="{Binding Application}"/>
-            <GridViewColumn Header="Window title" Width="275" DisplayMemberBinding="{Binding Title}"/>
-            <GridViewColumn Header="Capture eligibility" Width="166" DisplayMemberBinding="{Binding Eligibility}"/>
-          </GridView>
-        </ListView.View>
-      </ListView>
-      <TextBlock x:Name="SelectionText" Text="Selected window: none" TextWrapping="Wrap"
-                 Foreground="{DynamicResource AppMutedBrush}" Margin="0,8,0,10"/>
-      <WrapPanel Margin="0,0,0,8">
-        <TextBlock Text="Viewing quality" VerticalAlignment="Center" Margin="0,0,8,6"/>
-        <ComboBox x:Name="QualityBox" SelectedIndex="1" MinWidth="176" Margin="0,0,8,6"
-                  AutomationProperties.Name="Viewing quality">
-          <ComboBoxItem Content="Low · up to 12 FPS"/>
-          <ComboBoxItem Content="Balanced · up to 20 FPS"/>
-          <ComboBoxItem Content="High · up to 30 FPS"/>
-        </ComboBox>
-        <Button x:Name="StartButton" Content="Start Viewing" Click="Start_Click" IsEnabled="False"
-                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
-        <Button x:Name="StopButton" Content="Stop Viewing" Click="Stop_Click" IsEnabled="False"
-                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
-        <Button x:Name="AllowControlButton" Content="Allow Controller" Click="AllowControl_Click" IsEnabled="False"
-                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
-        <Button x:Name="RevokeControlButton" Content="View Only" Click="RevokeControl_Click" IsEnabled="False"
-                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
-      </WrapPanel>
-      <TextBlock x:Name="StatusText" Text="Capture is idle." TextWrapping="Wrap" FontWeight="SemiBold"
-                 AutomationProperties.LiveSetting="Polite" Margin="0,0,0,4"/>
-      <TextBlock x:Name="MetricsText" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" Margin="0,0,0,10"/>
-      <TextBlock x:Name="NoticeText" TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" Margin="0,0,0,10"/>
-      <TextBlock Text="Viewing stays local. Windows can mark the captured window with a border. Leaving Desktop in SteamVR stops capture. Stop viewing before entering credentials in the selected app. High quality uses more GPU resources."
-                 TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}"/>
+  <UserControl.Resources>
+    <Style x:Key="WorkspaceButton" TargetType="Button" BasedOn="{StaticResource GhostButtonStyle}">
+      <Setter Property="Margin" Value="0,0,8,8"/>
+    </Style>
+    <Style x:Key="WorkspaceCard" TargetType="Border">
+      <Setter Property="BorderBrush" Value="{DynamicResource AppBorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="14,12,14,8"/>
+      <Setter Property="Margin" Value="0,0,0,12"/>
+    </Style>
+    <Style x:Key="SectionHeading" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,0,0,8"/>
+    </Style>
+    <Style x:Key="FieldGroup" TargetType="StackPanel">
+      <Setter Property="Margin" Value="0,0,10,8"/>
+    </Style>
+    <Style x:Key="FieldName" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource AppMutedBrush}"/>
+      <Setter Property="Margin" Value="0,0,0,3"/>
+    </Style>
+    <Style x:Key="PlacementField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+      <Setter Property="Width" Value="68"/>
+      <Setter Property="MaxLength" Value="5"/>
+    </Style>
+    <DataTemplate x:Key="WindowTitleCell">
+      <TextBlock Text="{Binding Title}" ToolTip="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+    </DataTemplate>
+  </UserControl.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="4,0,10,0">
+      <DockPanel Margin="0,0,0,10" LastChildFill="True">
+        <Button DockPanel.Dock="Right" Content="Start PureFusion VR" Click="Companion_Click"
+                Style="{StaticResource WorkspaceButton}" Margin="8,0,0,0" VerticalAlignment="Top"/>
+        <StackPanel>
+          <TextBlock Text="VR workspace" FontSize="20" FontWeight="SemiBold"/>
+          <TextBlock x:Name="ConnectionText" TextWrapping="Wrap" Margin="0,3,0,0"
+                     Foreground="{DynamicResource AppMutedBrush}"/>
+        </StackPanel>
+      </DockPanel>
+      <TextBlock x:Name="NoticeText" TextWrapping="Wrap" Margin="0,0,0,10"
+                 Foreground="{DynamicResource AppAccentBrush}"
+                 AutomationProperties.LiveSetting="Polite"/>
+
+      <Border Style="{StaticResource WorkspaceCard}">
+        <StackPanel>
+          <TextBlock Text="Workspace layout" Style="{StaticResource SectionHeading}"/>
+          <TextBlock x:Name="CurrentWorkspaceText" Margin="0,0,0,8" Foreground="{DynamicResource AppMutedBrush}"/>
+          <WrapPanel>
+            <ComboBox x:Name="LayoutsBox" MinWidth="183" MaxWidth="245" Margin="0,0,8,8"
+                      DisplayMemberPath="Name" AutomationProperties.Name="Saved workspace layout"
+                      SelectionChanged="Picker_Changed"/>
+            <Button x:Name="LoadLayoutButton" Content="Load Layout" Tag="Switch" Click="Action_Click"
+                    Style="{StaticResource WorkspaceButton}" ToolTip="Loading a layout stops the current captures."/>
+            <Button x:Name="SaveLayoutButton" Content="Save Layout" Tag="Save" Click="Action_Click"
+                    Style="{StaticResource WorkspaceButton}"/>
+            <Button x:Name="ResetLayoutButton" Content="Reset Workspace" Tag="Reset" Click="Action_Click"
+                    Style="{StaticResource WorkspaceButton}" ToolTip="Stop captures and return the workspace to its default arrangement."/>
+          </WrapPanel>
+          <WrapPanel>
+            <StackPanel Style="{StaticResource FieldGroup}">
+              <TextBlock Text="Workspace name" Style="{StaticResource FieldName}"/>
+              <TextBox x:Name="LayoutNameBox" Width="180" MaxLength="32"
+                       AutomationProperties.Name="Workspace name"/>
+            </StackPanel>
+            <StackPanel Style="{StaticResource FieldGroup}">
+              <TextBlock Text="Layout preset" Style="{StaticResource FieldName}"/>
+              <ComboBox x:Name="SlotCountBox" Width="115" SelectedIndex="0" AutomationProperties.Name="Layout preset">
+                <ComboBoxItem Content="Single"/>
+                <ComboBoxItem Content="Dual"/>
+                <ComboBoxItem Content="Triple"/>
+                <ComboBoxItem Content="Quad"/>
+              </ComboBox>
+            </StackPanel>
+            <Button Content="Create Workspace" Tag="Create" Click="Action_Click" VerticalAlignment="Bottom"
+                    Style="{StaticResource WorkspaceButton}"/>
+            <Button x:Name="RenameLayoutButton" Content="Rename Current" Tag="Rename" Click="Action_Click" VerticalAlignment="Bottom"
+                    Style="{StaticResource WorkspaceButton}"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource WorkspaceCard}">
+        <StackPanel>
+          <TextBlock Text="Application panels" Style="{StaticResource SectionHeading}"/>
+          <TextBlock x:Name="MetricsText" Margin="0,0,0,8" TextWrapping="Wrap"
+                     Foreground="{DynamicResource AppMutedBrush}"/>
+          <WrapPanel>
+            <Button x:Name="HideAllButton" Content="Hide All" Tag="HideAll" Click="Action_Click"
+                    Style="{StaticResource WorkspaceButton}" ToolTip="Stop all viewing and keep the panels in this workspace."/>
+            <Button x:Name="CloseAllButton" Content="Close All Panels" Tag="CloseAll" Click="Action_Click"
+                    Style="{StaticResource WorkspaceButton}" ToolTip="Stop all viewing and remove the open panels."/>
+          </WrapPanel>
+          <ListView x:Name="PanelsList" Height="137" SelectionMode="Single"
+                    Style="{StaticResource ThemedListViewStyle}" Margin="0,0,0,8"
+                    SelectionChanged="Picker_Changed" AutomationProperties.Name="Workspace application panels">
+            <ListView.View>
+              <GridView ColumnHeaderContainerStyle="{StaticResource ThemedGridViewColumnHeaderStyle}">
+                <GridViewColumn Header="Application" Width="100" DisplayMemberBinding="{Binding Application}"/>
+                <GridViewColumn Header="Window" Width="198" CellTemplate="{StaticResource WindowTitleCell}"/>
+                <GridViewColumn Header="Capture" Width="102" DisplayMemberBinding="{Binding Status}"/>
+                <GridViewColumn Header="Control" Width="100" DisplayMemberBinding="{Binding Interaction}"/>
+              </GridView>
+            </ListView.View>
+          </ListView>
+          <TextBlock x:Name="PanelDetailsText" Margin="0,0,0,8" TextWrapping="Wrap"/>
+          <StackPanel x:Name="PanelEditor" Visibility="Collapsed">
+            <WrapPanel>
+              <Button x:Name="MakeActiveButton" Content="Make Active" Tag="Select" Click="Action_Click" Style="{StaticResource WorkspaceButton}"/>
+              <Button x:Name="TogglePanelButton" Content="Hide Panel" Click="TogglePanel_Click" Style="{StaticResource WorkspaceButton}"/>
+              <Button Content="Close Panel" Tag="Close" Click="Action_Click" Style="{StaticResource WorkspaceButton}"/>
+              <Button x:Name="AllowControlButton" Content="Allow Controller" Tag="Authorize" Click="Action_Click"
+                      Style="{StaticResource WorkspaceButton}" ToolTip="Authorize this active panel for this visit. Windows must keep this application in the foreground."/>
+              <Button x:Name="ViewOnlyButton" Content="View Only" Tag="ViewOnly" Click="Action_Click"
+                      Style="{StaticResource WorkspaceButton}"/>
+            </WrapPanel>
+            <WrapPanel>
+              <TextBlock Text="Capture quality" Margin="0,0,10,8" VerticalAlignment="Center"/>
+              <ComboBox x:Name="QualityBox" MinWidth="125" Margin="0,0,8,8"
+                        AutomationProperties.Name="Selected panel capture quality">
+                <ComboBoxItem Content="Low"/>
+                <ComboBoxItem Content="Balanced"/>
+                <ComboBoxItem Content="High"/>
+              </ComboBox>
+              <Button Content="Apply Quality" Tag="Quality" Click="Action_Click" Style="{StaticResource WorkspaceButton}"/>
+            </WrapPanel>
+            <Expander Header="Panel placement" Margin="0,0,0,8">
+              <StackPanel>
+                <WrapPanel Margin="0,4,0,4">
+                  <StackPanel Style="{StaticResource FieldGroup}">
+                    <TextBlock Text="Anchor" Style="{StaticResource FieldName}"/>
+                    <ComboBox x:Name="PlacementModeBox" Width="126" AutomationProperties.Name="Panel anchor">
+                      <ComboBoxItem Content="Headset"/>
+                      <ComboBoxItem Content="Standing space"/>
+                    </ComboBox>
+                  </StackPanel>
+                  <StackPanel Style="{StaticResource FieldGroup}">
+                    <TextBlock Text="X · cm" Style="{StaticResource FieldName}"/>
+                    <TextBox x:Name="PlacementXBox" Style="{StaticResource PlacementField}"
+                             AutomationProperties.Name="Panel horizontal position in centimeters" ToolTip="−350 to 350 cm"/>
+                  </StackPanel>
+                  <StackPanel Style="{StaticResource FieldGroup}">
+                    <TextBlock Text="Y · cm" Style="{StaticResource FieldName}"/>
+                    <TextBox x:Name="PlacementYBox" Style="{StaticResource PlacementField}"
+                             AutomationProperties.Name="Panel vertical position in centimeters" ToolTip="−150 to 250 cm"/>
+                  </StackPanel>
+                  <StackPanel Style="{StaticResource FieldGroup}">
+                    <TextBlock Text="Distance · cm" Style="{StaticResource FieldName}"/>
+                    <TextBox x:Name="PlacementDistanceBox" Style="{StaticResource PlacementField}"
+                             AutomationProperties.Name="Panel distance in centimeters" ToolTip="60 to 500 cm"/>
+                  </StackPanel>
+                </WrapPanel>
+                <WrapPanel>
+                  <StackPanel Style="{StaticResource FieldGroup}">
+                    <TextBlock Text="Width · cm" Style="{StaticResource FieldName}"/>
+                    <TextBox x:Name="PlacementWidthBox" Style="{StaticResource PlacementField}"
+                             AutomationProperties.Name="Panel width in centimeters" ToolTip="30 to 220 cm"/>
+                  </StackPanel>
+                  <StackPanel Style="{StaticResource FieldGroup}">
+                    <TextBlock Text="Height · cm" Style="{StaticResource FieldName}"/>
+                    <TextBox x:Name="PlacementHeightBox" Style="{StaticResource PlacementField}"
+                             AutomationProperties.Name="Panel height in centimeters" ToolTip="20 to 160 cm"/>
+                  </StackPanel>
+                  <StackPanel Style="{StaticResource FieldGroup}">
+                    <TextBlock Text="Yaw · °" Style="{StaticResource FieldName}"/>
+                    <TextBox x:Name="PlacementYawBox" Style="{StaticResource PlacementField}"
+                             AutomationProperties.Name="Panel yaw in degrees" ToolTip="−90° to 90°"/>
+                  </StackPanel>
+                  <StackPanel Style="{StaticResource FieldGroup}">
+                    <TextBlock Text="Pitch · °" Style="{StaticResource FieldName}"/>
+                    <TextBox x:Name="PlacementPitchBox" Style="{StaticResource PlacementField}"
+                             AutomationProperties.Name="Panel pitch in degrees" ToolTip="−55° to 55°"/>
+                  </StackPanel>
+                </WrapPanel>
+                <WrapPanel>
+                  <Button Content="Apply Placement" Tag="Place" Click="Action_Click" Style="{StaticResource WorkspaceButton}"/>
+                  <Button Content="Reset Placement" Tag="ResetPlacement" Click="Action_Click" Style="{StaticResource WorkspaceButton}"/>
+                </WrapPanel>
+              </StackPanel>
+            </Expander>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource WorkspaceCard}">
+        <StackPanel>
+          <TextBlock Text="Add a Windows application" Style="{StaticResource SectionHeading}"/>
+          <WrapPanel>
+            <Button x:Name="RefreshButton" Content="Refresh Windows" Tag="RefreshWindows" Click="Action_Click" Style="{StaticResource WorkspaceButton}"/>
+            <Button x:Name="AddButton" Content="Add Window" Tag="Add" Click="Action_Click" Style="{StaticResource WorkspaceButton}"/>
+          </WrapPanel>
+          <ListView x:Name="WindowsList" Height="137" SelectionMode="Single"
+                    Style="{StaticResource ThemedListViewStyle}" Margin="0,0,0,8"
+                    SelectionChanged="Picker_Changed" AutomationProperties.Name="Available application windows">
+            <ListView.View>
+              <GridView ColumnHeaderContainerStyle="{StaticResource ThemedGridViewColumnHeaderStyle}">
+                <GridViewColumn Header="Application" Width="100" DisplayMemberBinding="{Binding Application}"/>
+                <GridViewColumn Header="Window title" Width="218" CellTemplate="{StaticResource WindowTitleCell}"/>
+                <GridViewColumn Header="Eligibility" Width="138" DisplayMemberBinding="{Binding Eligibility}"/>
+              </GridView>
+            </ListView.View>
+          </ListView>
+          <WrapPanel>
+            <Button x:Name="PreviousWindowsButton" Content="Previous" Tag="PreviousWindows" Click="Action_Click" Style="{StaticResource WorkspaceButton}"/>
+            <Button x:Name="NextWindowsButton" Content="Next" Tag="NextWindows" Click="Action_Click" Style="{StaticResource WorkspaceButton}"/>
+            <TextBlock x:Name="PageText" Margin="0,0,0,8" VerticalAlignment="Center"
+                       Foreground="{DynamicResource AppMutedBrush}"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource WorkspaceCard}">
+        <StackPanel>
+          <TextBlock Text="Capture performance" Style="{StaticResource SectionHeading}"/>
+          <WrapPanel>
+            <StackPanel Style="{StaticResource FieldGroup}">
+              <TextBlock Text="Performance preset" Style="{StaticResource FieldName}"/>
+              <ComboBox x:Name="PresetBox" Width="135" AutomationProperties.Name="Capture performance preset">
+                <ComboBoxItem Content="Gaming"/>
+                <ComboBoxItem Content="Balanced"/>
+                <ComboBoxItem Content="Productivity"/>
+              </ComboBox>
+            </StackPanel>
+            <StackPanel Style="{StaticResource FieldGroup}">
+              <TextBlock Text="Maximum panels" Style="{StaticResource FieldName}"/>
+              <ComboBox x:Name="MaximumPanelsBox" Width="108" AutomationProperties.Name="Maximum application panels">
+                <ComboBoxItem Content="1"/>
+                <ComboBoxItem Content="2"/>
+                <ComboBoxItem Content="3"/>
+                <ComboBoxItem Content="4"/>
+              </ComboBox>
+            </StackPanel>
+            <CheckBox x:Name="AdaptiveBox" Content="Adaptive quality" VerticalAlignment="Bottom" Margin="0,0,10,13"
+                      ToolTip="Reduce secondary panel quality under texture memory pressure."/>
+            <Button Content="Apply Performance Settings" Tag="Options" Click="Action_Click" VerticalAlignment="Bottom"
+                    Style="{StaticResource WorkspaceButton}"/>
+          </WrapPanel>
+          <TextBlock Text="Productivity can use more GPU memory and time. Adaptive quality prioritizes the active panel."
+                     TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" Margin="0,0,0,6"/>
+        </StackPanel>
+      </Border>
+      <TextBlock Text="Capture stays local and stops when you leave Desktop in SteamVR. Loading a layout restores placement and quality. Add a window to start viewing. Stop viewing before entering credentials in the Windows app."
+                 TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" Margin="0,0,0,10"/>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

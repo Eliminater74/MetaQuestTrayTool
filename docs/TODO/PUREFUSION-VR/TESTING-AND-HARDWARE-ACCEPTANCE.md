@@ -28,6 +28,8 @@ checklist is [19-TESTING-AND-HARDWARE-VALIDATION.md](../19-TESTING-AND-HARDWARE-
   teardown, cadence and pointer input boundaries. The opt-in Windows fixture checks real WGC frames and
   Direct3D composition using generated content. Installed SteamVR rendering, focus and game impact await
   the [Desktop acceptance checklist](../../research/HARDWARE-ACCEPTANCE.md#purefusion-vr-desktop-acceptance).
+- **Desktop Phase 3:** Track native concurrent-capture behavior separately from installed headset placement,
+  input focus transfer, GPU budgets and active gameplay. [Workspace checklist](../../research/HARDWARE-ACCEPTANCE.md#purefusion-vr-workspace-acceptance)
 - **Physical acceptance (community testers, never fabricated, nothing overheated on purpose):**
 
 | Area | Rows |

@@ -137,7 +137,8 @@ public sealed partial class DashboardSurface : IDisposable
                 DrawLibrary(canvas, state, view, tile);
                 break;
             case DashboardPage.Desktop:
-                DrawDesktop(canvas, state, tile);
+                if (state.Workspace.Enabled) DrawWorkspace(canvas, state, tile);
+                else DrawDesktop(canvas, state, tile);
                 break;
         }
 

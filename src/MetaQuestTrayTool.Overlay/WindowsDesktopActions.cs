@@ -22,7 +22,7 @@ internal sealed class WindowsDesktopActions
     {
         var binding = _textTarget;
         _textTarget = null;
-        if (cancellationToken.IsCancellationRequested || !target.IsValid
+        if (cancellationToken.IsCancellationRequested || !action.IsFresh || !target.IsValid
             || action.Kind is not (DesktopActionKind.BeginText or DesktopActionKind.ReplaceText or DesktopActionKind.Invoke
                 or DesktopActionKind.ScrollDown or DesktopActionKind.ScrollUp)
             || (action.Kind == DesktopActionKind.ReplaceText && !IsAllowedText(action.Text))
@@ -38,7 +38,7 @@ internal sealed class WindowsDesktopActions
 
         try
         {
-            if (!CanAct(target, cancellationToken))
+            if (!CanAct(target, action, cancellationToken))
                 return false;
 
             var root = AutomationElement.FromHandle(window);
@@ -48,9 +48,9 @@ internal sealed class WindowsDesktopActions
 
             return action.Kind switch
             {
-                DesktopActionKind.BeginText => BindFocusedText(target, root, cancellationToken),
+                DesktopActionKind.BeginText => BindFocusedText(target, root, action, cancellationToken),
                 DesktopActionKind.ReplaceText => binding is { } confirmed
-                    && ReplaceFocusedText(target, root, confirmed, action.Text!, cancellationToken),
+                    && ReplaceFocusedText(target, root, confirmed, action, cancellationToken),
                 _ => ActAtPoint(target, root, action, cancellationToken)
             };
         }
@@ -69,9 +69,9 @@ internal sealed class WindowsDesktopActions
     public static bool IsForeground(DesktopWindowKey target) =>
         target.IsValid && GetForegroundWindow() == (nint)target.Handle;
 
-    private static bool CanAct(DesktopWindowKey target, CancellationToken cancellationToken)
+    private static bool CanAct(DesktopWindowKey target, DesktopAction action, CancellationToken cancellationToken)
     {
-        if (cancellationToken.IsCancellationRequested || !IsForeground(target)
+        if (cancellationToken.IsCancellationRequested || !action.IsFresh || !IsForeground(target)
             || GetAncestor((nint)target.Handle, RootAncestor) != (nint)target.Handle)
             return false;
 
@@ -79,7 +79,7 @@ internal sealed class WindowsDesktopActions
         return !identity.Elevated && identity.IntegrityRid is >= IntegrityLevels.Medium and < IntegrityLevels.High
             && !identity.Restricted && !identity.AppContainer
             && DesktopWindowCatalog.Revalidate(target) == DesktopCaptureState.Waiting
-            && !cancellationToken.IsCancellationRequested && IsForeground(target);
+            && !cancellationToken.IsCancellationRequested && IsForeground(target) && action.IsFresh;
     }
 
     private static bool ActAtPoint(DesktopWindowKey target, AutomationElement root, DesktopAction action,
@@ -101,7 +101,7 @@ internal sealed class WindowsDesktopActions
                 || AutomationElement.FromPoint(currentPoint) is not { } currentElement
                 || !Automation.Compare(currentElement, element)
                 || !BelongsToWindow(currentElement, root, target, out _)
-                || !CanAct(target, cancellationToken))
+                || !CanAct(target, action, cancellationToken))
                 return false;
 
             operation();
@@ -128,11 +128,12 @@ internal sealed class WindowsDesktopActions
         return () => scroll.Scroll(ScrollAmount.NoAmount, direction);
     }
 
-    private bool BindFocusedText(DesktopWindowKey target, AutomationElement root, CancellationToken cancellationToken)
+    private bool BindFocusedText(DesktopWindowKey target, AutomationElement root, DesktopAction action,
+        CancellationToken cancellationToken)
     {
         if (AutomationElement.FocusedElement is not { } element || !element.Current.HasKeyboardFocus
             || !BelongsToWindow(element, root, target, out _) || WritableTextPattern(element) is null
-            || element.GetRuntimeId() is not { Length: > 0 and <= 64 } runtimeId || !CanAct(target, cancellationToken))
+            || element.GetRuntimeId() is not { Length: > 0 and <= 64 } runtimeId || !CanAct(target, action, cancellationToken))
             return false;
 
         _textTarget = new(target, cancellationToken, runtimeId);
@@ -140,17 +141,17 @@ internal sealed class WindowsDesktopActions
     }
 
     private static bool ReplaceFocusedText(DesktopWindowKey target, AutomationElement root, FocusedTextBinding binding,
-        string text, CancellationToken cancellationToken)
+        DesktopAction action, CancellationToken cancellationToken)
     {
         if (AutomationElement.FocusedElement is not { } focused || !focused.Current.HasKeyboardFocus
             || !binding.Matches(target, cancellationToken, focused.GetRuntimeId())
             || !BelongsToWindow(focused, root, target, out _) || WritableTextPattern(focused) is not { } value)
             return false;
         if (AutomationElement.FocusedElement is not { } current || !Automation.Compare(current, focused)
-            || !current.Current.HasKeyboardFocus || !CanAct(target, cancellationToken))
+            || !current.Current.HasKeyboardFocus || !CanAct(target, action, cancellationToken))
             return false;
 
-        value.SetValue(text);
+        value.SetValue(action.Text!);
         return true;
     }
 

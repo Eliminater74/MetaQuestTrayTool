@@ -31,7 +31,8 @@ public sealed record DashboardSnapshot(
     double? MemoryUsedMiB = null,
     double? MemoryTotalMiB = null,
     DashboardLibrarySnapshot? Library = null,
-    DesktopGrant? Desktop = null);
+    DesktopGrant? Desktop = null,
+    DesktopWorkspaceSnapshot? Workspace = null);
 
 /// <summary>Dashboard demand, snapshots and explicitly allowlisted actions on the authenticated overlay pipe.</summary>
 public static partial class DashboardWire
@@ -80,7 +81,7 @@ public static partial class DashboardWire
         try
         {
             var snapshot = JsonSerializer.Deserialize<DashboardSnapshot>(reply[Reply.Length..]);
-            return snapshot?.Desktop is { IsValid: false } ? null : snapshot;
+            return snapshot?.Desktop is { IsValid: false } || snapshot?.Workspace is { IsValid: false } ? null : snapshot;
         }
         catch (JsonException)
         {

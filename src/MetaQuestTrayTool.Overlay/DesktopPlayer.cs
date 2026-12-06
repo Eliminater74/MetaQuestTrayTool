@@ -55,7 +55,7 @@ internal sealed class DesktopPlayer(Func<DesktopWindowKey, DesktopPreset, IDeskt
     public DesktopReport Report { get; private set; }
     public bool FreshFrame { get; private set; }
 
-    public void Tick(bool visible, DesktopGrant? grant, long now)
+    public void Tick(bool visible, DesktopGrant? grant, long now, DesktopPreset? preset = null, Func<bool>? permitFrame = null)
     {
         FreshFrame = false;
         if (!visible || grant is not { IsValid: true })
@@ -70,7 +70,7 @@ internal sealed class DesktopPlayer(Func<DesktopWindowKey, DesktopPreset, IDeskt
             {
                 Stop(DesktopCaptureState.Stopped);
                 _used = grant.Id;
-                _preset = DesktopPreset.For(grant.Quality);
+                _preset = preset ?? DesktopPreset.For(grant.Quality);
                 Report = new(_used, DesktopCaptureState.Waiting);
                 Session = open(grant.Window, _preset);
                 _pacer = default;
@@ -82,13 +82,20 @@ internal sealed class DesktopPlayer(Func<DesktopWindowKey, DesktopPreset, IDeskt
             if (Session is not { } session)
                 return;
 
+            if (preset is { } effective && effective != _preset)
+            {
+                if (_preset.FramesPerSecond != effective.FramesPerSecond)
+                    _pacer = default;
+                _preset = effective;
+            }
+
             var validation = session.Validate();
             if (validation != DesktopCaptureState.Waiting)
             {
                 Stop(validation);
                 return;
             }
-            if (now < _pacer.Due)
+            if (now < _pacer.Due || permitFrame?.Invoke() == false)
                 return;
 
             // Skip missed intervals without issuing a burst. The deadline retains the fractional cadence.

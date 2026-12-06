@@ -26,7 +26,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
     private int _headsetFlight;
     private bool _loading = true;
     private OverlayIpcServer? _overlay;
-    internal DesktopViewingHost DesktopViewing { get; } = new();
+    internal DesktopWorkspaceHost DesktopViewing { get; } = new();
     private DashboardTelemetry? _dashboardTelemetry;
     private volatile bool _desktopTimingVisible;
     private string _overlaySnapshot = "no-sample";
@@ -363,7 +363,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
                 });
             }, library: app.GameSessions.ReadDashboardLibrary,
             libraryCommand: app.GameSessions.HandleDashboardLibrary,
-            observeSteamScene: app.GameSessions.ObserveSteamScene, desktop: DesktopViewing);
+            observeSteamScene: app.GameSessions.ObserveSteamScene, workspace: DesktopViewing);
         var companion = OverlayProcessHost.TryStart(server.Token, () =>
         {
             telemetry.Dispose();

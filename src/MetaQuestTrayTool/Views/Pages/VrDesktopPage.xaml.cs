@@ -1,175 +1,411 @@
+using System.Globalization;
+using System.IO;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using MetaQuestTrayTool.Bridge.Dashboard;
 using MetaQuestTrayTool.Services.VrDesktop;
+using WpfButton = System.Windows.Controls.Button;
+using WpfTextBox = System.Windows.Controls.TextBox;
 
 namespace MetaQuestTrayTool.Views.Pages;
 
 public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShellPage
 {
-    private readonly DesktopViewingHost _viewing;
+    private static readonly bool CaptureSupported = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362);
+
+    private readonly DesktopWorkspaceHost _viewing;
     private readonly Func<string> _startCompanion;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private DesktopWindow? _selected;
-    private bool _refreshing;
+    private DesktopWorkspaceSnapshot? _snapshot;
+    private DesktopWorkspaceOptions? _loadedOptions;
+    private Guid? _editedPanel;
+    private DesktopPlacement? _loadedPlacement;
+    private DesktopQuality? _loadedQuality;
+    private Window? _owner;
+    private string? _message;
+    private bool _ready;
+    private bool _updating;
+    private bool _working;
 
-    internal VrDesktopPage(DesktopViewingHost viewing, Func<string> startCompanion)
+    internal VrDesktopPage(DesktopWorkspaceHost viewing, Func<string> startCompanion)
     {
         _viewing = viewing;
         _startCompanion = startCompanion;
         InitializeComponent();
-        _timer.Tick += (_, _) => UpdateStatus();
-        IsVisibleChanged += (_, _) =>
+
+        _timer.Tick += (_, _) => Refresh();
+        Loaded += (_, _) =>
         {
-            if (IsVisible)
-            {
-                UpdateStatus();
-                _timer.Start();
-            }
-            else
-                _timer.Stop();
+            _owner = Window.GetWindow(this);
+            if (_owner is not null)
+                _owner.StateChanged += Owner_StateChanged;
+            SyncTimer();
         };
-        Unloaded += (_, _) => _timer.Stop();
+        IsVisibleChanged += (_, _) => SyncTimer();
+        Unloaded += (_, _) =>
+        {
+            if (_owner is not null)
+                _owner.StateChanged -= Owner_StateChanged;
+            _owner = null;
+            _timer.Stop();
+        };
+    }
+
+    private bool IsPresented => IsLoaded && IsVisible && _owner?.WindowState != WindowState.Minimized;
+
+    private void Owner_StateChanged(object? sender, EventArgs e) => SyncTimer();
+
+    private void SyncTimer()
+    {
+        if (!IsPresented)
+        {
+            _timer.Stop();
+            return;
+        }
+        Refresh();
+        _timer.Start();
     }
 
     public void Refresh()
     {
-        if (IsVisible && WindowsList.ItemsSource is null)
-            _ = RefreshWindowsAsync();
-        UpdateStatus();
-    }
-
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshWindowsAsync();
-
-    private async Task RefreshWindowsAsync()
-    {
-        if (_refreshing || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362))
+        if (!IsPresented)
             return;
-        _refreshing = true;
-        RefreshButton.IsEnabled = false;
+
+        _updating = true;
         try
         {
-            var rows = await Task.Run(DesktopWindowCatalog.Enumerate);
-            WindowsList.ItemsSource = rows;
-            if (_selected is { } selected)
-                SetSelection(rows.FirstOrDefault(row => row.Key == selected.Key && row.Eligible));
-            NoticeText.Text = rows.Count == 0 ? "No application windows are available. Open a window and refresh the list." : "";
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
-        {
-            NoticeText.Text = "Windows could not list the application windows.";
+            var previous = _snapshot;
+            _snapshot = _viewing.Snapshot;
+            _ready = _viewing.Ready;
+            var layoutChanged = previous?.Layout != _snapshot.Layout;
+            var layout = _snapshot.Layouts.FirstOrDefault(entry => entry.Id == _snapshot.Layout);
+            var selectedLayout = layoutChanged ? _snapshot.Layout : (LayoutsBox.SelectedItem as DesktopWorkspaceLayout)?.Id;
+            ReplaceRows(LayoutsBox, _snapshot.Layouts, selectedLayout, _snapshot.Layout, row => row.Id);
+            if (layoutChanged && layout is not null)
+            {
+                LayoutNameBox.Text = layout.Name;
+                SlotCountBox.SelectedIndex = layout.Slots - 1;
+                LoadOptions(_snapshot.Options);
+            }
+            else if (_loadedOptions != _snapshot.Options && ReadOptions() == _loadedOptions)
+            {
+                LoadOptions(_snapshot.Options);
+            }
+
+            var candidateRows = _snapshot.Candidates.Select(row => new CandidateRow(row)).ToArray();
+            ReplaceRows(WindowsList, candidateRows, (WindowsList.SelectedItem as CandidateRow)?.Id, null, row => row.Id);
+
+            var panelRows = _snapshot.Panels.Select(panel => CreatePanelRow(panel, _snapshot.Selected)).ToArray();
+            var highlighted = (PanelsList.SelectedItem as PanelRow)?.Id;
+            if (highlighted == previous?.Selected && previous?.Selected != _snapshot.Selected)
+                highlighted = _snapshot.Selected;
+            ReplaceRows(PanelsList, panelRows, highlighted, _snapshot.Selected, row => row.Id);
         }
         finally
         {
-            _refreshing = false;
-            RefreshButton.IsEnabled = true;
-            UpdateStatus();
+            _updating = false;
         }
+
+        UpdateControls();
     }
 
-    private void Window_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => UpdateStatus();
-
-    private void Select_Click(object sender, RoutedEventArgs e)
+    private static void ReplaceRows<T>(Selector selector, T[] rows, Guid? selected, Guid? fallback, Func<T, Guid> key)
+        where T : class
     {
-        if (WindowsList.SelectedItem is not DesktopWindow { Eligible: true } window)
+        if (selector.ItemsSource is not T[] previous || !previous.SequenceEqual(rows))
+            selector.ItemsSource = rows;
+        else
+            rows = previous;
+
+        var match = rows.FirstOrDefault(row => key(row) == selected)
+            ?? rows.FirstOrDefault(row => key(row) == fallback);
+        if (!ReferenceEquals(selector.SelectedItem, match))
+            selector.SelectedItem = match;
+    }
+
+    private DesktopWorkspacePanel? SelectedPanel => PanelsList.SelectedItem is PanelRow row
+        ? _snapshot?.Panels.FirstOrDefault(panel => panel.Id == row.Id) : null;
+
+    private void Picker_Changed(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (!_updating && _snapshot is not null)
+            UpdateControls();
+    }
+
+    private async void Action_Click(object sender, RoutedEventArgs e)
+    {
+        if (_working || sender is not WpfButton { Tag: string tag }
+            || !Enum.TryParse<DesktopWorkspaceOperation>(tag, out var operation))
             return;
-        SetSelection(window);
-        NoticeText.Text = "";
-        UpdateStatus();
+
+        if (BuildCommand(operation) is { } command)
+            await RunCommandAsync(command);
+        else
+            UpdateControls();
     }
 
-    private void SetSelection(DesktopWindow? window)
+    private async void TogglePanel_Click(object sender, RoutedEventArgs e)
     {
-        _selected = window;
-        SelectionText.Text = window is null ? "Selected window: none" : $"Selected window: {window.Title}";
-    }
-
-    private void Start_Click(object sender, RoutedEventArgs e)
-    {
-        if (_selected is not { } selected || !_viewing.Ready || !StartButton.IsEnabled)
-            return;
-
-        StartButton.IsEnabled = false;
-        try
-        {
-            // Keep this check synchronous with the click, so changing the selection cannot authorize a different window.
-            var state = DesktopWindowCatalog.Revalidate(selected.Key);
-            NoticeText.Text = state != DesktopCaptureState.Waiting ? Describe(state)
-                : _viewing.Start(selected.Key, (DesktopQuality)QualityBox.SelectedIndex) ? ""
-                : "Open the Desktop page in PureFusion VR and try again.";
-        }
-        catch (InvalidOperationException)
-        {
-            NoticeText.Text = "Windows could not verify the selected application window.";
-        }
-        finally { UpdateStatus(); }
-    }
-
-    private void Stop_Click(object sender, RoutedEventArgs e)
-    {
-        _viewing.Stop();
-        NoticeText.Text = "";
-        UpdateStatus();
-    }
-
-    private void AllowControl_Click(object sender, RoutedEventArgs e)
-    {
-        if (_viewing.SetInteraction(_viewing.Status.Grant, true))
-            NoticeText.Text = "Controller authorized for this window. Bring it to the foreground on Windows before using the docked view.";
-    }
-
-    private void RevokeControl_Click(object sender, RoutedEventArgs e)
-    {
-        if (_viewing.SetInteraction(_viewing.Status.Grant, false))
-            NoticeText.Text = "Controller authorization revoked.";
+        if (!_working && SelectedPanel is { } panel)
+            await RunCommandAsync(new(panel.Visible && panel.Capture is not null ? DesktopWorkspaceOperation.Hide : DesktopWorkspaceOperation.Show, panel.Id));
     }
 
     private void Companion_Click(object sender, RoutedEventArgs e)
     {
-        NoticeText.Text = _startCompanion();
-        UpdateStatus();
+        _message = _startCompanion();
+        Refresh();
     }
 
-    private void UpdateStatus()
+    private DesktopWorkspaceCommand? BuildCommand(DesktopWorkspaceOperation operation)
     {
-        if (StatusText is null || QualityBox is null || WindowsList is null)
+        if (_snapshot is not { } snapshot)
+            return null;
+
+        var panel = SelectedPanel;
+        var panelId = panel?.Id ?? Guid.Empty;
+        switch (operation)
+        {
+            case DesktopWorkspaceOperation.Add:
+                return new(operation, (WindowsList.SelectedItem as CandidateRow)?.Id ?? Guid.Empty);
+            case DesktopWorkspaceOperation.Switch:
+                return new(operation, (LayoutsBox.SelectedItem as DesktopWorkspaceLayout)?.Id ?? Guid.Empty);
+            case DesktopWorkspaceOperation.Create:
+                return new(operation, Value: SlotCountBox.SelectedIndex + 1, Name: LayoutNameBox.Text.Trim());
+            case DesktopWorkspaceOperation.Rename:
+                return new(operation, snapshot.Layout, Name: LayoutNameBox.Text.Trim());
+            case DesktopWorkspaceOperation.Options:
+                return new(operation, Options: ReadOptions());
+            case DesktopWorkspaceOperation.Quality:
+                return new(operation, panelId, QualityBox.SelectedIndex);
+            case DesktopWorkspaceOperation.Place:
+                if (panel is null)
+                    return null;
+                if (!TryReadPlacement(out var placement) || !placement.IsValid)
+                {
+                    _message = "Enter placement values within the limits shown in each field’s tooltip.";
+                    return null;
+                }
+                if (panel.Placement != _loadedPlacement)
+                {
+                    LoadPlacement(panel.Placement);
+                    _message = "Placement changed in SteamVR. Review the current values before applying.";
+                    return null;
+                }
+                return new(operation, panelId, Placement: placement);
+            case DesktopWorkspaceOperation.Select:
+            case DesktopWorkspaceOperation.Close:
+            case DesktopWorkspaceOperation.ResetPlacement:
+            case DesktopWorkspaceOperation.Authorize:
+            case DesktopWorkspaceOperation.ViewOnly:
+                return new(operation, panelId);
+            default:
+                return new(operation);
+        }
+    }
+
+    private async Task RunCommandAsync(DesktopWorkspaceCommand command)
+    {
+        if (!command.IsValid)
+        {
+            _message = command.Operation is DesktopWorkspaceOperation.Create or DesktopWorkspaceOperation.Rename
+                ? "Enter a workspace name of 1 to 32 characters." : "Select a valid workspace item and try again.";
+            UpdateControls();
+            return;
+        }
+
+        _working = true;
+        _message = null;
+        UpdateControls();
+        try
+        {
+            if (!await Task.Run(() => _viewing.Dispatch(command)))
+                _message = _viewing.Snapshot.Notice ?? "The workspace changed or this action is unavailable.";
+            else
+            {
+                _message = command.Operation switch
+                {
+                    DesktopWorkspaceOperation.Authorize => "Controller allowed for this active panel. Bring the application to the foreground in Windows.",
+                    DesktopWorkspaceOperation.Save => "Layout saved.",
+                    DesktopWorkspaceOperation.ViewOnly => "Controller authorization revoked.",
+                    _ => null
+                };
+                if (command.Operation == DesktopWorkspaceOperation.Options)
+                    LoadOptions(_viewing.Snapshot.Options);
+                if (command.Operation is DesktopWorkspaceOperation.Place or DesktopWorkspaceOperation.ResetPlacement
+                    && _viewing.Snapshot.Panels.FirstOrDefault(panel => panel.Id == command.Target) is { } changed
+                    && _editedPanel == changed.Id)
+                    LoadPlacement(changed.Placement);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException or IOException)
+        {
+            _message = "The workspace action could not be completed.";
+        }
+        finally
+        {
+            _working = false;
+            Refresh();
+        }
+    }
+
+    private void UpdateControls()
+    {
+        if (_snapshot is not { } snapshot)
             return;
 
-        var report = _viewing.Status;
-        var ready = _viewing.Ready;
-        var busy = report.State is DesktopCaptureState.Starting or DesktopCaptureState.Waiting or DesktopCaptureState.Viewing;
-        var supported = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362);
-        RefreshButton.IsEnabled = supported && !_refreshing;
-        SelectButton.IsEnabled = supported && !busy && WindowsList.SelectedItem is DesktopWindow { Eligible: true };
-        StartButton.IsEnabled = supported && ready && !busy && _selected is not null;
-        StopButton.IsEnabled = busy;
-        AllowControlButton.IsEnabled = RevokeControlButton.IsEnabled = report.State == DesktopCaptureState.Viewing;
-        QualityBox.IsEnabled = !busy;
-        var status = !supported ? "Window capture requires Windows 10 version 1903 or later."
-            : report.State != DesktopCaptureState.Idle ? Describe(report.State)
-            : ready ? "Ready. Select an application window and start viewing."
-            : "Open the Desktop page in the PureFusion VR dashboard.";
-        if (StatusText.Text != status)
-            StatusText.Text = status;
-        MetricsText.Text = report.State == DesktopCaptureState.Viewing
-            ? $"Source {report.SourceWidth} × {report.SourceHeight}   •   {report.FpsTenths / 10.0:0.#} FPS acquired   •   ~{report.TextureMiB} MiB texture data"
-            : "";
+        ConnectionText.Text = !CaptureSupported ? "Window capture requires Windows 10 version 1903 or later."
+            : !_ready ? "Open Desktop in the PureFusion VR dashboard to start viewing."
+            : "Desktop is open in SteamVR. Add an eligible Windows application to start viewing.";
+
+        var notice = _working ? "Updating workspace…" : _message ?? snapshot.Notice;
+        NoticeText.Text = notice ?? "";
+        NoticeText.Visibility = string.IsNullOrEmpty(notice) ? Visibility.Collapsed : Visibility.Visible;
+
+        var activeLayout = snapshot.Layouts.FirstOrDefault(item => item.Id == snapshot.Layout);
+        CurrentWorkspaceText.Text = activeLayout is null ? "" : $"Current workspace · {activeLayout.Name}";
+        var visiblePanels = snapshot.Panels.Count(panel => panel.Visible && panel.Capture is not null);
+        var livePanels = snapshot.Panels.Count(panel => panel.Report.State == DesktopCaptureState.Viewing);
+        var textureMiB = snapshot.Panels.Sum(panel => panel.Report.TextureMiB);
+        var frames = snapshot.Panels.Sum(panel => panel.Report.FpsTenths) / 10.0;
+        var capacity = Math.Min(snapshot.Options.MaxPanels, activeLayout?.Slots ?? snapshot.Options.MaxPanels);
+        MetricsText.Text = $"{livePanels} viewing · {snapshot.Panels.Length}/{capacity} panels · {frames:0.#} FPS acquired · ~{textureMiB} MiB texture data";
+
+        var allow = !_working;
+        LoadLayoutButton.IsEnabled = allow && LayoutsBox.SelectedItem is DesktopWorkspaceLayout;
+        SaveLayoutButton.IsEnabled = ResetLayoutButton.IsEnabled = RenameLayoutButton.IsEnabled = allow && activeLayout is not null;
+        HideAllButton.IsEnabled = allow && visiblePanels > 0;
+        CloseAllButton.IsEnabled = allow && snapshot.Panels.Length > 0;
+        RefreshButton.IsEnabled = allow && CaptureSupported;
+        AddButton.IsEnabled = allow && CaptureSupported && _ready && snapshot.Panels.Length < capacity
+            && WindowsList.SelectedItem is CandidateRow { Eligible: true };
+        PreviousWindowsButton.IsEnabled = allow && snapshot.CandidatePage > 0;
+        NextWindowsButton.IsEnabled = allow && snapshot.CandidatePage + 1 < snapshot.CandidatePages;
+        PageText.Text = snapshot.CandidatePages == 0 ? "Refresh to list Windows applications."
+            : $"Page {snapshot.CandidatePage + 1} of {snapshot.CandidatePages}";
+
+        UpdatePanelEditor(snapshot, SelectedPanel);
     }
 
-    private static string Describe(DesktopCaptureState state) => state switch
+    private void UpdatePanelEditor(DesktopWorkspaceSnapshot snapshot, DesktopWorkspacePanel? panel)
     {
-        DesktopCaptureState.Starting => "Viewing authorized. Waiting for the companion to start capture.",
-        DesktopCaptureState.Waiting => "Capture active. Waiting for a fresh frame.",
-        DesktopCaptureState.Viewing => "Capture active in SteamVR.",
-        DesktopCaptureState.Stopped => "Viewing stopped.",
-        DesktopCaptureState.Closed => "The selected window closed or changed. Refresh the window list.",
-        DesktopCaptureState.Minimized => "The selected window is minimized. Restore it, then start viewing again.",
-        DesktopCaptureState.Restricted => "Windows or the app restricted this window. Choose another window.",
-        DesktopCaptureState.Unsupported => "Windows Graphics Capture is unavailable on this PC.",
-        DesktopCaptureState.GraphicsChanged => "The display or graphics device changed. Start viewing again when SteamVR is ready.",
-        DesktopCaptureState.TooLarge => "The window exceeds the capture limit. Resize it and try again.",
-        DesktopCaptureState.Failed => "The capture or SteamVR texture failed. Check the source window and try again.",
-        DesktopCaptureState.Disconnected => "Viewing ended when the Desktop panel or companion disconnected. Open Desktop to start again.",
-        _ => "Capture is idle."
+        if (panel is null)
+        {
+            PanelEditor.Visibility = Visibility.Collapsed;
+            _editedPanel = null;
+            PanelDetailsText.Text = snapshot.Panels.Length == 0 ? "No application panels yet." : "Choose a panel to see its settings.";
+            return;
+        }
+
+        var changedPanel = _editedPanel != panel.Id;
+        var editedQuality = (DesktopQuality)QualityBox.SelectedIndex;
+        if (changedPanel || _loadedQuality != panel.Quality && (editedQuality == _loadedQuality || editedQuality == panel.Quality))
+        {
+            QualityBox.SelectedIndex = (int)panel.Quality;
+            _loadedQuality = panel.Quality;
+        }
+        if (changedPanel || _loadedPlacement != panel.Placement && TryReadPlacement(out var placement)
+            && (placement == _loadedPlacement || placement == panel.Placement))
+            LoadPlacement(panel.Placement);
+        _editedPanel = panel.Id;
+
+        var active = snapshot.Selected == panel.Id;
+        var viewing = panel.Visible && panel.Capture is not null;
+        var authorized = panel.Capture?.Interaction is not null;
+        var report = panel.Report;
+        var measurements = report.State == DesktopCaptureState.Viewing
+            ? $" · {report.SourceWidth} × {report.SourceHeight} · {report.FpsTenths / 10.0:0.#} FPS · ~{report.TextureMiB} MiB" : "";
+        PanelDetailsText.Text = $"{(active ? "Active panel" : "Selected panel")} · {Describe(report.State, viewing)}{measurements}";
+        PanelEditor.Visibility = Visibility.Visible;
+        PanelEditor.IsEnabled = !_working;
+        MakeActiveButton.IsEnabled = !active;
+        TogglePanelButton.Content = viewing ? "Hide Panel" : "Show Panel";
+        TogglePanelButton.IsEnabled = viewing || CaptureSupported && _ready;
+        AllowControlButton.IsEnabled = _ready && active && viewing && report.State == DesktopCaptureState.Viewing;
+        ViewOnlyButton.IsEnabled = authorized;
+    }
+
+    private DesktopWorkspaceOptions ReadOptions() => new(MaximumPanelsBox.SelectedIndex + 1,
+        (DesktopWorkspacePreset)PresetBox.SelectedIndex, AdaptiveBox.IsChecked == true);
+
+    private void LoadOptions(DesktopWorkspaceOptions options)
+    {
+        _loadedOptions = options;
+        MaximumPanelsBox.SelectedIndex = options.MaxPanels - 1;
+        PresetBox.SelectedIndex = (int)options.Preset;
+        AdaptiveBox.IsChecked = options.Adaptive;
+    }
+
+    private bool TryReadPlacement(out DesktopPlacement placement)
+    {
+        placement = new();
+        if (!ReadNumber(PlacementXBox, out var x) || !ReadNumber(PlacementYBox, out var y)
+            || !ReadNumber(PlacementDistanceBox, out var distance) || !ReadNumber(PlacementWidthBox, out var width)
+            || !ReadNumber(PlacementHeightBox, out var height) || !ReadNumber(PlacementYawBox, out var yaw)
+            || !ReadNumber(PlacementPitchBox, out var pitch))
+            return false;
+
+        placement = new(x, y, distance, width, height, yaw, pitch, (DesktopPlacementMode)PlacementModeBox.SelectedIndex);
+        return true;
+    }
+
+    private static bool ReadNumber(WpfTextBox box, out int number) =>
+        int.TryParse(box.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out number);
+
+    private void LoadPlacement(DesktopPlacement placement)
+    {
+        _loadedPlacement = placement;
+        PlacementModeBox.SelectedIndex = (int)placement.Mode;
+        PlacementXBox.Text = placement.X.ToString(CultureInfo.CurrentCulture);
+        PlacementYBox.Text = placement.Y.ToString(CultureInfo.CurrentCulture);
+        PlacementDistanceBox.Text = placement.Distance.ToString(CultureInfo.CurrentCulture);
+        PlacementWidthBox.Text = placement.Width.ToString(CultureInfo.CurrentCulture);
+        PlacementHeightBox.Text = placement.Height.ToString(CultureInfo.CurrentCulture);
+        PlacementYawBox.Text = placement.Yaw.ToString(CultureInfo.CurrentCulture);
+        PlacementPitchBox.Text = placement.Pitch.ToString(CultureInfo.CurrentCulture);
+    }
+
+    private static PanelRow CreatePanelRow(DesktopWorkspacePanel panel, Guid? active) => new(panel.Id, panel.Application,
+        panel.Title, PanelStatus(panel.Report.State, panel.Visible && panel.Capture is not null),
+        panel.Capture?.Interaction is not null ? "Authorized" : panel.Id == active ? "Active · View only" : "View only");
+
+    private static string PanelStatus(DesktopCaptureState state, bool viewing) => state switch
+    {
+        DesktopCaptureState.Starting or DesktopCaptureState.Waiting => "Starting",
+        DesktopCaptureState.Viewing => "Viewing",
+        DesktopCaptureState.Closed => "Source closed",
+        DesktopCaptureState.Minimized => "Minimized",
+        DesktopCaptureState.Restricted => "Restricted",
+        DesktopCaptureState.Unsupported => "Unsupported",
+        DesktopCaptureState.GraphicsChanged => "Graphics changed",
+        DesktopCaptureState.TooLarge => "Capture limit",
+        DesktopCaptureState.ResourceLimited => "Budget limit",
+        DesktopCaptureState.Failed => "Capture failed",
+        DesktopCaptureState.Disconnected => "Disconnected",
+        _ => viewing ? "Starting" : "Hidden"
     };
+
+    private static string Describe(DesktopCaptureState state, bool viewing) => state switch
+    {
+        DesktopCaptureState.Closed => "The source window closed. Add a new window to view it.",
+        DesktopCaptureState.Minimized => "Restore the Windows application before showing this panel.",
+        DesktopCaptureState.Restricted => "Windows or the application restricted this source.",
+        DesktopCaptureState.Unsupported => "Windows Graphics Capture is unavailable.",
+        DesktopCaptureState.GraphicsChanged => "The display or graphics device changed. Show the panel to retry.",
+        DesktopCaptureState.TooLarge => "The source exceeds the capture size limit. Resize the application window.",
+        DesktopCaptureState.ResourceLimited => "The workspace texture budget is full. Lower quality or hide another panel before retrying.",
+        DesktopCaptureState.Failed => "Capture or SteamVR presentation failed. Check the source and show the panel to retry.",
+        DesktopCaptureState.Disconnected => "Viewing ended when the workspace or companion disconnected.",
+        _ => PanelStatus(state, viewing)
+    };
+
+    private sealed record PanelRow(Guid Id, string Application, string Title, string Status, string Interaction);
+    private sealed record CandidateRow(DesktopWorkspaceCandidate Candidate)
+    {
+        public Guid Id => Candidate.Id;
+        public string Application => Candidate.Application;
+        public string Title => Candidate.Title;
+        public bool Eligible => Candidate.Eligible;
+        public string Eligibility => Eligible ? "Eligible" : "Unavailable";
+    }
 }

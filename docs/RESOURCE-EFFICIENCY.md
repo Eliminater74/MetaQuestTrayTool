@@ -236,6 +236,15 @@ These readings cover Windows capture plus Direct3D composition, with SteamVR and
 Measure installed idle and loaded gameplay, actual GPU allocations, VR presentation and headset end-to-end
 latency under PFVR-024/HW-037. [Method and presets](VR-DESKTOP.md#quality-and-measurement)
 
+### VR workspaces
+
+Up to four captures share one D3D11 device, context and shader pipeline in the existing companion. A memory
+reservation admits each capture and resize before allocating textures. Presets enforce 128, 224 or 384 MiB
+of estimated texture storage and 30, 50 or 90 aggregate FPS. A selected panel gets priority. Optional adaptive
+mode reduces secondary resolution and refresh under estimated allocation or DXGI budget pressure. A hidden panel
+releases its capture pool and textures. Closing the last capture releases the shared graphics device.
+[Budget and scheduling](VR-WORKSPACES.md#graphics-and-budgets)
+
 ## Module lifecycle
 
 Implemented: `OnDemandModuleHost` and `IOnDemandModule` in

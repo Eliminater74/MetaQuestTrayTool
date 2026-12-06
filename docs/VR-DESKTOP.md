@@ -1,6 +1,14 @@
-# VR Desktop Phase 1
+# VR Desktop
 
-VR Desktop is an Experimental, view-only SteamVR dashboard page. It captures one explicitly selected Windows
+The current Experimental implementation uses a shared workspace with up to four floating application panels.
+Layouts, placement, resource budgets, and the current tray and headset controls are documented in
+[PureFusion VR workspaces](VR-WORKSPACES.md). Phase 2 adds opt-in controller actions for supported Windows
+UI Automation controls in the selected foreground window. Phase 3 preserves those authorization boundaries
+when switching panels and workspaces.
+
+## Phase 1 implementation record
+
+Phase 1 introduced an Experimental, view-only SteamVR dashboard page for one explicitly selected Windows
 application window. It requires a Windows user desktop with Windows Graphics Capture support (Windows 10 version
 1903 or later) and a hardware Direct3D 11 device on the SteamVR compositor's adapter. The existing tray and
 companion remain .NET 8 applications. The companion builds against the Windows 11 24H2 SDK and checks for newer

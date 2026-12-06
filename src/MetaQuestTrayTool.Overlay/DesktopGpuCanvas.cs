@@ -7,8 +7,8 @@ using Vortice.Mathematics;
 
 namespace MetaQuestTrayTool.Overlay;
 
-/// <summary>Composites the reusable dashboard chrome and capture texture into SteamVR's DirectX texture.</summary>
-internal sealed class DesktopGpuCanvas : IDisposable
+/// <summary>The workspace shares one shader and sampler set across every panel output.</summary>
+internal sealed class DesktopGpuPipeline : IDisposable
 {
     private const string Shader = """
         struct Vertex { float4 position : SV_POSITION; float2 uv : TEXCOORD0; };
@@ -24,29 +24,15 @@ internal sealed class DesktopGpuCanvas : IDisposable
         float4 Pointer(Vertex v) : SV_TARGET { return float4(1, 0.9, 0.3, 1); }
         """;
 
-    private readonly ID3D11DeviceContext _context;
-    private readonly DesktopPreset _preset;
-    private ID3D11Texture2D? _chrome;
-    private ID3D11ShaderResourceView? _chromeView;
-    private ID3D11Texture2D? _output;
-    private ID3D11RenderTargetView? _outputView;
     private ID3D11VertexShader? _vertex;
     private ID3D11PixelShader? _content;
     private ID3D11PixelShader? _pointer;
     private ID3D11SamplerState? _sampler;
 
-    public DesktopGpuCanvas(ID3D11Device device, ID3D11DeviceContext context, DesktopPreset preset)
+    public DesktopGpuPipeline(ID3D11Device device)
     {
-        _context = context;
-        _preset = preset;
         try
         {
-            _chrome = device.CreateTexture2D(Format.R8G8B8A8_UNorm, DashboardLayout.Width, DashboardLayout.Height,
-                bindFlags: BindFlags.ShaderResource);
-            _chromeView = device.CreateShaderResourceView(_chrome);
-            _output = device.CreateTexture2D(Format.R8G8B8A8_UNorm, (uint)preset.CanvasWidth, (uint)preset.CanvasHeight,
-                bindFlags: BindFlags.RenderTarget | BindFlags.ShaderResource, miscFlags: ResourceOptionFlags.Shared);
-            _outputView = device.CreateRenderTargetView(_output);
             _vertex = device.CreateVertexShader(Compiler.Compile(Shader, "Triangle", "VrDesktop", "vs_4_0").Span);
             _content = device.CreatePixelShader(Compiler.Compile(Shader, "Content", "VrDesktop", "ps_4_0").Span);
             _pointer = device.CreatePixelShader(Compiler.Compile(Shader, "Pointer", "VrDesktop", "ps_4_0").Span);
@@ -59,10 +45,63 @@ internal sealed class DesktopGpuCanvas : IDisposable
         }
     }
 
+    public void Bind(ID3D11DeviceContext context)
+    {
+        context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+        context.VSSetShader(_vertex);
+        context.PSSetShader(_content);
+        context.PSSetSampler(0, _sampler);
+    }
+
+    public void BindPointer(ID3D11DeviceContext context) => context.PSSetShader(_pointer);
+
+    public void Dispose()
+    {
+        _sampler?.Dispose();
+        _pointer?.Dispose();
+        _content?.Dispose();
+        _vertex?.Dispose();
+    }
+}
+
+/// <summary>Each panel owns its reusable output and only the docked dashboard allocates chrome.</summary>
+internal sealed class DesktopGpuCanvas : IDisposable
+{
+    private readonly ID3D11Device _device;
+    private readonly ID3D11DeviceContext _context;
+    private readonly DesktopGpuPipeline _pipeline;
+    private readonly DesktopPreset _preset;
+    private ID3D11Texture2D? _chrome;
+    private ID3D11ShaderResourceView? _chromeView;
+    private ID3D11Texture2D? _output;
+    private ID3D11RenderTargetView? _outputView;
+
+    public DesktopGpuCanvas(ID3D11Device device, ID3D11DeviceContext context, DesktopGpuPipeline pipeline, DesktopPreset preset)
+    {
+        _device = device;
+        _context = context;
+        _pipeline = pipeline;
+        _preset = preset;
+        try
+        {
+            _output = device.CreateTexture2D(Format.R8G8B8A8_UNorm, (uint)preset.CanvasWidth, (uint)preset.CanvasHeight,
+                bindFlags: BindFlags.RenderTarget | BindFlags.ShaderResource, miscFlags: ResourceOptionFlags.Shared);
+            _outputView = device.CreateRenderTargetView(_output);
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
     public nint Texture => _output?.NativePointer ?? 0;
 
     public unsafe void UploadChrome(byte[] pixels)
     {
+        _chrome ??= _device.CreateTexture2D(Format.R8G8B8A8_UNorm, DashboardLayout.Width, DashboardLayout.Height,
+            bindFlags: BindFlags.ShaderResource);
+        _chromeView ??= _device.CreateShaderResourceView(_chrome);
         fixed (byte* source = pixels)
             _context.UpdateSubresource(_chrome!, 0, null, (nint)source, DashboardLayout.Width * 4, 0);
     }
@@ -70,12 +109,9 @@ internal sealed class DesktopGpuCanvas : IDisposable
     public nint Render(ID3D11ShaderResourceView source, DesktopRect image, DesktopPoint? pointer, bool floating)
     {
         _context.OMSetRenderTargets(_outputView!);
-        _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-        _context.VSSetShader(_vertex);
-        _context.PSSetShader(_content);
-        _context.PSSetSampler(0, _sampler);
+        _pipeline.Bind(_context);
 
-        if (floating)
+        if (floating || _chromeView is null)
             _context.ClearRenderTargetView(_outputView!, new Color4(.04f, .04f, .05f, 1));
         else
         {
@@ -90,7 +126,7 @@ internal sealed class DesktopGpuCanvas : IDisposable
 
         if (pointer is { } point)
         {
-            _context.PSSetShader(_pointer);
+            _pipeline.BindPointer(_context);
             var left = Math.Max(image.X, point.X - 5);
             var top = Math.Max(image.Y, point.Y - 5);
             var width = Math.Min(image.X + image.Width, point.X + 6) - left;
@@ -115,11 +151,6 @@ internal sealed class DesktopGpuCanvas : IDisposable
 
     public void Dispose()
     {
-        _context.ClearState();
-        _sampler?.Dispose();
-        _pointer?.Dispose();
-        _content?.Dispose();
-        _vertex?.Dispose();
         _outputView?.Dispose();
         _output?.Dispose();
         _chromeView?.Dispose();

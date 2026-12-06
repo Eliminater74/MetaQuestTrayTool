@@ -284,9 +284,9 @@ The PFVR items are tracked separately from the summary above. The dashboard and 
 PFVR-006 and PFVR-007 are implemented locally with physical acceptance open. PFVR-004 now has a shared installed
 inventory and both library surfaces. PFVR-005 has conditional Steam launch, session monitoring and an opt-in
 reversible Windows power plan. Meta launching, broader settings, and physical acceptance remain on these items.
-PFVR-013 Phase 1 implements opt-in, single-window Windows Graphics Capture and SteamVR Desktop presentation on
-local Experimental. Native Windows capture and Direct3D composition passed a generated-window fixture. Physical
-headset presentation and resource acceptance remain open under PFVR-024 and OVL-001.
+PFVR-013 implements native Windows capture, foreground-only Phase 2 controller actions, and shared Phase 3
+workspaces with up to four independent application panels on local Experimental. Physical headset presentation,
+controller and gameside resource acceptance remain open under PFVR-024 and OVL-001.
 See [PCVR Game Library and game sessions](../PCVR-GAME-LIBRARY.md).
 
 ## Recommended next stage
@@ -299,5 +299,6 @@ See [PCVR Game Library and game sessions](../PCVR-GAME-LIBRARY.md).
 2c. 2026-12-05: PureFusion VR dashboard Phase 1 proceeded locally on `experimental` after the owner deferred Recovery Center installed-system acceptance, HW-036 and HW-037. Those items remain release gates where applicable. Track physical dashboard and controller acceptance separately under OVL-001 / HW-014 and TEL-008 / HW-017. Versioning, promotion and release require owner authorization.
 2d. 2026-12-05: The shared PCVR library and the Steam launch and restoration slice advanced PFVR-004 and PFVR-005 on local `experimental`. Use the PFVR-024 checklist for installed Steam and headset evidence. The PFVR-013 foundation is in place.
 2e. 2026-12-05: PFVR-013 Desktop Phase 1 added a native capture backend, tray authorization and visible-only dashboard presentation. Keep the existing deferrals in place. The next implementation slice is separately authorized focus and cancel/release behavior for controller-driven application input. [VR Desktop](../VR-DESKTOP.md)
+2f. 2026-12-06: Desktop Phase 2 completed the foreground controller authorization path. Phase 3 added bounded application workspaces and display topology groundwork. The next implementation slice is monitor capture with separate display consent and topology invalidation. Existing physical and installed-system deferrals remain open. [Workspaces](../VR-WORKSPACES.md)
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).
 

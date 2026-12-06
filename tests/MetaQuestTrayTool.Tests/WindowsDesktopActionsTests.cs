@@ -50,6 +50,7 @@ public sealed class WindowsDesktopActionsTests
         Assert.False(provider.Execute(default, new(DesktopActionKind.Invoke, 0, 0, 1, 1), default));
         Assert.False(provider.Execute(new(1, 1, 1, 1), new(DesktopActionKind.Invoke, 0, 0, 1, 1), new(true)));
         Assert.False(provider.Execute(new(1, 1, 1, 1), new(DesktopActionKind.ReplaceText, Text: "\r"), default));
+        Assert.False(provider.Execute(new(1, 1, 1, 1), new(DesktopActionKind.BeginText, ExpiresAt: Environment.TickCount64 - 1), default));
     }
 
     [Fact]

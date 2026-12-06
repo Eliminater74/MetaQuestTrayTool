@@ -376,6 +376,21 @@ after the owner resumes physical acceptance. The OVL-001/HW-014, TEL-008/HW-017 
 
 Monitor and multiple-window checks remain scoped to later Desktop phases. [VR Desktop](../VR-DESKTOP.md)
 
+## PureFusion VR workspace acceptance
+
+**Physical and installed-system execution deferred.** Use generated windows after the owner resumes this
+acceptance. Record the installed build, SteamVR version, provider and headset, graphics adapter and capture preset.
+
+| Area | Check |
+| --- | --- |
+| Workspace | Add one through four test windows, plus a refused fifth. Change a single panel's quality and placement. Save and restore or switch layouts and verify capture requires fresh authorization. |
+| Presentation | Inspect independent floating panels and letterboxing at different widths and heights, orientations and distances. Verify headset-relative and standing-anchor behavior and capture teardown on hide, close, disconnect and restart. |
+| Input | Authorize one foreground panel, then switch, hide, move or close it during a press and keyboard edit. Check that the previous action cannot run in a different window or field. Test protected windows, a focus change and controller disconnect. |
+| Gaming resources | Compare one through four live panels against all hidden in each Resource preset. Measure acquisition and headset presentation FPS, CPU, VRAM, wakeups and game frame-time percentiles. Check secondary reduction and teardown after repeated add/remove. |
+
+The existing Recovery Center, live REC-001, SEC-015, HW-036, HW-037, dashboard, game-launch and power-plan
+deferrals stay on their existing rows. [Workspaces](../VR-WORKSPACES.md)
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

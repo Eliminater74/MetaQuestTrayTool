@@ -56,6 +56,44 @@ public sealed class DesktopInputRoutingTests
     }
 
     [Fact]
+    public void RayLeavingAPanelCancelsHeldGestureWhileKeepingForegroundConsent()
+    {
+        using var route = new DesktopInputRouter((_, _, _) => true);
+        route.Select(Grant(1));
+        route.Apply(new(DashboardInputKind.Down, 0, 1), new(30, 40), 100, 100);
+        route.Apply(new(DashboardInputKind.Leave, 0, 1), null, 100, 100);
+        Assert.True(route.Authorized);
+        Assert.False(route.Apply(new(DashboardInputKind.Up, 0, 1), new(30, 40), 100, 100));
+        route.Apply(new(DashboardInputKind.Disconnect, 0, 1), null, 100, 100);
+        Assert.False(route.Authorized);
+    }
+
+    [Fact]
+    public void FocusLossInvalidatesQueuedKeyboardCompletion()
+    {
+        var intent = new DesktopKeyboardIntent();
+        var first = intent.Next();
+        intent.Open(first);
+        intent.Cancel();
+        Assert.False(intent.Complete(first, true));
+        var second = intent.Next();
+        intent.Open(second);
+        Assert.False(intent.Complete(first, true));
+        Assert.True(intent.Active);
+        Assert.True(intent.Complete(second, true));
+        Assert.False(intent.Complete(second, true));
+    }
+
+    [Fact]
+    public void AnExpiredHostLeaseCannotQueueAnAction()
+    {
+        using var route = new DesktopInputRouter((_, _, _) => throw new InvalidOperationException());
+        route.Select(Grant(1), Environment.TickCount64 - 1);
+        Assert.False(route.Authorized);
+        Assert.False(route.Submit(new(DesktopActionKind.ReplaceText, Text: "Synthetic")));
+    }
+
+    [Fact]
     public async Task SwitchingCancelsInFlightIntentAndNeverPassesTheNextWindowToIt()
     {
         using var visited = new ManualResetEventSlim();
