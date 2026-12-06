@@ -209,15 +209,24 @@ public sealed class ProcessWatcherService : IDisposable
         _timer.Start();
     }
 
+    /// <remarks>
+    /// Personal profiles of every storefront (Steam, Meta and custom) apply when their game process starts and restore
+    /// the global defaults when it exits, however the game was started, as before the PCVR Game Library. They write the
+    /// Debug Tool, Link, OpenXR, headset and process-priority settings and never the Windows power plan. A PCVR game
+    /// session's profile writes only the Windows power plan (<see cref="PcvrGameProfileTransaction"/>) and restores only
+    /// that. The two never write or restore the same setting, so a game session does not stop a personal profile from
+    /// applying or restoring. A managed launch is still refused while a personal profile is active, one profiled game at
+    /// a time as before.
+    /// </remarks>
     private void Poll()
     {
         var library = _app.GameSessions;
         var legacyEnabled = _app.Settings.Current.AutoApplyProfiles;
         var legacyActive = _activeProcess is not null;
         var sharedNames = library.ShouldObserve
-            ? library.Poll(legacyActive || legacyEnabled && !library.Active, legacyActive)
+            ? library.Poll(legacyActive || legacyEnabled, legacyActive)
             : null;
-        if ((!legacyEnabled && !legacyActive) || (library.Active || library.HasPendingRecovery) && !legacyActive)
+        if (!legacyEnabled && !legacyActive)
         {
             return;
         }
@@ -269,33 +278,37 @@ public sealed class ProcessWatcherService : IDisposable
             return;
         }
 
-        foreach (var profile in profiles)
+        if (FindRunningProfile(profiles, running, IsIgnored) is not { } match)
         {
-            if (!library.ShouldUseLegacyProfile(profile))
-                continue;
-            var processName = ProfileService.NormalizeProcessName(profile.ProcessName);
-            if (processName.Length == 0 || !running.Contains(processName))
-            {
-                continue;
-            }
-
-            if (IsIgnored(processName))
-            {
-                continue;
-            }
-
-            if (!_app.Automation.Allows(AutomaticAction.ProfileMutation, $"apply the game profile for {processName}"))
-            {
-                return;
-            }
-
-            _app.Dispatcher.Invoke(() =>
-            {
-                if (!_disposed && !library.Active && !library.HasPendingRecovery && _app.Settings.Current.AutoApplyProfiles)
-                    ApplyProfile(profile, processName);
-            });
             return;
         }
+
+        if (!_app.Automation.Allows(AutomaticAction.ProfileMutation, $"apply the game profile for {match.ProcessName}"))
+        {
+            return;
+        }
+
+        _app.Dispatcher.Invoke(() =>
+        {
+            if (!_disposed && _activeProcess is null && _app.Settings.Current.AutoApplyProfiles)
+                ApplyProfile(match.Profile, match.ProcessName);
+        });
+    }
+
+    /// <summary>
+    /// The first personal profile, of any storefront, whose process is running and not on the ignore list.
+    /// </summary>
+    internal static (GameProfile Profile, string ProcessName)? FindRunningProfile(
+        IEnumerable<GameProfile> profiles, IReadOnlySet<string> running, Func<string, bool> isIgnored)
+    {
+        foreach (var profile in profiles)
+        {
+            var processName = ProfileService.NormalizeProcessName(profile.ProcessName);
+            if (processName.Length != 0 && running.Contains(processName) && !isIgnored(processName))
+                return (profile, processName);
+        }
+
+        return null;
     }
 
     private bool IsIgnored(string processName)

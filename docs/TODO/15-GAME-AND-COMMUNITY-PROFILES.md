@@ -6,6 +6,28 @@ Profiles describe user preferences and verified capabilities. Do not hardcode sp
 
 ---
 
+### PRF-007 · Steam and Meta personal profiles apply automatically again
+- **Priority / Status:** P0 · AUTOMATED TESTS PASSED (in-app check with a real game by the owner pending)
+- **Category:** Regression (found 2026-12-06 while restoring desktop Steam launch, local `experimental`)
+- **Description:** `d8446d5` (PCVR Game Library, unreleased) made the process watcher apply only custom-platform
+  profiles (`PcvrGameLibrary.ShouldUseLegacyProfile`), excluded custom profiles whose process the library tracks, and
+  skipped automatic profiles whenever the library observed any game or had a pending restoration. It also renamed
+  **Auto-apply profiles** to "Auto-apply custom process profiles". Steam and Meta personal profiles therefore never
+  applied when their game started, contrary to v1.2.2 and v1.3.0-experimental.1 and without a CHANGELOG entry. Personal
+  profiles of every storefront now apply when their process starts and restore the global defaults on exit, however the
+  game was started, and the published names of the controls are back.
+- **Compatibility / safety:** Personal profiles write the Debug Tool, Link, OpenXR, headset (`PcvrProfiles`) and process
+  priority settings and never the Windows power plan; `PcvrGameProfileTransaction` writes and restores only the Windows
+  power plan. Neither can overwrite or restore the other's settings, and both run in the same serialized watcher poll.
+  A managed library launch is still refused while a personal profile is active (one profiled game at a time), and Observe
+  Only, the ignore list and the auto-apply switch still gate personal profiles.
+- **Tests:** `PersonalProfileOwnershipTests` (Steam, Meta and custom profiles match; ignore list, blank and stopped
+  processes; no session or storefront gate in the watcher poll; the two profile kinds write disjoint settings; published
+  control names), `PcvrGameSessionTests.AnActivePersonalProfileRefusesAManagedLaunchBeforeAnyChange`. A red check with
+  the custom-only and session gates put back fails four of the new tests.
+- **Files:** `Services/ProcessWatcherService.cs`, `Services/PcvrGameLibrary.cs`, `Views/Pages/GameSettingsPage.xaml`,
+  `Tray/TrayIconHost.cs`
+
 ### PRF-001 · Profile export/import format with schema version
 - **Priority / Status:** P2 · PLANNED
 - **Description:** Single-profile export (`.mqtprofile.json`) with `schemaVersion`, app version, headset model, provider, and optional benchmark metadata. Import validates the schema, rejects unknown fields that would be applied, and shows a diff before saving.

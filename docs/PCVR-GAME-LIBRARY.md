@@ -48,6 +48,13 @@ nor the connection used to render a particular game.
    without it. **Apply automatically** applies the expressly associated profile when you request launch. Externally
    started games may appear in history and are observed without applying a library profile.
 
+Personal profiles keep applying on their own: with **Auto-apply profiles** on, a Steam, Meta or custom personal
+profile applies its Debug Tool, Link, OpenXR, headset and priority settings when its game process starts, however
+the game was started, and restores the global defaults when it exits. It never changes the Windows power plan. A game
+session's profile changes only the Windows power plan and restores only that. Because the two never write the same
+setting, neither can overwrite or restore the other's changes. A managed launch is refused while a personal profile
+is active, so one profiled game runs at a time.
+
 The reversible setting in this milestone is the active Windows power plan. Game plan writes require the
 unelevated tray and automatic switching in Windows Power Options to be off. A Steam launch with a game power
 plan also requires the live SteamVR dashboard companion so the tray can observe a launcher handing off to the

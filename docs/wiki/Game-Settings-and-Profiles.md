@@ -51,7 +51,12 @@ The library applies only the selected Windows power plan. It requires the unelev
 automatic switching turned off, and the dashboard companion active for Steam launch. Enable the companion from
 **Performance → Start PureFusion VR**. The library saves the original Windows plan before launch and checks
 the active plan before restoring it. It keeps a different plan you selected during the game. An externally started
-game may appear in the library with no automatic profile changes.
+game may appear in the library with no session profile changes.
+
+The library's session profile changes only the Windows power plan. Everything else in a personal profile (SS, ASW,
+FOV, Link, OpenXR, headset and priority overrides) applies through **Auto-apply profiles** when the game's process
+starts, also for games launched from the library. The two never change the same setting, so neither restores the
+other's changes.
 
 ### Legacy process profiles
 
@@ -59,8 +64,9 @@ game may appear in the library with no automatic profile changes.
 2. Set the **process name** (e.g. `BeatSaber.exe`) and overrides (SS, ASW, Link, OpenXR, custom CLI/ADB).
 3. For a custom executable you configured, use **Launch** from the desktop Profiles window. For Steam or Meta
    profiles, **Launch** opens the Steam & Meta library.
-4. When automatic process profiles are enabled and a matching custom process starts, the legacy profile can
-   apply. The tray can notify on apply and optionally announce it in the headset.
+4. With **Auto-apply profiles** on, when the profile's process starts, the profile applies, whether the game is a
+   Steam, Meta or custom title and however it was started. The tray can notify on apply and optionally announce it
+   in the headset.
 5. When it exits, **global defaults restore**.
 
 The launcher will not replace an already-active game profile. Close the active game first so its settings are restored before starting another profiled game.

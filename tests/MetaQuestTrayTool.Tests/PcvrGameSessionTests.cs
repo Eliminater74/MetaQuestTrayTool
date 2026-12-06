@@ -21,6 +21,21 @@ public sealed class PcvrGameSessionTests
     }
 
     [Fact]
+    public void AnActivePersonalProfileRefusesAManagedLaunchBeforeAnyChange()
+    {
+        // One profiled game at a time: a personal profile that is already applied keeps the PC configuration.
+        var fixture = new Fixture();
+        Assert.True(fixture.Manager.RequestLaunch(First, new GameProfile()));
+        fixture.Manager.Advance(DateTimeOffset.UnixEpoch.AddSeconds(5), [], legacyActive: true);
+
+        Assert.Equal(PcvrGameSessionStage.Failed, fixture.Manager.Current!.Stage);
+        Assert.Contains("profile owns the current PC configuration", fixture.Manager.Current.Detail);
+        Assert.Equal(0, fixture.Preparations);
+        Assert.Equal(0, fixture.Dispatches);
+        Assert.Equal(0, fixture.Restores);
+    }
+
+    [Fact]
     public void CancelPendingRequestNeverDispatchesOrApplies()
     {
         var fixture = new Fixture();

@@ -256,10 +256,6 @@ internal sealed class PcvrGameLibrary
         SetNotice(null);
     }
 
-    public bool ShouldUseLegacyProfile(GameProfile profile) => profile.Platform == GamePlatform.Custom
-        && !Entries.Any(entry => entry.Identity is { } identity && string.Equals(
-            ProfileService.NormalizeProcessName(profile.ProcessName), identity.ProcessName, StringComparison.OrdinalIgnoreCase));
-
     public void ObserveSteamScene(DashboardSteamScene? scene, DashboardSteamSceneState state)
     {
         var old = Interlocked.Exchange(ref _scene, new SceneSample(DateTimeOffset.UtcNow, state, scene));
