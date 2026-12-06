@@ -159,9 +159,6 @@ public partial class MainShellWindow : Window
     private void OpenRecoveryCenter_Click(object sender, RoutedEventArgs e) =>
         App.Instance.RecoveryCenter.Open(this);
 
-    private void OpenGameLibrary_Click(object sender, RoutedEventArgs e) =>
-        new LibraryPickerWindow { Owner = this }.ShowDialog();
-
     private void About_Click(object sender, RoutedEventArgs e)
     {
         var about = new AboutWindow { Owner = this };

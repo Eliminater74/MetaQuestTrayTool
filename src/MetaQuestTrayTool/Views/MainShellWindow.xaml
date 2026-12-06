@@ -1,6 +1,7 @@
 <Window x:Class="MetaQuestTrayTool.Views.MainShellWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:MetaQuestTrayTool.Views"
         Title="Meta Quest Tray Tool"
         Height="820"
         Width="980"
@@ -49,11 +50,17 @@
                      FontSize="11"/>
         </StackPanel>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto"
+        <!--
+          Only the navigation scrolls; the Donate / About footer above is fixed and must not change. Whole-row
+          scrolling shows each entry completely or not at all (Views/WholeRowScrolling.cs).
+        -->
+        <ScrollViewer x:Name="NavScroller"
+                      VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled"
                       Margin="0,16,0,0"
-                      CanContentScroll="False">
-          <StackPanel>
+                      CanContentScroll="False"
+                      views:WholeRowScrolling.IsEnabled="True">
+          <StackPanel x:Name="NavPanel">
             <StackPanel Orientation="Horizontal" Margin="16,0,0,12">
               <Border Width="56" Height="56"
                       CornerRadius="12"
@@ -107,18 +114,15 @@
             <RadioButton x:Name="NavPerformance" Content="Performance" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="Performance"
                          ToolTip="Start or stop the PureFusion VR dashboard and view performance telemetry."/>
-            <Button Content="PCVR Game Library…" Style="{StaticResource GhostButtonStyle}"
-                    HorizontalContentAlignment="Left" Margin="0,2,0,2" Click="OpenGameLibrary_Click"
-                    ToolTip="Browse your installed Steam and Meta games, favorites, and launch profiles."/>
             <RadioButton x:Name="NavDesktop" Content="VR Desktop" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="VrDesktop"
                          ToolTip="View a window or monitor in SteamVR and manage saved workspaces."/>
             <RadioButton x:Name="NavVrTools" Content="VR Tools" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="VrTools"
                          ToolTip="Curated links to Revive, Advanced Settings, overlays, wireless PCVR, and more."/>
-            <Button Content="Update Recovery Center…" Style="{StaticResource GhostButtonStyle}"
-                    HorizontalContentAlignment="Left" Margin="0,2,0,2" Click="OpenRecoveryCenter_Click"
-                    ToolTip="Review Meta Horizon Link update diagnostics and recovery history."/>
+            <Button x:Name="NavRecoveryCenter" Content="Update Recovery Center…" Style="{StaticResource NavActionButtonStyle}"
+                    Click="OpenRecoveryCenter_Click"
+                    ToolTip="Review Meta Horizon Link update diagnostics and recovery history in its own window."/>
             <RadioButton x:Name="NavInfo" Content="Info" Style="{StaticResource NavButtonStyle}"
                          GroupName="ShellNav" Checked="Nav_Checked" Tag="Info"
                          ToolTip="Full diagnostics report, PCVR Ready checklist, and copy/export helpers."/>

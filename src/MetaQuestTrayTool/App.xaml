@@ -409,19 +409,28 @@
       </Setter>
     </Style>
 
+    <!--
+      Sidebar navigation entries. Every ordinary sidebar entry uses NavButtonStyle (a page) or NavActionButtonStyle
+      (opens a separate window); both share these metrics, so width, height, padding, margins, text alignment, font,
+      corner radius and hover look the same. Do not give a sidebar entry its own margins, padding or alignment.
+    -->
+    <Thickness x:Key="NavItemPadding">14,12</Thickness>
+    <Thickness x:Key="NavItemMargin">8,2</Thickness>
+    <CornerRadius x:Key="NavItemCornerRadius">8</CornerRadius>
+
     <Style x:Key="NavButtonStyle" TargetType="RadioButton">
       <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
-      <Setter Property="Padding" Value="14,12"/>
-      <Setter Property="Margin" Value="8,2"/>
+      <Setter Property="Padding" Value="{StaticResource NavItemPadding}"/>
+      <Setter Property="Margin" Value="{StaticResource NavItemMargin}"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
             <Border x:Name="Bd"
                     Background="Transparent"
-                    CornerRadius="8"
+                    CornerRadius="{StaticResource NavItemCornerRadius}"
                     Padding="{TemplateBinding Padding}">
               <ContentPresenter VerticalAlignment="Center"/>
             </Border>
@@ -432,6 +441,36 @@
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AppNavSelectedBrush}"/>
                 <Setter Property="Foreground" Value="{DynamicResource AppAccentBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- A sidebar entry that opens a companion window (no selected state); identical to NavButtonStyle otherwise. -->
+    <Style x:Key="NavActionButtonStyle" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource AppTextBrush}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="{StaticResource NavItemPadding}"/>
+      <Setter Property="Margin" Value="{StaticResource NavItemMargin}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd"
+                    Background="Transparent"
+                    CornerRadius="{StaticResource NavItemCornerRadius}"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AppHoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AppNavSelectedBrush}"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
