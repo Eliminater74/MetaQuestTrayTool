@@ -211,12 +211,12 @@ public sealed class ProcessWatcherService : IDisposable
 
     /// <remarks>
     /// Personal profiles of every storefront (Steam, Meta and custom) apply when their game process starts and restore
-    /// the global defaults when it exits, however the game was started, as before the PCVR Game Library. They write the
-    /// Debug Tool, Link, OpenXR, headset and process-priority settings and never the Windows power plan. A PCVR game
-    /// session's profile writes only the Windows power plan (<see cref="PcvrGameProfileTransaction"/>) and restores only
-    /// that. The two never write or restore the same setting, so a game session does not stop a personal profile from
-    /// applying or restoring. A managed launch is still refused while a personal profile is active, one profiled game at
-    /// a time as before.
+    /// the global defaults when it exits, however the game was started, as before PCVR game sessions were added. They
+    /// write the Debug Tool, Link, OpenXR, headset and process-priority settings and never the Windows power plan. A
+    /// PCVR game session's profile writes only the Windows power plan (<see cref="PcvrGameProfileTransaction"/>) and
+    /// restores only that. The two never write or restore the same setting, so a game session does not stop a personal
+    /// profile from applying or restoring. A managed launch is still refused while a personal profile is active, one
+    /// profiled game at a time as before.
     /// </remarks>
     private void Poll()
     {
