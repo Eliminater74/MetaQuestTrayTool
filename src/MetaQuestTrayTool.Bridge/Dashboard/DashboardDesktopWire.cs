@@ -13,9 +13,9 @@ public readonly record struct DesktopWindowKey(long Handle, uint ProcessId, uint
     public bool IsValid => Handle > 0 && ProcessId is > 0 and <= int.MaxValue && ThreadId != 0 && Created > 0;
 }
 
-public sealed record DesktopGrant(Guid Id, DesktopWindowKey Window, DesktopQuality Quality)
+public sealed record DesktopGrant(Guid Id, DesktopWindowKey Window, DesktopQuality Quality, Guid? Interaction = null)
 {
-    public bool IsValid => Id != Guid.Empty && Window.IsValid && Enum.IsDefined(Quality);
+    public bool IsValid => Id != Guid.Empty && Window.IsValid && Enum.IsDefined(Quality) && Interaction != Guid.Empty;
 }
 
 public readonly record struct DesktopReport(Guid Grant, DesktopCaptureState State,

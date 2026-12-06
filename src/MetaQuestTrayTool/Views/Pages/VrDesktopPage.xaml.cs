@@ -112,6 +112,18 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         UpdateStatus();
     }
 
+    private void AllowControl_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewing.SetInteraction(_viewing.Status.Grant, true))
+            NoticeText.Text = "Controller authorized for this window. Bring it to the foreground on Windows before using the docked view.";
+    }
+
+    private void RevokeControl_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewing.SetInteraction(_viewing.Status.Grant, false))
+            NoticeText.Text = "Controller authorization revoked.";
+    }
+
     private void Companion_Click(object sender, RoutedEventArgs e)
     {
         NoticeText.Text = _startCompanion();
@@ -131,6 +143,7 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         SelectButton.IsEnabled = supported && !busy && WindowsList.SelectedItem is DesktopWindow { Eligible: true };
         StartButton.IsEnabled = supported && ready && !busy && _selected is not null;
         StopButton.IsEnabled = busy;
+        AllowControlButton.IsEnabled = RevokeControlButton.IsEnabled = report.State == DesktopCaptureState.Viewing;
         QualityBox.IsEnabled = !busy;
         var status = !supported ? "Window capture requires Windows 10 version 1903 or later."
             : report.State != DesktopCaptureState.Idle ? Describe(report.State)

@@ -39,6 +39,10 @@
                 Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
         <Button x:Name="StopButton" Content="Stop Viewing" Click="Stop_Click" IsEnabled="False"
                 Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
+        <Button x:Name="AllowControlButton" Content="Allow Controller" Click="AllowControl_Click" IsEnabled="False"
+                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
+        <Button x:Name="RevokeControlButton" Content="View Only" Click="RevokeControl_Click" IsEnabled="False"
+                Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,6"/>
       </WrapPanel>
       <TextBlock x:Name="StatusText" Text="Capture is idle." TextWrapping="Wrap" FontWeight="SemiBold"
                  AutomationProperties.LiveSetting="Polite" Margin="0,0,0,4"/>

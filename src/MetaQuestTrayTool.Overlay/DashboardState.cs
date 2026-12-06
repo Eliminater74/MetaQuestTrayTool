@@ -11,7 +11,7 @@ public enum DashboardControl
     GameLibrary, LibraryAll, LibraryFavorites, LibraryRecent, LibraryGame1, LibraryGame2, LibraryGame3, LibraryGame4,
     LibraryPrevious, LibraryNext, LibraryBack, LibraryLaunch, LibraryFavorite, LibraryProfiles, LibraryClearProfile,
     LibraryProfile1, LibraryProfile2, LibraryProfile3, LibraryProfile4, LibraryProfilePrevious, LibraryProfileNext,
-    LibraryConfirmPrimary, LibraryConfirmSecondary, LibraryCancelLaunch, Desktop, DesktopSmaller, DesktopLarger, DesktopStop, DesktopFloat
+    LibraryConfirmPrimary, LibraryConfirmSecondary, LibraryCancelLaunch, Desktop, DesktopSmaller, DesktopLarger, DesktopStop, DesktopFloat, DesktopKeyboard
 }
 
 public enum DashboardInputKind { Move, Down, Up, Scroll, Leave, Disconnect, Reset }
@@ -38,7 +38,8 @@ public static class DashboardLayout
         [DashboardControl.PcMetrics, DashboardControl.PointerHighlights, DashboardControl.Brightness, DashboardControl.CancelBenchmark];
 
     internal static readonly DashboardControl[] DesktopControls =
-        [DashboardControl.DesktopSmaller, DashboardControl.DesktopLarger, DashboardControl.DesktopStop, DashboardControl.DesktopFloat];
+        [DashboardControl.DesktopSmaller, DashboardControl.DesktopLarger, DashboardControl.DesktopStop, DashboardControl.DesktopFloat,
+            DashboardControl.DesktopKeyboard];
 
     internal static readonly DesktopRect DesktopPanel = new(228, 155, 504, 232);
 
@@ -52,7 +53,8 @@ public static class DashboardLayout
         DashboardControl.Desktop => new(24, 401, 184, 43),
         DashboardControl.DesktopSmaller => new(228, 392, 86, 35),
         DashboardControl.DesktopLarger => new(320, 392, 90, 35),
-        DashboardControl.DesktopStop => new(552, 392, 180, 35),
+        DashboardControl.DesktopStop => new(595, 392, 137, 35),
+        DashboardControl.DesktopKeyboard => new(478, 392, 111, 35),
         DashboardControl.DesktopFloat => new(325, 114, 98, 34),
         DashboardControl.PcMetrics => new(234, 130, 510, 47),
         DashboardControl.PointerHighlights => new(234, 189, 510, 47),
@@ -125,6 +127,9 @@ public sealed class DashboardState
     internal bool DesktopLeft { get; private set; }
     internal bool DesktopFloating { get; private set; }
     internal bool DesktopFloatAvailable { get; private set; } = true;
+    internal bool DesktopInteractive { get; private set; }
+    internal bool DesktopActionRefused { get; private set; }
+    internal bool DesktopKeyboardRequested { get; private set; }
 
     public DashboardDemand Demand => !Active ? DashboardDemand.Hidden : Page switch
     {
@@ -196,6 +201,22 @@ public sealed class DashboardState
     {
         var requested = DesktopStopRequested;
         DesktopStopRequested = false;
+        return requested;
+    }
+
+    internal void SetDesktopInput(bool authorized, bool refused)
+    {
+        if (DesktopInteractive == authorized && DesktopActionRefused == refused)
+            return;
+        DesktopInteractive = authorized;
+        DesktopActionRefused = refused;
+        Revision++;
+    }
+
+    internal bool TakeDesktopKeyboard()
+    {
+        var requested = DesktopKeyboardRequested;
+        DesktopKeyboardRequested = false;
         return requested;
     }
 
@@ -332,6 +353,7 @@ public sealed class DashboardState
             foreach (var control in DashboardLayout.DesktopControls)
                 if ((control != DashboardControl.DesktopStop || CanStopDesktop)
                     && (control != DashboardControl.DesktopFloat || DesktopFloatAvailable && DesktopStatus == DesktopCaptureState.Viewing)
+                    && (control != DashboardControl.DesktopKeyboard || DesktopInteractive && !DesktopFloating)
                     && DashboardLayout.Bounds(control).Contains(x, y))
                     return control;
         }
@@ -376,6 +398,9 @@ public sealed class DashboardState
                 DesktopFloating = !DesktopFloating;
                 ResetPointers();
                 Revision++;
+                break;
+            case DashboardControl.DesktopKeyboard:
+                DesktopKeyboardRequested = true;
                 break;
             case DashboardControl.PcMetrics:
                 LivePcMetrics = !LivePcMetrics;

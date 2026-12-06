@@ -7,7 +7,7 @@ using Valve.VR;
 
 namespace MetaQuestTrayTool.Overlay;
 
-internal sealed class OpenVrDashboardSession : IDisposable
+internal sealed partial class OpenVrDashboardSession : IDisposable
 {
     private const string Key = "metaquesttraytool.performance";
     private static readonly uint EventSize = (uint)Marshal.SizeOf<VREvent_t>();
@@ -187,8 +187,14 @@ internal sealed class OpenVrDashboardSession : IDisposable
         state.SetLibrary(host?.Library);
         if (pipe.TakeLibraryFeedback() is { } feedback)
             state.SetLibraryFeedback(feedback);
+        SyncDesktopControl(state, pipe);
         PollOverlay(state, pipe, now);
         UpdateDesktop(state, pipe, now);
+        SyncDesktopControl(state, pipe);
+        if (state.TakeDesktopKeyboard())
+            _desktopInput.Submit(new(DesktopActionKind.BeginText));
+        if (_desktopInput.TakeKeyboardReady())
+            StartDesktopKeyboard();
 
         var showTimings = state.Active && state.Page == DashboardPage.Performance;
         UpdateTimings(pipe, now, showTimings, host?.CaptureDesktopFrames == true);
@@ -218,7 +224,10 @@ internal sealed class OpenVrDashboardSession : IDisposable
             }
 
             if (ev.eventType == (uint)EVREventType.VREvent_TrackedDeviceDeactivated)
+            {
                 state.Apply(new(DashboardInputKind.Disconnect, 0, ev.trackedDeviceIndex));
+                CancelDesktopControl();
+            }
             else if ((EVREventType)ev.eventType is EVREventType.VREvent_Compositor_DisplayDisconnected
                      or EVREventType.VREvent_Compositor_DisplayReconnected or EVREventType.VREvent_Compositor_DisplayModeNotSupported)
                 _desktop.Stop(DesktopCaptureState.GraphicsChanged);
@@ -239,6 +248,7 @@ internal sealed class OpenVrDashboardSession : IDisposable
             {
                 acceptInput = false;
                 libraryAction = null;
+                CancelDesktopControl();
                 if (state.Active)
                 {
                     state.SetActive(false);
@@ -253,9 +263,16 @@ internal sealed class OpenVrDashboardSession : IDisposable
                 _textureRetryAt = now + 500;
             }
             else if (type == EVREventType.VREvent_OverlayGamepadFocusLost)
+            {
                 state.Apply(new(DashboardInputKind.Reset, 0, 0));
+                if (_openKeyboard == 0)
+                    CancelDesktopControl();
+            }
+            else if (acceptInput && type is EVREventType.VREvent_KeyboardDone or EVREventType.VREvent_KeyboardClosed)
+                DispatchDesktopKeyboard(ev);
             else if (_inputAvailable && acceptInput && OpenVrDashboardInput.TryTranslate(ev, out var input))
             {
+                RouteDesktopInput(state, input);
                 if (state.Apply(input) && state.BenchmarkId is { } run)
                     pipe.CancelBenchmark(run);
                 libraryAction = state.Library.TakeCommand() ?? libraryAction;
@@ -460,6 +477,7 @@ internal sealed class OpenVrDashboardSession : IDisposable
 
     private void ClearDesktopTexture()
     {
+        CancelDesktopControl();
         _floating?.Dispose();
         _floating = null;
         _overlay.ClearOverlayTexture(_main);
@@ -578,6 +596,8 @@ internal sealed class OpenVrDashboardSession : IDisposable
 
     public void Dispose()
     {
+        CancelDesktopControl();
+        _desktopInput.Dispose();
         _desktop.Dispose();
         _surface.Dispose();
         try

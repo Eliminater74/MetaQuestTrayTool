@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- SEC-012: verifies the tray's pipe before sending its token (BridgeEndpointVerifier). -->
     <ProjectReference Include="..\MetaQuestTrayTool.Bridge\MetaQuestTrayTool.Bridge.csproj" />
+    <!-- Windows UI Automation clients for target-scoped actions. This companion owns no WPF window. -->
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <InternalsVisibleTo Include="MetaQuestTrayTool.Tests" />
     <Compile Include="..\MetaQuestTrayTool\Services\VrDesktop\DesktopGeometry.cs" Link="Desktop\DesktopGeometry.cs" />
     <Compile Include="..\MetaQuestTrayTool\Services\VrDesktop\DesktopWindowCatalog.cs" Link="Desktop\DesktopWindowCatalog.cs" />

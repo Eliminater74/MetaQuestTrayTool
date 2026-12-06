@@ -64,6 +64,18 @@ public sealed class DesktopViewingHost(Func<long>? clock = null)
             Revoke(DesktopCaptureState.Stopped);
     }
 
+    public bool SetInteraction(Guid capture, bool allow)
+    {
+        lock (_gate)
+        {
+            Expire();
+            if (_grant is not { } grant || grant.Id != capture || _report.State != DesktopCaptureState.Viewing)
+                return false;
+            _grant = grant with { Interaction = allow ? Guid.NewGuid() : null };
+            return true;
+        }
+    }
+
     public void Leave()
     {
         lock (_gate)

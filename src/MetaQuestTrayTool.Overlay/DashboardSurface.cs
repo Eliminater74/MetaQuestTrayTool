@@ -142,7 +142,8 @@ public sealed partial class DashboardSurface : IDisposable
         }
 
         var footer = !view.InputAvailable ? "STEAMVR POINTER INPUT UNAVAILABLE"
-            : state.Page == DashboardPage.Desktop ? "VIEW ONLY / LEAVING DESKTOP STOPS CAPTURE"
+            : state.Page == DashboardPage.Desktop ? state.DesktopActionRefused ? "ACTION UNAVAILABLE / CHECK WINDOWS FOCUS"
+                : state.DesktopInteractive ? "INTERACTIVE / SELECTED WINDOW ONLY" : "VIEW ONLY / LEAVING DESKTOP STOPS CAPTURE"
             : state.Page == DashboardPage.GameLibrary && state.Library.Snapshot?.Session?.CanReturn == true
                 ? "RETURN TO GAME WITH THE STEAMVR DASHBOARD BUTTON" : "CLOSE WITH THE STEAMVR DASHBOARD BUTTON";
         canvas.Text(24, 450, footer, Muted);
@@ -185,7 +186,9 @@ public sealed partial class DashboardSurface : IDisposable
         DrawButton(canvas, state, DashboardControl.DesktopLarger, "LARGER", tile);
         canvas.Text(425, 404, state.DesktopScale.ToString(CultureInfo.InvariantCulture) + "%", Muted, 2);
         if (state.CanStopDesktop)
-            DrawButton(canvas, state, DashboardControl.DesktopStop, "STOP VIEWING", tile);
+            DrawButton(canvas, state, DashboardControl.DesktopStop, "STOP VIEW", tile);
+        if (state.DesktopInteractive && !state.DesktopFloating)
+            DrawButton(canvas, state, DashboardControl.DesktopKeyboard, "KEYBOARD", tile);
     }
 
     private static void DrawPerformance(OverlaySurface canvas, DashboardState state, DashboardView view, uint tile)
