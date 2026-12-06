@@ -33,6 +33,10 @@ checklist is [19-TESTING-AND-HARDWARE-VALIDATION.md](../19-TESTING-AND-HARDWARE-
 - **Desktop Phase 4:** Metadata-only monitor enumeration and synthetic GPU tests complement the native
   generated application fixtures. Disposable full-monitor performance and headset testing remain pending.
   [Monitor checklist](../../research/HARDWARE-ACCEPTANCE.md#purefusion-vr-monitor-acceptance)
+- **Private candidate (2026-12-06):** The generated 4K plus application texture fixture passed. The opt-in
+  application-window color and concurrent capture fixtures failed in the qualification session with the same
+  observations on the earlier `432330f` test assembly. The cause is unresolved. Application-window presentation,
+  live frame acquisition, and physical monitor and headset acceptance remain open.
 - **Physical acceptance (community testers, never fabricated, nothing overheated on purpose):**
 
 | Area | Rows |

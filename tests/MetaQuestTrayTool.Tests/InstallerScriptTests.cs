@@ -3,38 +3,34 @@ using System.Text.RegularExpressions;
 namespace MetaQuestTrayTool.Tests;
 
 /// <summary>
-/// Setup must close every running adb.exe before replacing or removing platform-tools\adb.exe. The tray leaves its
-/// ADB server running after sessions and at exit, so a manual install over an existing one failed with
-/// "DeleteFile failed; code 5" on platform-tools\adb.exe. The original fix (3aad55c) was removed in v1.1.20 (ca6b72a);
-/// these checks keep it from being dropped again.
+/// Setup must handle in-use files and preserve user data during upgrade and uninstall.
 /// </summary>
 public class InstallerScriptTests
 {
     private static readonly string Script = File.ReadAllText(Path.Combine(RepositoryRoot(), "installer", "MetaQuestTrayTool.iss"));
 
     [Fact]
-    public void CloseAllAdbForceClosesEveryAdbProcess()
+    public void SetupWaitsForTheTrayAndLetsRestartManagerHandleInUseFiles()
     {
-        var body = ProcedureBody("procedure CloseAllAdb()");
-        Assert.Contains(@"Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM adb.exe /F'", body);
-        Assert.Contains("Sleep(", body);
+        Assert.Contains(@"AppMutex=Global\MetaQuestTrayTool.SingleInstance", Script);
+        Assert.Contains("CloseApplications=yes", Script);
+        Assert.DoesNotContain("taskkill", Script, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void InstallClosesTheTrayThenAdbBeforeReplacingFiles()
+    public void UpgradeKeepsItsIdentityAndReplacesTheLegacyRecursiveUninstallLog()
     {
-        var body = ProcedureBody("function PrepareToInstall(");
-        var tray = body.IndexOf("/IM MetaQuestTrayTool.exe /F", StringComparison.Ordinal);
-        var adb = body.IndexOf("CloseAllAdb();", StringComparison.Ordinal);
-        Assert.True(tray >= 0, "PrepareToInstall must close the tray.");
-        Assert.True(adb > tray, "PrepareToInstall must close adb.exe after the tray (the tray could start ADB again).");
+        Assert.Contains("{{A7C3E91F-4B2D-4F8A-9E15-6D0C2B8A1F44}", Script);
+        Assert.Contains("UsePreviousAppDir=yes", Script);
+        Assert.Contains("UninstallLogMode=overwrite", Script);
+        Assert.DoesNotContain("Type: filesandordirs", Script, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotMatch(@"(?im)^\s*(Source|Name|DestDir):[^\r\n]*\{(?:user)?appdata\}", Script);
     }
 
     [Fact]
-    public void UninstallClosesAdbSoPlatformToolsCanBeRemoved()
+    public void UninstallCanDeferRemovalOfLockedPackageFiles()
     {
-        var body = ProcedureBody("procedure CurUninstallStepChanged(");
-        Assert.Contains("CloseAllAdb();", body);
+        Assert.Contains("uninsrestartdelete", Script);
     }
 
     [Fact]
@@ -56,16 +52,11 @@ public class InstallerScriptTests
     }
 
     [Fact]
-    public void SetupRunsProgramsOnlyByTheirSystem32Path()
+    public void SetupLaunchesTheOptionalTrayAsTheOriginalUser()
     {
-        // SEC-013: Setup runs elevated; a bare program name is searched in the current directory (often Downloads)
-        // before System32, so a planted taskkill.exe would run as Administrator.
-        var calls = Regex.Matches(Script, @"\bExec\(\s*([^,]+),");
-        Assert.Equal(4, calls.Count);
-        foreach (Match call in calls)
-        {
-            Assert.Matches(@"^ExpandConstant\('\{sys\}\\[A-Za-z]+\.exe'\)$", call.Groups[1].Value.Trim());
-        }
+        Assert.Contains(@"Filename: ""{app}\{#MyAppExeName}""; Description: ""Launch ", Script);
+        Assert.Contains("postinstall skipifsilent runasoriginaluser unchecked", Script);
+        Assert.DoesNotMatch(@"\bExec\(", Script);
     }
 
     [Fact]

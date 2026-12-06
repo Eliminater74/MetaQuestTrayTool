@@ -201,9 +201,9 @@ Stages run roughly in order. A stage can start when its listed dependencies are 
 | REL-005 | Release notes discipline | P2 | PLANNED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-006 | Update channel setting (Stable / Beta / Experimental) | P2 | AUTOMATED TESTS PASSED · HW pending (HW-033) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-007 | Installer integrity versus authenticity | P2 | DOCUMENTED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
-| REL-008 | Setup closes every adb.exe before install / uninstall | P1 | AUTOMATED TESTS PASSED · shipped in v1.2.2 · HW pending | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-008 | Setup handles its locked ADB files during install and uninstall | P1 | Bundled-file handling revised for private candidate · installed validation pending · prior global close shipped in v1.2.2 | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-009 | Channel-aware Release workflow, CI and CodeQL on all three branches | P1 | AUTOMATED TESTS PASSED · first live run passed (v1.3.0-experimental.1) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
-| REL-010 | Development builds cannot pass for official releases | P2 | AUTOMATED TESTS PASSED | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
+| REL-010 | Development builds cannot pass for official releases | P2 | AUTOMATED TESTS PASSED · private candidate uses separate name and build metadata | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-011 | Channel-aware workflows on `beta` and `main` before their first release | P1 | COMPLETED (PR #33, 2026-11-29) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-012 | One build, package and publish pipeline for all three channels | P1 | AUTOMATED TESTS PASSED · first live run passed (v1.3.0-experimental.1) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
 | REL-013 | Promote the three-channel pipeline and the README banners to `beta` and `main` | P1 | COMPLETED (PR #34 and documentation promotion, 2026-11-29) | [20-RELEASE-READINESS.md](20-RELEASE-READINESS.md) |
@@ -288,6 +288,8 @@ PFVR-013 implements native Windows capture, foreground-only application control,
 to four independent application or physical monitor panels on local Experimental. Phase 4 includes separate
 monitor consent and topology invalidation. Disposable-display capture, physical headset presentation, and
 game-side resource acceptance remain open under PFVR-024 and OVL-001.
+Private qualification reproduced two native application-window fixture failures on both the candidate and the
+earlier `432330f` test assembly. The generated 4K texture fixture passed. See [PFVR-024](PUREFUSION-VR/TESTING-AND-HARDWARE-ACCEPTANCE.md#pfvr-024--testing-and-hardware-acceptance).
 See [PCVR Game Library and game sessions](../PCVR-GAME-LIBRARY.md).
 
 ## Recommended next stage

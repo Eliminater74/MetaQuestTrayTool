@@ -182,6 +182,28 @@ public sealed class ReleasePipelineTests : IDisposable
     }
 
     [Fact]
+    public void PrivateCandidateUsesTheCleanExperimentalPropsVersionAndItsOwnName()
+    {
+        WriteProps("1.3.0-experimental.1");
+        const string privatePlan = "-PrivateCandidate -AssumeCommit 345ed8e";
+        var plans = Plans(
+            new("private", $"{privatePlan} -AssumeBranch experimental -AssumeClean"),
+            new("public", $"{privatePlan} -AssumeBranch experimental -AssumeClean -OfficialRelease -Channel Experimental"),
+            new("dirty", $"{privatePlan} -AssumeBranch experimental -AssumeDirty"),
+            new("wrongBranch", $"{privatePlan} -AssumeBranch beta -AssumeClean"),
+            new("debug", $"{privatePlan} -AssumeBranch experimental -AssumeClean -Configuration Debug"),
+            new("override", $"{privatePlan} -AssumeBranch experimental -AssumeClean -Version 1.3.0-experimental.2"),
+            new("skip", $"{privatePlan} -AssumeBranch experimental -AssumeClean -SkipPublish"));
+
+        var plan = plans["private"]!.Value;
+        Assert.Equal("private", plan.GetProperty("Kind").GetString());
+        Assert.Equal("1.3.0-experimental.1+private.345ed8e", plan.GetProperty("ProductVersion").GetString());
+        Assert.Equal("MetaQuestTrayTool-Setup-1.3.0-experimental.1-private.345ed8e.exe", plan.GetProperty("InstallerName").GetString());
+        Assert.EndsWith(Path.Combine("dist", "private"), plan.GetProperty("DistDir").GetString());
+        Assert.All(plans.Where(item => item.Key != "private"), item => Assert.Null(item.Value));
+    }
+
+    [Fact]
     public void MalformedVersionsLabelsAndHooksAreRefused()
     {
         WriteProps("1.2.2");

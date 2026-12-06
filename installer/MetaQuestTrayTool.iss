@@ -31,7 +31,11 @@
 ; Set by scripts/build-installer.ps1 for every build that is not an official release (no -OfficialRelease):
 ; the Setup file name gets "-dev" and the displayed name says "development build", so it cannot pass for a
 ; published installer.
-#ifdef MyAppDevelopmentBuild
+#ifdef MyAppPrivateLabel
+  #define MyAppOutputSuffix "-" + MyAppPrivateLabel
+  #define MyAppBuildLabel " (Private owner testing)"
+  #define MyAppProductTextSuffix "+" + MyAppPrivateLabel
+#elif defined(MyAppDevelopmentBuild)
   #define MyAppOutputSuffix "-dev"
   #define MyAppBuildLabel " (development build)"
   #define MyAppProductTextSuffix "+dev"
@@ -65,6 +69,9 @@ AppPublisherURL={#MyAppUrl}
 AppSupportURL={#MyAppUrl}
 AppUpdatesURL={#MyAppUrl}
 DefaultDirName={autopf}\{#MyAppName}
+UsePreviousAppDir=yes
+; The old uninstall log can contain a recursive delete of {app}. Do not keep that rule on an in-place upgrade.
+UninstallLogMode=overwrite
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=..\installer\LICENSE.txt
@@ -83,6 +90,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog
 MinVersion=10.0
+; Let the tray exit normally so it can restore settings and close its authenticated companions.
+AppMutex=Global\MetaQuestTrayTool.SingleInstance
 CloseApplications=yes
 ; The companion keeps MetaQuestTrayTool.Overlay.exe locked while SteamVR is open.
 ; adb.exe is closed in [Code] first; listing it here is a backstop for a server started in between.
@@ -109,7 +118,7 @@ Name: "startmenuicon"; Description: "Create a Start Menu shortcut"; GroupDescrip
 
 [Files]
 ; Self-contained publish folder (includes .NET runtime + bundled ADB platform-tools)
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs uninsrestartdelete
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Comment: "Quest Link / SteamVR tray settings"; Tasks: startmenuicon
@@ -117,21 +126,13 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"; Tasks: start
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
-
-[UninstallDelete]
-; Leave %AppData%\MetaQuestTrayTool settings/profiles alone on uninstall.
-Type: filesandordirs; Name: "{app}"
+#ifdef MyAppPrivateLabel
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser unchecked
+#else
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+#endif
 
 [Code]
-// SEC-013: every program Setup runs is named by its full System32 path. Setup runs elevated, and a bare name would be
-// searched in the current directory (often Downloads) before System32.
-
-function InitializeSetup(): Boolean;
-begin
-  Result := True;
-end;
-
 // SEC-013: "Install for me only" puts the program in a folder this Windows account can change, so the tray never runs
 // as Administrator from there (it refuses elevation and the elevated logon task itself). Say so before installing.
 procedure InitializeWizard();
@@ -149,39 +150,40 @@ begin
       'already exists, uninstall it first; your settings and profiles in %AppData%\MetaQuestTrayTool are kept.');
 end;
 
-// Close every running adb.exe so platform-tools\adb.exe can be replaced or removed. The tray leaves its ADB server
-// running after sessions and at exit, which locked that file ("DeleteFile failed; code 5"). This deliberately includes
-// ADB servers started by other tools (SideQuest, Android Studio, another platform-tools copy); they start a new server
-// the next time they use ADB. No graceful ADB shutdown command first: Exec cannot time out, and a wedged ADB server
-// could leave Setup waiting forever.
-procedure CloseAllAdb();
+procedure RemoveOwnedStartupEntries();
 var
-  ResultCode: Integer;
+  ExePath, RunCommand: String;
+  Scheduler, RootFolder, Task, Actions, Action: Variant;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM adb.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  // Let Windows release the file handles of the ended processes before files are replaced.
-  Sleep(500);
-end;
+  ExePath := ExpandConstant('{app}\{#MyAppExeName}');
+  if RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run',
+       'MetaQuestTrayTool', RunCommand) then
+  begin
+    if (CompareText(Trim(RunCommand), ExePath) = 0) or
+       (CompareText(Trim(RunCommand), '"' + ExePath + '"') = 0) then
+      RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'MetaQuestTrayTool');
+  end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  ResultCode: Integer;
-begin
-  Result := '';
-  // Stop the tray (and its session helper, the same exe), then every adb.exe, before replacing installed files.
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  CloseAllAdb();
+  try
+    Scheduler := CreateOleObject('Schedule.Service');
+    Scheduler.Connect();
+    RootFolder := Scheduler.GetFolder('\');
+    Task := RootFolder.GetTask('MetaQuestTrayTool');
+    Actions := Task.Definition.Actions;
+    if Actions.Count = 1 then
+    begin
+      Action := Actions.Item(1);
+      // Only an executable action exposes Path. Other actions fall through the exception handler.
+      if CompareText(Action.Path, ExePath) = 0 then
+        RootFolder.DeleteTask('MetaQuestTrayTool', 0);
+    end;
+  except
+    Log('Could not read or remove the matching Meta Quest Tray Tool startup task: ' + GetExceptionMessage);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  ResultCode: Integer;
 begin
   if CurUninstallStep = usUninstall then
-  begin
-    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'MetaQuestTrayTool');
-    Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "MetaQuestTrayTool" /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MetaQuestTrayTool.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    CloseAllAdb();
-  end;
+    RemoveOwnedStartupEntries();
 end;

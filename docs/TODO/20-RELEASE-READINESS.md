@@ -127,6 +127,7 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 - **Priority / Status:** P2 · AUTOMATED TESTS PASSED · on `experimental`
 - **Implementation:** `Directory.Build.props` adds SemVer build metadata (`+dev`, or `-p:DevelopmentBuildLabel=…`) to the informational / product version unless `-p:OfficialRelease=true`, which only the Release workflow passes (`build-installer.ps1 -OfficialRelease`). The app shows "development build — not an official release" (About, Tray Tool, log, support bundles); local installers are named `…-dev.exe` and Setup says "(development build)"; prerelease installers show their channel. `build-installer.ps1` checks the tray and overlay executables' product and file versions (and no longer rejects prerelease versions with `-SkipPublish`).
 - **Tests:** `ReleaseVersionTests.TheTestedAssemblyIsADevelopmentBuild`, `ReleaseWorkflowTests` (props, installer script, Inno script).
+- **Private candidate:** `-PrivateCandidate` uses the committed Experimental version and emits local files with revision-specific private names and metadata. Setup and the tray display the private identifier. The updater still requires a strictly newer eligible public version. [Owner testing guide](../PRIVATE-OWNER-TESTING.md).
 
 ### REL-011 · Channel-aware workflows on `beta` and `main` before their first release
 - **Priority / Status:** P1 · COMPLETED (2026-11-29, owner-authorized): PR [#33](https://github.com/Eliminater74/MetaQuestTrayTool/pull/33) merged into `main` as `47861fb` (CI and CodeQL passed on the PR), carried forward to `beta` (`dac8aa4`) and `experimental` (`0512be8`); `git show origin/main:.github/workflows/release.yml` and the `beta` copy call `Resolve-ReleaseChannel.ps1`
@@ -151,11 +152,12 @@ Releases are the developer's decision. Since 2026-11-29 every release follows th
 - **Fix:** `c19072e` filters the release list in PowerShell; `ReleaseWorkflowTests.NoNativeCommandArgumentCarriesEmbeddedQuotes` guards all workflows. It is on `experimental` only, so `release.yml` on `beta` and `main` still has the bug: a Beta or Stable release would fail the same way (also before creating anything).
 - **Acceptance:** `.github/workflows/release.yml` is byte-identical on all three branches again.
 
-### REL-008 · Setup closes every adb.exe before install / uninstall
+### REL-008 · Setup handles its locked ADB files during install and uninstall
 - **Priority / Status:** P1 · AUTOMATED TESTS PASSED · shipped in v1.2.2 · HW pending
 - **Report (2026-11-29):** installing v1.2.1 by hand over an existing copy stopped with "DeleteFile failed; code 5. Access is denied." on `C:\Program Files\Meta Quest Tray Tool\platform-tools\adb.exe`.
 - **Root cause:** the tray leaves its ADB server running after sessions and at exit (v1.1.37 design). Setup closed only the tray: the original fix (`3aad55c`, Aug 12: `adb kill-server` plus `taskkill /IM adb.exe /F` in `PrepareToInstall` and uninstall) was removed in `ca6b72a` (v1.1.20) so Setup would not end other tools' ADB, and nothing replaced it. In-app updates were unaffected: `AdbService.KillServerForUpdate` ends the tray's own `adb.exe` before starting Setup.
-- **Correction (developer decision):** `CloseAllAdb()` force-closes **every** `adb.exe` (`taskkill /IM adb.exe /F`, then 500 ms) after the tray is closed in `PrepareToInstall` and in uninstall; `adb.exe` is back in `CloseApplicationsFilter` as a backstop. Other tools' ADB servers end too and restart when next used. No `adb kill-server` step: Inno's `Exec` cannot time out, and a wedged server could stall Setup.
-- **Tests:** `InstallerScriptTests` read the script: every adb.exe is force-closed, install closes the tray then ADB, uninstall closes ADB, the Restart Manager filter lists the tray, the overlay and adb.exe, and Setup never waits on an ADB command. The script compiles with ISCC.
-- **Acceptance:** with the tray's ADB server running (connect a headset, exit the tray), run the next Setup by hand: it completes without the access-denied prompt.
+- **Shipped history:** v1.2.2 force-closed every `adb.exe` and listed ADB in the Restart Manager filter.
+- **Private candidate:** Setup waits for the tray to exit and uses Restart Manager for the files being replaced. Uninstall can defer a locked package file to a reboot. This supersedes the global force-close on Experimental. The in-app updater keeps its existing path-scoped ADB cleanup.
+- **Tests:** `InstallerScriptTests` cover scoped handling, package-file removal and data preservation. Inno Setup compiles the actual script.
+- **Acceptance:** in a disposable Windows installation with bundled ADB and a second ADB copy, verify upgrade and uninstall handle the bundled file while the other ADB stays running. Exercise the reboot path if the file remains locked. Installed evidence remains open.
 

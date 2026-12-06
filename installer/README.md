@@ -7,9 +7,9 @@ Users double-click **`MetaQuestTrayTool-Setup-x.y.z.exe`** and get a normal Wind
 - Self-contained **win-x64** build (no separate .NET install for end users)
 - Bundled Google **platform-tools** ADB
 - App icon, Start Menu shortcut, optional Desktop icon
-- Stops a running tray instance before upgrade/uninstall
-- Closes **every** running `adb.exe` before upgrade/uninstall, so `platform-tools\adb.exe` can be replaced; other tools' ADB servers (SideQuest, Android Studio) are closed too and restart when next used (`InstallerScriptTests` guard this)
-- Leaves `%AppData%\MetaQuestTrayTool` settings/profiles alone on uninstall
+- Waits for the user to exit the tray before upgrading or uninstalling. Windows Restart Manager handles processes using files Setup needs to replace.
+- Leaves unrelated ADB servers alone. If bundled ADB still blocks installation, cancel and retry after a Windows restart. Uninstall can defer removal of locked package files until restart.
+- Leaves `%AppData%\MetaQuestTrayTool` and untracked install-folder files in place on uninstall.
 
 ## Build the Setup.exe (maintainer)
 
@@ -33,12 +33,14 @@ compiler configurations. The channel comes from the version (`X.Y.Z`, `X.Y.Z-bet
 | Official Stable | `.\scripts\build-installer.ps1 -Channel Stable -OfficialRelease` | Release workflow only: branch `main` (or a tag commit on `origin/main`), clean tree, version = `Directory.Build.props` | `publish\stable\`, `dist\stable\MetaQuestTrayTool-Setup-1.3.0.exe` |
 | Official Beta | `.\scripts\build-installer.ps1 -Channel Beta -OfficialRelease` | same, branch `beta` | `publish\beta\`, `dist\beta\MetaQuestTrayTool-Setup-1.3.0-beta.1.exe` |
 | Official Experimental | `.\scripts\build-installer.ps1 -Channel Experimental -OfficialRelease` | same, branch `experimental` | `publish\experimental\`, `dist\experimental\MetaQuestTrayTool-Setup-1.3.0-experimental.1.exe` |
+| Private owner testing | `.\scripts\build-installer.ps1 -PrivateCandidate -OutputRoot artifacts\owner-test` | clean local `experimental`, existing props version, SDK 8.0.428, fresh Release publish | `dist\private\MetaQuestTrayTool-Setup-<version>-private.<commit>.exe` under the selected root |
 | Development | `.\scripts\build-installer.ps1` | any branch, uncommitted changes allowed | `publish\development\<channel>\`, `dist\development\MetaQuestTrayTool-Setup-<version>-dev.exe` |
 | Packaging test | `.\scripts\build-installer.ps1 -Version 1.3.0-beta.1 -OutputRoot artifacts\packaging-test` | development build of any supported version; `Directory.Build.props` is not changed | under the given folder |
 | Plan only | add `-PlanOnly` to any of the above | validates everything, prints the plan as JSON, builds nothing | — |
 
-Each installer gets a `.sha256.txt` checksum next to it. Every build empties its own publish folder first, so files
-from different channels or builds never mix; the older `publish\win-x64\` and `dist\*.exe` files are not touched.
+Each installer gets a `.sha256.txt` checksum next to it. A private build requires a fresh output location for that
+commit and embeds the owner guide, consolidated changelog and package notices. Other builds reuse their own publish
+folder. The older `publish\win-x64\` and `dist\*.exe` files are outside these outputs.
 
 A **development build** reports `<version>+dev.<branch>.<commit>[.dirty]` as the product version of both executables
 (`-DevelopmentBuildLabel` names it differently; Explorer → Properties → Details shows it), Setup shows

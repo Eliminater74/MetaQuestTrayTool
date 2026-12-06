@@ -78,7 +78,8 @@ Official releases have no build metadata and ignore the switch. Use it only on y
 
 ### Setup
 
-- Every program Setup runs is named by `{sys}\…` (Setup runs elevated, often from Downloads).
+- Setup uses Windows Restart Manager for locked package files. The optional post-install tray launch uses the
+  installed executable's full path and the original user's token.
 - Choosing "Install for me only" shows a page: the folder is changeable by the account, so the tray runs without
   Administrator rights; what that turns off; how to move to the all-users installation.
 - The all-users default and the install folder's permissions are unchanged (tests guard both).
