@@ -133,6 +133,32 @@ public sealed class VisualEvidenceCaptureTests : IDisposable
                 ShowAsBefore(window, games!.Length);
             window.Capture($"{Label}-library-fixture", 1.25);
             Assert.NotEmpty(ShippedXamlHost.Descendants<ListBoxItem>(window.Host));
+            if (Label != "after")
+                return;
+
+            // A selected desktop-only Steam game, with the details the window shows once Steam's client is verified.
+            var list = window.Find<ListBox>("GameList");
+            list.SelectedItem = rows.First(row => row.Game.AppId == "227300");
+            window.Find<TextBlock>("GameDetails").Text = "Euro Truck Simulator 2 · Steam · Installed";
+            window.Find<TextBlock>("CompatibilityText").Text = PcvrLaunchProviders.DesktopReadyDetail;
+            window.Find<Button>("LaunchButton").IsEnabled = window.Find<Button>("AddButton").IsEnabled = true;
+            window.Settle();
+            window.Capture("after-library-desktop-game-selected", 1.25);
+        });
+    }
+
+    [Fact]
+    public void CaptureGameSettingsPage()
+    {
+        ShippedXamlHost.RunSta(() =>
+        {
+            // The page as the main window shows it beside the 220 px sidebar of the default 980 px window, tall enough
+            // to show the hint and the automatic profile controls without scrolling.
+            var page = ShippedXamlHost.Load(Path.Combine("Views", "Pages", "GameSettingsPage.xaml"));
+            page.Host.Padding = new Thickness(24);
+            page.Layout(760, 1500);
+            page.Capture($"{Label}-game-settings", 1.25);
+            Assert.NotNull(page.Find<CheckBox>("AutoApplyBox").Content);
         });
     }
 

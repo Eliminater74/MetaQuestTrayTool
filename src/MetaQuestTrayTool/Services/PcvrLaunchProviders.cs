@@ -58,14 +58,15 @@ internal sealed class PcvrLaunchProviders
     /// A Steam title without a verified VR launch mode. The library starts it through Steam's own run request, as the
     /// original library did, without a game session or session profile.
     /// </summary>
+    internal const string DesktopReadyDetail = "Ready through Steam as a desktop game, without a game-session profile.";
+
     internal static bool IsDesktopSteamTitle(LibraryGame game) => game.Platform == GamePlatform.Steam
         && IsSteamAppId(game.AppId) && game.AppId != SteamVrInstallService.SteamVrAppId && game.SteamVrMode is null;
 
     internal PcvrLaunchCapability CheckDesktop(LibraryGame game)
     {
         var issue = PrepareDesktop(game, out var root) ?? _steamClient.Check(root!);
-        return new(issue is null, issue ?? "Ready through Steam as a desktop game. It starts without a game-session profile.",
-            Desktop: true);
+        return new(issue is null, issue ?? DesktopReadyDetail, Desktop: true);
     }
 
     internal void DispatchDesktop(LibraryGame game, Action? beforeStart = null)

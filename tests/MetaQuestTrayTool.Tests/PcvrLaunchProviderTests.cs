@@ -174,7 +174,7 @@ public sealed class PcvrLaunchProviderTests : IDisposable
         var capability = providers.CheckDesktop(game);
         Assert.True(capability.Available);
         Assert.True(capability.Desktop);
-        Assert.Contains("without a game-session profile", capability.Detail);
+        Assert.Equal(PcvrLaunchProviders.DesktopReadyDetail, capability.Detail);
         Assert.Empty(dispatched);
 
         providers.DispatchDesktop(game);

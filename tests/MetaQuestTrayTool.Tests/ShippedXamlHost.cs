@@ -23,12 +23,15 @@ internal sealed class ShippedXamlHost
     private static readonly XNamespace Presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly string[] EventAttributes =
-        ["Checked", "Unchecked", "Click", "Closing", "Closed", "Loaded", "MouseDoubleClick", "SelectionChanged", "TextChanged"];
+        ["Checked", "Unchecked", "Click", "Closing", "Closed", "Loaded", "LostFocus", "MouseDoubleClick", "SelectionChanged", "TextChanged"];
 
-    private ShippedXamlHost(Window window, Border host)
+    private readonly FrameworkElement _names;
+
+    private ShippedXamlHost(Window window, Border host, FrameworkElement names)
     {
         Window = window;
         Host = host;
+        _names = names;
     }
 
     public Window Window { get; }
@@ -49,7 +52,10 @@ internal sealed class ShippedXamlHost
         return (ResourceDictionary)XamlReader.Parse(dictionary.ToString());
     }
 
-    /// <summary>Parses a shipped window and moves its content into a host that carries the App.xaml resources.</summary>
+    /// <summary>
+    /// Parses a shipped window, or a page (UserControl) of the main window, and moves its content into a host that
+    /// carries the App.xaml resources.
+    /// </summary>
     public static ShippedXamlHost Load(string relativePath, string? sourceRoot = null)
     {
         var root = sourceRoot ?? SourceRoot;
@@ -76,7 +82,8 @@ internal sealed class ShippedXamlHost
                 attribute.Value = "{DynamicResource " + match.Groups[1].Value + "}";
         }
 
-        var window = (Window)XamlReader.Parse(xml.ToString(SaveOptions.DisableFormatting));
+        var parsed = (FrameworkElement)XamlReader.Parse(xml.ToString(SaveOptions.DisableFormatting));
+        var window = parsed as Window ?? new Window { Content = parsed };
         var content = (UIElement)window.Content;
         window.Content = null;
         var host = new Border { Child = content, SnapsToDevicePixels = true, UseLayoutRounding = true };
@@ -87,10 +94,10 @@ internal sealed class ShippedXamlHost
         host.SetResourceReference(TextElement.ForegroundProperty, "AppTextBrush");
         host.SetValue(TextElement.FontFamilyProperty, new FontFamily("Segoe UI"));
         host.SetValue(TextElement.FontSizeProperty, 13.0);
-        return new ShippedXamlHost(window, host);
+        return new ShippedXamlHost(window, host, parsed);
     }
 
-    public T Find<T>(string name) where T : class => Assert.IsAssignableFrom<T>(Window.FindName(name));
+    public T Find<T>(string name) where T : class => Assert.IsAssignableFrom<T>(_names.FindName(name));
 
     /// <summary>Lays the client area out at the given size (DIPs) and processes queued dispatcher work until stable.</summary>
     public void Layout(double width, double height)
