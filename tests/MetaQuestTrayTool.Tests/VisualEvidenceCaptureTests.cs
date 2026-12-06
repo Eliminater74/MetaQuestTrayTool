@@ -163,6 +163,34 @@ public sealed class VisualEvidenceCaptureTests : IDisposable
     }
 
     [Fact]
+    public void CaptureRepresentativeTooltips()
+    {
+        ShippedXamlHost.RunSta(() =>
+        {
+            // Tooltips in the shipped ToolTip style as their popup shows them, short to longest: a VR Desktop range, the
+            // sidebar footer's version, a sidebar page, Game Settings, the library and the Headset page's GPU-level note.
+            var shipped = TooltipWrappingTests.ShippedStringTooltips();
+            TooltipWrappingTests.ShippedTooltip Pick(string file, Func<TooltipWrappingTests.ShippedTooltip, bool> match) =>
+                shipped.First(tooltip => tooltip.File.EndsWith(file, StringComparison.Ordinal) && match(tooltip));
+            var picks = new (string Caption, string Text)[]
+            {
+                (Pick("VrDesktopPage.xaml", t => t.Element == "PlacementYawBox").Caption, Pick("VrDesktopPage.xaml", t => t.Element == "PlacementYawBox").Text),
+                ("MainShellWindow · VersionText (private testing build)", TooltipWrappingTests.VersionTooltip),
+                (Pick("MainShellWindow.xaml", t => t.Text.StartsWith("Live PCVR status board", StringComparison.Ordinal)).Caption,
+                    Pick("MainShellWindow.xaml", t => t.Text.StartsWith("Live PCVR status board", StringComparison.Ordinal)).Text),
+                (Pick("GameSettingsPage.xaml", t => t.Element == "AutoApplyBox").Caption, Pick("GameSettingsPage.xaml", t => t.Element == "AutoApplyBox").Text),
+                (Pick("LibraryPickerWindow.xaml", t => t.Element == "LaunchButton").Caption, Pick("LibraryPickerWindow.xaml", t => t.Element == "LaunchButton").Text),
+                (Pick("HeadsetPage.xaml", t => t.Element == "GpuBox").Caption, Pick("HeadsetPage.xaml", t => t.Element == "GpuBox").Text),
+            };
+            var resources = ShippedXamlHost.LoadAppResources();
+            var tips = picks.Select(pick => (pick.Caption, TooltipWrappingTests.LayOut(pick.Text, resources))).ToList();
+            Assert.All(tips, tip => Assert.True(tip.Item2.ActualWidth <= 400.5));
+            if (ShippedXamlHost.CaptureDirectory is { } directory)
+                TooltipWrappingTests.RenderSheet(tips, resources, Path.Combine(directory, $"{Label}-tooltips.png"));
+        });
+    }
+
+    [Fact]
     public void CaptureLibraryFromThisPcWhenRequested()
     {
         if (!string.Equals(Environment.GetEnvironmentVariable("MQT_VISUAL_CAPTURE_LIBRARY"), "local", StringComparison.OrdinalIgnoreCase)
