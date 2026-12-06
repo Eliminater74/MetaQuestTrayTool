@@ -517,9 +517,16 @@
                     CornerRadius="8"
                     Padding="{TemplateBinding Padding}"
                     SnapsToDevicePixels="True">
+              <!-- Text tooltips wrap at MaxWidth instead of running past the panel's edge, as the CheckBox labels do. -->
               <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"
                                 TextElement.FontWeight="{TemplateBinding FontWeight}"
-                                TextElement.FontSize="{TemplateBinding FontSize}"/>
+                                TextElement.FontSize="{TemplateBinding FontSize}">
+                <ContentPresenter.Resources>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="TextWrapping" Value="Wrap"/>
+                  </Style>
+                </ContentPresenter.Resources>
+              </ContentPresenter>
             </Border>
           </ControlTemplate>
         </Setter.Value>
