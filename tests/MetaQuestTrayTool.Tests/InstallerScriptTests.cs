@@ -24,6 +24,22 @@ public class InstallerScriptTests
     }
 
     [Fact]
+    public void SetupNeverForcesShutdownOrNamesLinkSteamVrOrGameProcesses()
+    {
+        // RmForceShutdown (flag 1) would end the tray without its graceful exit. Setup must also never stop Meta Horizon
+        // Link, SteamVR, Steam or a running game: it terminates nothing and names none of their executables (messages
+        // may still mention OVRService to explain what an installation can do).
+        var calls = Regex.Matches(Script, @"RmShutdown\(([^)]*)\)").Select(match => match.Groups[1].Value)
+            .Where(arguments => !arguments.StartsWith("Session, Flags", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(calls);
+        Assert.All(calls, arguments => Assert.Equal("Session, 0, 0", arguments));
+        Assert.DoesNotContain("TerminateProcess", Script, StringComparison.OrdinalIgnoreCase);
+        foreach (var process in new[] { "OVRServer", "OVRServiceLauncher", "OculusClient", "OculusDash", "Horizon Link.exe",
+                     "vrserver", "vrmonitor", "vrcompositor", "vrdashboard", "steam.exe", "steamwebhelper" })
+            Assert.DoesNotContain(process, Script, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void UpgradeKeepsItsIdentityAndReplacesTheLegacyRecursiveUninstallLog()
     {
         Assert.Contains("{{A7C3E91F-4B2D-4F8A-9E15-6D0C2B8A1F44}", Script);
