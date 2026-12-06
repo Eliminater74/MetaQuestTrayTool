@@ -101,6 +101,12 @@ and expires on a changed or revoked grant. The companion routes supported UI Aut
 binds keyboard text to a verified focused non-password field. Saved layouts carry only local presentation
 preferences. [Workspace authorization](VR-WORKSPACES.md#interaction-and-privacy)
 
+Full-display capture requires a separate, same-surface confirmation for one physical display. The one-shot
+consent binds the visible visit, exact display identity, bounds and topology. The unelevated companion verifies
+those facts again before native capture, checks the active Windows input desktop, and stops on invalidation.
+Monitor overlays send no Windows input. Layouts retain a hashed display preference without a capture grant.
+SEC-013, SEC-015 and privileged bridge acceptance remain on their existing tracks. [Monitor consent](VR-WORKSPACES.md#monitor-identity-and-consent)
+
 ## Device and process actions
 
 Custom ADB commands require a classified VR headset and, by default, explicit trust for that

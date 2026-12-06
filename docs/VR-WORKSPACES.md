@@ -1,22 +1,40 @@
 # PureFusion VR workspaces
 
-Desktop Phase 3 uses one tray-owned workspace and the existing unelevated SteamVR companion. The tray and the
-headset's **Desktop** page operate on the same panel identities. Use an existing Single, Dual, Triple or Quad
-layout, or create and name a layout in the tray. Lower **Panel limit** to reserve resources for the game.
+Desktop Phases 3 and 4 use one tray-owned workspace and the existing unelevated SteamVR companion. The tray
+and the headset's **Desktop** page operate on the same panel identities. Use Single, Dual, Triple or Quad,
+create a named workspace, or duplicate a saved layout in the tray. Lower the panel limit to reserve resources.
 
 ## Use a workspace
 
 - Open **VR Desktop** in the tray, start PureFusion VR, and open **Desktop** in the SteamVR dashboard.
-- Refresh the available-window list. Select an eligible application and choose **Add Window**. Each added
-  window gets its own capture and floating overlay. Choose a panel to adjust its quality, placement or control mode.
+- Refresh **Windows** or **Monitors**. Choose **Add Window** for an eligible application. For a monitor,
+  select the display and confirm the full-display disclosure. Each authorized source gets its own floating
+  overlay. Select a panel to adjust quality and placement. Controller control is available for eligible applications.
 - **Placement** changes horizontal and vertical offsets, distance, physical width and height, yaw and pitch.
   Headset-relative placement follows the current headset. Standing placement takes a tracked headset pose at
   placement time and anchors to SteamVR's standing origin. Reset restores that slot's default position.
-- **Hide** releases capture for that panel. **Show** revalidates its window and creates a fresh grant.
-  **Close** removes the panel. **Hide All** and **Close All** act on the whole workspace.
-- **Save Layout** stores slot placement, quality and workspace options. Load or switch to restore a layout.
-  The tray stores layout names and slot preferences in the app's local data folder. A saved layout has no
-  application identity, HWND, window title, captured content or interaction grant. Add windows explicitly after loading.
+- **Stop Viewing** releases capture for that panel. Showing an application revalidates its window.
+  Showing a monitor always requires a new confirmation. **Close** removes the panel. **Hide All** and
+  **Close All** act on the whole workspace.
+- **Save Layout** stores placement, quality and workspace options. Layouts may remember a monitor's hashed
+  stable identity and display name. Loading or duplicating a layout restores preferences and marks missing
+  displays unavailable. Layouts carry no raw display handle, window identity, frame, entered text or grant.
+  The tray placement preview draws panel outlines without rendering captured content.
+
+## Monitor identity and consent
+
+Win32 monitor geometry and DPI are matched to connected, unambiguous physical paths from Windows Connecting
+and Configuring Displays. The list shows friendly name, primary status, desktop origin, oriented resolution,
+refresh, rotation and scale when available. Mirrored or ambiguous routes, head-mounted display paths, and
+unverified connectors are unavailable for capture. The catalog does not provision displays.
+
+The monitor request creates a one-shot prompt for the exact display and topology. The prompt expires after
+20 seconds and belongs to its originating tray or headset surface and visible visit. Confirming revalidates
+the display. The companion independently checks the exact handle and topology around native item creation,
+checks the active Windows input desktop and physical bounds while capturing, and periodically rechecks the full
+topology. Display changes retire the grant. Restore and reconnection require a fresh confirmation for the exact
+display. Windows Graphics Capture uses the supported monitor interop and leaves its indicator and content
+protections in force. [Microsoft capture interop](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createformonitor)
 
 ## Graphics and budgets
 
@@ -25,6 +43,11 @@ presentation texture. All live panels share one hardware D3D11 device, immediate
 The companion chooses the SteamVR DXGI adapter. Each acquisition drains at most two frames and keeps the newer
 one. A rolling one-second limit bounds aggregate acquisition attempts. The selected panel is scheduled first.
 Fit and letterboxing preserve the captured image's physical aspect ratio when panel dimensions change.
+Monitor sources may be up to 8,192 pixels on either axis and 33,177,600 pixels total, subject to the same budget.
+The legacy application window cap remains 4,096 pixels per axis and 8,847,360 pixels total. A shader-readable
+monitor frame can be downscaled into a reusable texture within 1,536 × 960 pixels. The capture
+pool still needs full source resolution. Admission reserves full-size fallback storage before starting WGC.
+A configuration may exceed the budget even when its source dimensions are supported.
 
 | Capture preset | Estimated texture cap | Aggregate FPS ceiling | Primary / secondary FPS ceilings |
 | --- | ---: | ---: | ---: |
@@ -60,6 +83,10 @@ grants over the existing SEC-012 local pipe. It accepts bounded typed workspace 
 labels only to the verified companion. Raw Windows handles come from tray-issued grants. The pipe carries no
 pixels, entered text, arbitrary command lines or generic privileged operations.
 
+The monitor overlay only renders hover feedback. It maps the fitted panel to the already-oriented WGC image
+and then to physical desktop coordinates, including negative origins. Monitor selection provides no authority to
+interact with the applications displayed there. Other applications and notifications can appear in the capture.
+
 ## Evidence and remaining work
 
 The generated native fixture exercises one through four concurrent WGC windows on the shared device and
@@ -82,6 +109,18 @@ The fixture finished with zero reserved capture bytes after independent resize, 
 creation and teardown. Short-run process CPU deltas were too coarse to estimate scaling. The measured rates
 describe Direct3D composition, with headset presentation and game frame time still open.
 
-The display catalog prepares monitor identities, bounds, DPI, ordering and stale-topology checks for Phase 4.
-It provides metadata only. Full-monitor capture, virtual displays, and persistent or pinned workspaces remain
-future work.
+Phase 4 adds desktop metadata and synthetic GPU validation. The development session did not provide an
+authorized disposable display for full-monitor pixel measurements. Full-monitor WGC performance, mixed
+application/monitor presentation in a headset, and actual gameplay GPU and frame-time impact remain open.
+[Monitor acceptance](research/HARDWARE-ACCEPTANCE.md#purefusion-vr-monitor-acceptance)
+
+The native metadata probe verified one eligible 3,440 × 1,440 primary display at 180 Hz and 100% scale. In a
+separate GPU fixture, generated 3,840 × 2,160 textures downscaled to 1,536 × 864 and composed alongside a
+generated 1,280 × 720 texture at 19.7 FPS. The mixed reservation was 85.5 MiB and DXGI reported 90.9 MiB of
+local process memory. The hypothetical 4K panel reservation fell from 98.3 to 71.6 MiB once the frame proved
+shader-readable. The test process used 25.6% of one logical CPU in the short sample. These are generated
+texture results. They measure neither monitor acquisition nor motion-to-photon latency.
+
+Per-source grants, budget reservations, capture frames and the OpenVR presentation boundary provide extension
+points for later optimization, curvature and alternative presentation runtimes. Virtual displays, persistent
+workspaces and external streaming are outside this phase.

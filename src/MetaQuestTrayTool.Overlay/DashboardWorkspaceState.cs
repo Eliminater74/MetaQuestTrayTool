@@ -3,7 +3,7 @@ using MetaQuestTrayTool.Bridge.Dashboard;
 
 namespace MetaQuestTrayTool.Overlay;
 
-internal enum WorkspaceScreen { Panels, Windows, Layouts, Placement }
+internal enum WorkspaceScreen { Panels, Windows, Monitors, Layouts, Placement }
 
 internal sealed class DashboardWorkspaceState
 {
@@ -12,16 +12,20 @@ internal sealed class DashboardWorkspaceState
     private int _fields;
     private int _layoutPage;
     private bool _keyboard;
+    private bool _monitorRequested;
     public bool Enabled { get; set; }
     public DesktopWorkspaceSnapshot? Snapshot { get; private set; }
     public WorkspaceScreen Screen { get; private set; }
     public DesktopWorkspacePanel? Selected => Snapshot?.Panels.FirstOrDefault(panel => panel.Id == Snapshot.Selected);
+    public DesktopMonitorConsent? MonitorPrompt => _monitorRequested && Screen == WorkspaceScreen.Monitors
+        ? Snapshot?.MonitorConsent : null;
 
     public static DashboardRect Bounds(DashboardControl control) => control switch
     {
-        DashboardControl.WsPanels => new(225, 113, 153, 35),
-        DashboardControl.WsWindows => new(384, 113, 162, 35),
-        DashboardControl.WsLayouts => new(552, 113, 182, 35),
+        DashboardControl.WsPanels => new(225, 113, 117, 35),
+        DashboardControl.WsWindows => new(348, 113, 119, 35),
+        DashboardControl.WsMonitors => new(473, 113, 119, 35),
+        DashboardControl.WsLayouts => new(598, 113, 136, 35),
         >= DashboardControl.WsRow1 and <= DashboardControl.WsRow4 =>
             new(225, 155 + (control - DashboardControl.WsRow1) * 41, 509, 38),
         DashboardControl.WsLeft => new(225, 326, 121, 34),
@@ -69,6 +73,8 @@ internal sealed class DashboardWorkspaceState
     {
         WorkspaceScreen.Panels => model.Panels.Select(panel => panel.Id).Append(model.Selected ?? Guid.Empty),
         WorkspaceScreen.Windows => model.Candidates.Select(candidate => candidate.Id),
+        WorkspaceScreen.Monitors => (model.Monitors ?? []).Select(monitor => monitor.Id)
+            .Append(model.MonitorConsent?.Id ?? Guid.Empty),
         WorkspaceScreen.Layouts => model.Layouts.Skip(_layoutPage * 4).Take(4).Select(layout => layout.Id),
         _ => [model.Selected ?? Guid.Empty]
     };
@@ -81,6 +87,7 @@ internal sealed class DashboardWorkspaceState
         _fields = 0;
         _pending = null;
         _keyboard = false;
+        _monitorRequested = false;
     }
 
     public DesktopWorkspaceCommand? TakeCommand()
@@ -100,10 +107,18 @@ internal sealed class DashboardWorkspaceState
     public string? Label(DashboardControl control, bool interactive = false)
     {
         if (control == DashboardControl.WsPanels) return "PANELS";
-        if (control == DashboardControl.WsWindows) return "ADD WINDOW";
+        if (control == DashboardControl.WsWindows) return "WINDOWS";
+        if (control == DashboardControl.WsMonitors) return "MONITORS";
         if (control == DashboardControl.WsLayouts) return "WORKSPACES";
         if (Snapshot is not { } model)
             return null;
+        if (MonitorPrompt is not null)
+            return control switch
+            {
+                DashboardControl.WsBottomLeft => "CANCEL",
+                DashboardControl.WsBottomRight => "VIEW MONITOR",
+                _ => null
+            };
         if (control is >= DashboardControl.WsRow1 and <= DashboardControl.WsRow4)
         {
             var row = control - DashboardControl.WsRow1;
@@ -111,6 +126,7 @@ internal sealed class DashboardWorkspaceState
             {
                 WorkspaceScreen.Panels when row < model.Panels.Length => model.Panels[row].Title,
                 WorkspaceScreen.Windows when row < model.Candidates.Length => model.Candidates[row].Title,
+                WorkspaceScreen.Monitors when model.Monitors is { } list && row < list.Length => list[row].Info.Name,
                 WorkspaceScreen.Layouts when row + _layoutPage * 4 < model.Layouts.Length => model.Layouts[row + _layoutPage * 4].Name,
                 _ => null
             };
@@ -122,6 +138,14 @@ internal sealed class DashboardWorkspaceState
             {
                 DashboardControl.WsLeft when model.CandidatePage > 0 => "PREVIOUS",
                 DashboardControl.WsRight when model.CandidatePage + 1 < model.CandidatePages => "NEXT",
+                DashboardControl.WsBottomLeft => "REFRESH",
+                DashboardControl.WsBottomRight => "CLOSE ALL",
+                _ => null
+            },
+            WorkspaceScreen.Monitors => control switch
+            {
+                DashboardControl.WsLeft when model.MonitorPage > 0 => "PREVIOUS",
+                DashboardControl.WsRight when model.MonitorPage + 1 < model.MonitorPages => "NEXT",
                 DashboardControl.WsBottomLeft => "REFRESH",
                 DashboardControl.WsBottomRight => "CLOSE ALL",
                 _ => null
@@ -147,7 +171,8 @@ internal sealed class DashboardWorkspaceState
             },
             _ => control switch
             {
-                DashboardControl.WsLeft when Selected is { } panel => panel.Visible ? "HIDE" : "SHOW",
+                DashboardControl.WsLeft when Selected is { } panel => panel.Visible ? "STOP VIEW"
+                    : panel.Source == DesktopSourceKind.Monitor ? "AUTHORIZE" : "SHOW",
                 DashboardControl.WsMidLeft when Selected is not null => "CLOSE",
                 DashboardControl.WsMidRight when Selected is { } panel => panel.Quality.ToString(),
                 DashboardControl.WsRight when Selected is not null => "PLACEMENT",
@@ -161,16 +186,32 @@ internal sealed class DashboardWorkspaceState
 
     public bool Activate(DashboardControl control, bool interactive)
     {
-        if (control is DashboardControl.WsPanels or DashboardControl.WsWindows or DashboardControl.WsLayouts)
+        if (control is DashboardControl.WsPanels or DashboardControl.WsWindows or DashboardControl.WsMonitors or DashboardControl.WsLayouts)
         {
+            if (MonitorPrompt is { } prompt && control != DashboardControl.WsMonitors)
+                _pending ??= new(DesktopWorkspaceOperation.CancelMonitor, prompt.Id);
             Screen = control switch { DashboardControl.WsPanels => WorkspaceScreen.Panels,
-                DashboardControl.WsWindows => WorkspaceScreen.Windows, _ => WorkspaceScreen.Layouts };
+                DashboardControl.WsWindows => WorkspaceScreen.Windows, DashboardControl.WsMonitors => WorkspaceScreen.Monitors,
+                _ => WorkspaceScreen.Layouts };
+            if (Screen != WorkspaceScreen.Monitors)
+                _monitorRequested = false;
             if (Screen == WorkspaceScreen.Windows && Snapshot is { Candidates.Length: 0 })
                 _pending ??= new(DesktopWorkspaceOperation.RefreshWindows);
+            if (Screen == WorkspaceScreen.Monitors && (Snapshot?.Monitors?.Length ?? 0) == 0)
+                _pending ??= new(DesktopWorkspaceOperation.RefreshMonitors);
             return true;
         }
         if (Snapshot is not { } model || Label(control, interactive) is null)
             return false;
+        if (MonitorPrompt is { } consent)
+        {
+            _pending ??= new(control == DashboardControl.WsBottomRight ? DesktopWorkspaceOperation.ConfirmMonitor
+                : DesktopWorkspaceOperation.CancelMonitor, consent.Id);
+            _monitorRequested = false;
+            if (control == DashboardControl.WsBottomRight)
+                Screen = WorkspaceScreen.Panels;
+            return true;
+        }
         if (control is >= DashboardControl.WsRow1 and <= DashboardControl.WsRow4)
         {
             var row = control - DashboardControl.WsRow1;
@@ -178,6 +219,7 @@ internal sealed class DashboardWorkspaceState
             {
                 WorkspaceScreen.Panels => new(DesktopWorkspaceOperation.Select, model.Panels[row].Id),
                 WorkspaceScreen.Windows when model.Candidates[row].Eligible => new(DesktopWorkspaceOperation.Add, model.Candidates[row].Id),
+                WorkspaceScreen.Monitors when model.Monitors![row].Eligible => RequestMonitor(model.Monitors[row].Id),
                 WorkspaceScreen.Layouts => new(DesktopWorkspaceOperation.Switch, model.Layouts[_layoutPage * 4 + row].Id),
                 _ => null
             };
@@ -192,6 +234,15 @@ internal sealed class DashboardWorkspaceState
                     DashboardControl.WsRight => DesktopWorkspaceOperation.NextWindows,
                     DashboardControl.WsBottomRight => DesktopWorkspaceOperation.CloseAll,
                     _ => DesktopWorkspaceOperation.RefreshWindows
+                });
+                break;
+            case WorkspaceScreen.Monitors:
+                _pending ??= new(control switch
+                {
+                    DashboardControl.WsLeft => DesktopWorkspaceOperation.PreviousMonitors,
+                    DashboardControl.WsRight => DesktopWorkspaceOperation.NextMonitors,
+                    DashboardControl.WsBottomRight => DesktopWorkspaceOperation.CloseAll,
+                    _ => DesktopWorkspaceOperation.RefreshMonitors
                 });
                 break;
             case WorkspaceScreen.Layouts:
@@ -228,6 +279,7 @@ internal sealed class DashboardWorkspaceState
                 else
                     _pending ??= control switch
                     {
+                        DashboardControl.WsLeft when Selected is { Visible: false, Source: DesktopSourceKind.Monitor } panel => RequestMonitor(panel.Id),
                         DashboardControl.WsLeft when Selected is { } panel => new(panel.Visible ? DesktopWorkspaceOperation.Hide : DesktopWorkspaceOperation.Show, panel.Id),
                         DashboardControl.WsMidLeft when Selected is { } panel => new(DesktopWorkspaceOperation.Close, panel.Id),
                         DashboardControl.WsMidRight when Selected is { } panel => new(DesktopWorkspaceOperation.Quality, panel.Id, ((int)panel.Quality + 1) % 3),
@@ -238,6 +290,13 @@ internal sealed class DashboardWorkspaceState
                 break;
         }
         return true;
+    }
+
+    private DesktopWorkspaceCommand RequestMonitor(Guid target)
+    {
+        Screen = WorkspaceScreen.Monitors;
+        _monitorRequested = true;
+        return new(DesktopWorkspaceOperation.RequestMonitor, target);
     }
 
     public string PlacementLabel

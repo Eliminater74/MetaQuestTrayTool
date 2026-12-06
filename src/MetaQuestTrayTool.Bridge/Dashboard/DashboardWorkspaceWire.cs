@@ -25,7 +25,8 @@ public sealed record DesktopWorkspaceOptions(int MaxPanels = 4,
 public enum DesktopWorkspaceOperation
 {
     RefreshWindows, NextWindows, PreviousWindows, Add, Select, Hide, Show, Close, CloseAll, HideAll, Quality,
-    Place, ResetPlacement, Switch, Reset, Save, Create, Rename, Options, Authorize, ViewOnly
+    Place, ResetPlacement, Switch, Reset, Save, Create, Rename, Options, Authorize, ViewOnly,
+    RefreshMonitors, NextMonitors, PreviousMonitors, RequestMonitor, ConfirmMonitor, CancelMonitor, Duplicate
 }
 
 public sealed record DesktopWorkspaceCommand(DesktopWorkspaceOperation Operation, Guid Target = default,
@@ -33,7 +34,7 @@ public sealed record DesktopWorkspaceCommand(DesktopWorkspaceOperation Operation
 {
     [JsonIgnore]
     public bool LocalOnly => Operation is DesktopWorkspaceOperation.Authorize or DesktopWorkspaceOperation.ViewOnly
-        or DesktopWorkspaceOperation.Create or DesktopWorkspaceOperation.Rename;
+        or DesktopWorkspaceOperation.Create or DesktopWorkspaceOperation.Rename or DesktopWorkspaceOperation.Duplicate;
 
     [JsonIgnore]
     public bool IsValid
@@ -42,7 +43,8 @@ public sealed record DesktopWorkspaceCommand(DesktopWorkspaceOperation Operation
         {
             if (Operation != DesktopWorkspaceOperation.Place && Placement is not null
                 || Operation != DesktopWorkspaceOperation.Options && Options is not null
-                || Operation is not (DesktopWorkspaceOperation.Create or DesktopWorkspaceOperation.Rename) && Name is not null
+                || Operation is not (DesktopWorkspaceOperation.Create or DesktopWorkspaceOperation.Rename
+                    or DesktopWorkspaceOperation.Duplicate) && Name is not null
                 || Operation is not (DesktopWorkspaceOperation.Create or DesktopWorkspaceOperation.Quality) && Value != 0)
                 return false;
 
@@ -52,13 +54,16 @@ public sealed record DesktopWorkspaceCommand(DesktopWorkspaceOperation Operation
                 DesktopWorkspaceOperation.Place => Target != Guid.Empty && Placement?.IsValid == true,
                 DesktopWorkspaceOperation.Options => Target == Guid.Empty && Options?.IsValid == true,
                 DesktopWorkspaceOperation.Create => Target == Guid.Empty && Value is >= 1 and <= 4 && ValidName(Name),
-                DesktopWorkspaceOperation.Rename => Target != Guid.Empty && ValidName(Name),
+                DesktopWorkspaceOperation.Rename or DesktopWorkspaceOperation.Duplicate => Target != Guid.Empty && ValidName(Name),
                 DesktopWorkspaceOperation.Add or DesktopWorkspaceOperation.Select or DesktopWorkspaceOperation.Hide
                     or DesktopWorkspaceOperation.Show or DesktopWorkspaceOperation.Close or DesktopWorkspaceOperation.ResetPlacement
-                    or DesktopWorkspaceOperation.Switch or DesktopWorkspaceOperation.Authorize or DesktopWorkspaceOperation.ViewOnly => Target != Guid.Empty,
+                    or DesktopWorkspaceOperation.Switch or DesktopWorkspaceOperation.Authorize or DesktopWorkspaceOperation.ViewOnly
+                    or DesktopWorkspaceOperation.RequestMonitor or DesktopWorkspaceOperation.ConfirmMonitor
+                    or DesktopWorkspaceOperation.CancelMonitor => Target != Guid.Empty,
                 DesktopWorkspaceOperation.RefreshWindows or DesktopWorkspaceOperation.NextWindows or DesktopWorkspaceOperation.PreviousWindows
                     or DesktopWorkspaceOperation.CloseAll or DesktopWorkspaceOperation.HideAll or DesktopWorkspaceOperation.Reset
-                    or DesktopWorkspaceOperation.Save => Target == Guid.Empty,
+                    or DesktopWorkspaceOperation.Save or DesktopWorkspaceOperation.RefreshMonitors
+                    or DesktopWorkspaceOperation.NextMonitors or DesktopWorkspaceOperation.PreviousMonitors => Target == Guid.Empty,
                 _ => false
             };
         }
@@ -74,11 +79,14 @@ public sealed record DesktopWorkspaceLayout(Guid Id, string Name, int Slots);
 public sealed record DesktopWorkspaceCandidate(Guid Id, string Application, string Title, bool Eligible);
 
 public sealed record DesktopWorkspacePanel(Guid Id, string Application, string Title, bool Visible,
-    DesktopQuality Quality, DesktopPlacement Placement, DesktopGrant? Capture, DesktopReport Report);
+    DesktopQuality Quality, DesktopPlacement Placement, DesktopGrant? Capture, DesktopReport Report,
+    DesktopMonitorInfo? Monitor = null, DesktopSourceKind Source = DesktopSourceKind.Application);
 
 public sealed record DesktopWorkspaceSnapshot(Guid Layout, Guid? Selected, DesktopWorkspaceOptions Options,
     DesktopWorkspaceLayout[] Layouts, DesktopWorkspaceCandidate[] Candidates, DesktopWorkspacePanel[] Panels,
-    int CandidatePage = 0, int CandidatePages = 0, string? Notice = null, bool Pressure = false)
+    int CandidatePage = 0, int CandidatePages = 0, string? Notice = null, bool Pressure = false,
+    DesktopMonitorCandidate[]? Monitors = null, int MonitorPage = 0, int MonitorPages = 0,
+    DesktopMonitorConsent? MonitorConsent = null)
 {
     [JsonIgnore]
     public bool IsValid => Layout != Guid.Empty && Options?.IsValid == true
@@ -89,15 +97,30 @@ public sealed record DesktopWorkspaceSnapshot(Guid Layout, Guid? Selected, Deskt
         && Candidates.All(c => c is not null && c.Id != Guid.Empty && LabelsValid(c.Application, c.Title))
         && Candidates.Select(c => c.Id).Distinct().Count() == Candidates.Length
         && CandidatePages is >= 0 and <= 32 && CandidatePage >= 0 && CandidatePage <= Math.Max(0, CandidatePages - 1)
+        && (Monitors is null || Monitors.Length <= 4
+            && Monitors.All(m => m is { Id: var id, Info.IsValid: true } && id != Guid.Empty)
+            && Monitors.Select(m => m.Id).Distinct().Count() == Monitors.Length)
+        && MonitorPages is >= 0 and <= 16 && MonitorPage >= 0 && MonitorPage <= Math.Max(0, MonitorPages - 1)
+        && (MonitorConsent is null || MonitorConsent.Id != Guid.Empty && MonitorConsent.Info?.IsValid == true)
         && Panels is { Length: <= 4 } && Panels.Length <= Options!.MaxPanels
         && Panels.All(p => p is not null && p.Id != Guid.Empty && LabelsValid(p.Application, p.Title)
             && Enum.IsDefined(p.Quality) && p.Placement?.IsValid == true && p.Report.IsValid
+            && ValidSource(p)
             && (p.Capture is null || p.Visible && p.Capture.IsValid && p.Capture.Quality == p.Quality
                 && (p.Capture.Interaction is null || p.Id == Selected)))
         && Panels.Select(p => p.Id).Distinct().Count() == Panels.Length
         && Panels.Where(p => p.Capture is not null).Select(p => p.Capture!.Id).Distinct().Count() == Panels.Count(p => p.Capture is not null)
         && (Selected is null || Panels.Any(p => p.Id == Selected))
         && (Notice is null || DesktopWorkspaceCommand.IsLabel(Notice, 140));
+
+    private static bool ValidSource(DesktopWorkspacePanel panel) => panel.Source switch
+    {
+        DesktopSourceKind.Application => panel.Monitor is null && panel.Capture?.Monitor is null
+            && (panel.Report.State != DesktopCaptureState.Viewing || DesktopReport.FitsWindowSource(panel.Report.SourceWidth, panel.Report.SourceHeight)),
+        DesktopSourceKind.Monitor => (panel.Monitor is null || panel.Monitor.IsValid)
+            && (panel.Capture is null || panel.Capture.Monitor is { } key && panel.Monitor is { } description && key.Matches(description)),
+        _ => false
+    };
 
     private static bool LabelsValid(string? app, string? title) =>
         DesktopWorkspaceCommand.IsLabel(app, 48) && DesktopWorkspaceCommand.IsLabel(title, 96);

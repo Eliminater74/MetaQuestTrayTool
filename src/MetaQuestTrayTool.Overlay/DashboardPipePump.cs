@@ -58,7 +58,8 @@ internal sealed class DashboardPipePump : IDisposable
 
     public DesktopLease? ViewingLease => Volatile.Read(ref _desktopLease);
 
-    public sealed record WorkspaceLease(Guid Runtime, DesktopWorkspaceSnapshot Snapshot, long RequestedAt)
+    public sealed record WorkspaceLease(Guid Runtime, DesktopWorkspaceSnapshot Snapshot, long RequestedAt,
+        DesktopWorkspaceOperation? CompletedOperation = null)
     {
         public bool IsCurrent(Guid runtime, long now) =>
             Runtime == runtime && now - RequestedAt is >= 0 and < DashboardWire.DesktopLeaseMilliseconds;
@@ -110,15 +111,26 @@ internal sealed class DashboardPipePump : IDisposable
     {
         lock (_gate)
         {
+            var priority = WorkspaceStopPriority(command.Operation);
             if (_workspaceRequest is not { } request || CurrentWorkspace?.IsCurrent(request.Runtime, Environment.TickCount64) != true
-                || _workspaceSending || _workspaceCommand is not null || !command.IsValid || command.LocalOnly)
+                || !command.IsValid || command.LocalOnly || (_workspaceSending && priority == 0)
+                || (_workspaceCommand is { } pending && priority <= WorkspaceStopPriority(pending.Operation)))
                 return false;
+            // Keep one bounded command. A stop takes precedence over an unsent add or confirmation.
             _workspaceCommand = command;
             _demandVersion++;
             Signal();
             return true;
         }
     }
+
+    private static int WorkspaceStopPriority(DesktopWorkspaceOperation operation) => operation switch
+    {
+        DesktopWorkspaceOperation.CloseAll => 3,
+        DesktopWorkspaceOperation.HideAll => 2,
+        DesktopWorkspaceOperation.Hide or DesktopWorkspaceOperation.Close or DesktopWorkspaceOperation.CancelMonitor => 1,
+        _ => 0
+    };
 
     public void SetScene(DashboardSteamScene? scene, DashboardSteamSceneState state)
     {
@@ -301,7 +313,7 @@ internal sealed class DashboardPipePump : IDisposable
                             Volatile.Write(ref _desktopLease, viewing is not null && lastStatusSnapshot is not null
                                 ? new DesktopLease(viewing.Runtime, lastStatusSnapshot.Desktop, now) : null);
                             Volatile.Write(ref _workspaceLease, workspace is not null && lastStatusSnapshot?.Workspace is { } current
-                                ? new WorkspaceLease(workspace.Runtime, current, now) : null);
+                                ? new WorkspaceLease(workspace.Runtime, current, now, workspace.Command?.Operation) : null);
                         }
                         _workspaceSending = false;
                         if (lastStatusSnapshot?.CaptureDesktopFrames != true)

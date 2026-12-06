@@ -1,10 +1,15 @@
 # VR Desktop
 
-The current Experimental implementation uses a shared workspace with up to four floating application panels.
-Layouts, placement, resource budgets, and the current tray and headset controls are documented in
-[PureFusion VR workspaces](VR-WORKSPACES.md). Phase 2 adds opt-in controller actions for supported Windows
-UI Automation controls in the selected foreground window. Phase 3 preserves those authorization boundaries
-when switching panels and workspaces.
+The current Experimental implementation uses a shared workspace with up to four floating application or physical
+monitor panels. Choose **Windows** or **Monitors** in the dashboard. For a monitor, select the exact display and
+confirm the full-display disclosure on the same surface. The whole monitor can include other applications and
+notifications. **Stop Viewing**, dashboard closure, and topology invalidation end capture. See
+[PureFusion VR workspaces](VR-WORKSPACES.md) for layout, placement and performance controls.
+
+Controller actions use Windows UI Automation for the selected, separately authorized foreground application.
+Monitor panels are view only. Their hover marker uses oriented physical pixels, including negative desktop
+origins. Windows owns protected-content behavior and the capture indicator. Saved layouts carry placement and
+quality preferences plus a hashed monitor identity where available. Each showing requires fresh consent.
 
 ## Phase 1 implementation record
 

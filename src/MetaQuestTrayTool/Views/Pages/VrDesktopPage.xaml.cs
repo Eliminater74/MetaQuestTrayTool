@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Shapes;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using MetaQuestTrayTool.Bridge.Dashboard;
 using MetaQuestTrayTool.Services.VrDesktop;
 using WpfButton = System.Windows.Controls.Button;
 using WpfTextBox = System.Windows.Controls.TextBox;
+using WpfCanvas = System.Windows.Controls.Canvas;
 
 namespace MetaQuestTrayTool.Views.Pages;
 
@@ -27,6 +29,7 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
     private bool _ready;
     private bool _updating;
     private bool _working;
+    private PanelPreview[] _preview = [];
 
     internal VrDesktopPage(DesktopWorkspaceHost viewing, Func<string> startCompanion)
     {
@@ -95,12 +98,15 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
 
             var candidateRows = _snapshot.Candidates.Select(row => new CandidateRow(row)).ToArray();
             ReplaceRows(WindowsList, candidateRows, (WindowsList.SelectedItem as CandidateRow)?.Id, null, row => row.Id);
+            var monitorRows = (_snapshot.Monitors ?? []).Select(row => new MonitorRow(row)).ToArray();
+            ReplaceRows(MonitorsList, monitorRows, (MonitorsList.SelectedItem as MonitorRow)?.Id, null, row => row.Id);
 
             var panelRows = _snapshot.Panels.Select(panel => CreatePanelRow(panel, _snapshot.Selected)).ToArray();
             var highlighted = (PanelsList.SelectedItem as PanelRow)?.Id;
             if (highlighted == previous?.Selected && previous?.Selected != _snapshot.Selected)
                 highlighted = _snapshot.Selected;
             ReplaceRows(PanelsList, panelRows, highlighted, _snapshot.Selected, row => row.Id);
+            UpdatePreview(_snapshot);
         }
         finally
         {
@@ -148,7 +154,11 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
     private async void TogglePanel_Click(object sender, RoutedEventArgs e)
     {
         if (!_working && SelectedPanel is { } panel)
-            await RunCommandAsync(new(panel.Visible && panel.Capture is not null ? DesktopWorkspaceOperation.Hide : DesktopWorkspaceOperation.Show, panel.Id));
+        {
+            var operation = panel.Visible && panel.Capture is not null ? DesktopWorkspaceOperation.Hide
+                : panel.Source == DesktopSourceKind.Monitor ? DesktopWorkspaceOperation.RequestMonitor : DesktopWorkspaceOperation.Show;
+            await RunCommandAsync(new(operation, panel.Id));
+        }
     }
 
     private void Companion_Click(object sender, RoutedEventArgs e)
@@ -168,12 +178,16 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         {
             case DesktopWorkspaceOperation.Add:
                 return new(operation, (WindowsList.SelectedItem as CandidateRow)?.Id ?? Guid.Empty);
+            case DesktopWorkspaceOperation.RequestMonitor:
+                return new(operation, (MonitorsList.SelectedItem as MonitorRow)?.Id ?? Guid.Empty);
             case DesktopWorkspaceOperation.Switch:
                 return new(operation, (LayoutsBox.SelectedItem as DesktopWorkspaceLayout)?.Id ?? Guid.Empty);
             case DesktopWorkspaceOperation.Create:
                 return new(operation, Value: SlotCountBox.SelectedIndex + 1, Name: LayoutNameBox.Text.Trim());
             case DesktopWorkspaceOperation.Rename:
                 return new(operation, snapshot.Layout, Name: LayoutNameBox.Text.Trim());
+            case DesktopWorkspaceOperation.Duplicate:
+                return new(operation, (LayoutsBox.SelectedItem as DesktopWorkspaceLayout)?.Id ?? Guid.Empty, Name: LayoutNameBox.Text.Trim());
             case DesktopWorkspaceOperation.Options:
                 return new(operation, Options: ReadOptions());
             case DesktopWorkspaceOperation.Quality:
@@ -208,7 +222,7 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
     {
         if (!command.IsValid)
         {
-            _message = command.Operation is DesktopWorkspaceOperation.Create or DesktopWorkspaceOperation.Rename
+            _message = command.Operation is DesktopWorkspaceOperation.Create or DesktopWorkspaceOperation.Rename or DesktopWorkspaceOperation.Duplicate
                 ? "Enter a workspace name of 1 to 32 characters." : "Select a valid workspace item and try again.";
             UpdateControls();
             return;
@@ -221,6 +235,10 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         {
             if (!await Task.Run(() => _viewing.Dispatch(command)))
                 _message = _viewing.Snapshot.Notice ?? "The workspace changed or this action is unavailable.";
+            else if (command.Operation == DesktopWorkspaceOperation.RequestMonitor)
+            {
+                await ConfirmMonitorAsync();
+            }
             else
             {
                 _message = command.Operation switch
@@ -249,14 +267,31 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         }
     }
 
+    private async Task ConfirmMonitorAsync()
+    {
+        if (_viewing.Snapshot.MonitorConsent is not { } consent)
+        {
+            _message = "The display changed before confirmation. Select it again.";
+            return;
+        }
+        var monitor = consent.Info;
+        var identity = $"{monitor.Name}{(monitor.Primary ? " (primary)" : "")} · {MonitorMode(monitor)} · origin ({monitor.X}, {monitor.Y})";
+        var approved = IsPresented && _owner is { } owner && System.Windows.MessageBox.Show(owner,
+            $"View this entire display in SteamVR?\n\n{identity}\n\nOther applications and notifications on this monitor may be visible. Viewing remains read-only and ends when you stop it or leave Desktop.",
+            "Confirm full-monitor viewing", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes;
+        var operation = approved ? DesktopWorkspaceOperation.ConfirmMonitor : DesktopWorkspaceOperation.CancelMonitor;
+        if (!await Task.Run(() => _viewing.Dispatch(new(operation, consent.Id))) && approved)
+            _message = _viewing.Snapshot.Notice ?? "The display authorization expired. Select it again.";
+    }
+
     private void UpdateControls()
     {
         if (_snapshot is not { } snapshot)
             return;
 
-        ConnectionText.Text = !CaptureSupported ? "Window capture requires Windows 10 version 1903 or later."
+        ConnectionText.Text = !CaptureSupported ? "Desktop capture requires Windows 10 version 1903 or later."
             : !_ready ? "Open Desktop in the PureFusion VR dashboard to start viewing."
-            : "Desktop is open in SteamVR. Add an eligible Windows application to start viewing.";
+            : "Desktop is open in SteamVR. Add a window or monitor to start viewing.";
 
         var notice = _working ? "Updating workspace…" : _message ?? snapshot.Notice;
         NoticeText.Text = notice ?? "";
@@ -273,6 +308,7 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
 
         var allow = !_working;
         LoadLayoutButton.IsEnabled = allow && LayoutsBox.SelectedItem is DesktopWorkspaceLayout;
+        DuplicateLayoutButton.IsEnabled = LoadLayoutButton.IsEnabled;
         SaveLayoutButton.IsEnabled = ResetLayoutButton.IsEnabled = RenameLayoutButton.IsEnabled = allow && activeLayout is not null;
         HideAllButton.IsEnabled = allow && visiblePanels > 0;
         CloseAllButton.IsEnabled = allow && snapshot.Panels.Length > 0;
@@ -283,6 +319,13 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         NextWindowsButton.IsEnabled = allow && snapshot.CandidatePage + 1 < snapshot.CandidatePages;
         PageText.Text = snapshot.CandidatePages == 0 ? "Refresh to list Windows applications."
             : $"Page {snapshot.CandidatePage + 1} of {snapshot.CandidatePages}";
+        RefreshMonitorsButton.IsEnabled = allow && CaptureSupported;
+        AddMonitorButton.IsEnabled = allow && CaptureSupported && _ready && snapshot.Panels.Length < capacity
+            && MonitorsList.SelectedItem is MonitorRow { Eligible: true };
+        PreviousMonitorsButton.IsEnabled = allow && snapshot.MonitorPage > 0;
+        NextMonitorsButton.IsEnabled = allow && snapshot.MonitorPage + 1 < snapshot.MonitorPages;
+        MonitorPageText.Text = snapshot.MonitorPages == 0 ? "Refresh to list connected displays."
+            : $"Page {snapshot.MonitorPage + 1} of {snapshot.MonitorPages}";
 
         UpdatePanelEditor(snapshot, SelectedPanel);
     }
@@ -293,7 +336,7 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         {
             PanelEditor.Visibility = Visibility.Collapsed;
             _editedPanel = null;
-            PanelDetailsText.Text = snapshot.Panels.Length == 0 ? "No application panels yet." : "Choose a panel to see its settings.";
+            PanelDetailsText.Text = snapshot.Panels.Length == 0 ? "No capture panels yet." : "Choose a panel to see its settings.";
             return;
         }
 
@@ -315,14 +358,44 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         var report = panel.Report;
         var measurements = report.State == DesktopCaptureState.Viewing
             ? $" · {report.SourceWidth} × {report.SourceHeight} · {report.FpsTenths / 10.0:0.#} FPS · ~{report.TextureMiB} MiB" : "";
-        PanelDetailsText.Text = $"{(active ? "Active panel" : "Selected panel")} · {Describe(report.State, viewing)}{measurements}";
+        var display = panel.Monitor is { } monitor ? $" · {monitor.Name} · {MonitorMode(monitor)} · {MonitorArrangement(monitor)}" : "";
+        PanelDetailsText.Text = $"{(active ? "Active panel" : "Selected panel")} · {Describe(report.State, viewing)}{measurements}{display}";
         PanelEditor.Visibility = Visibility.Visible;
         PanelEditor.IsEnabled = !_working;
         MakeActiveButton.IsEnabled = !active;
-        TogglePanelButton.Content = viewing ? "Hide Panel" : "Show Panel";
+        TogglePanelButton.Content = viewing ? "Stop Viewing" : panel.Source == DesktopSourceKind.Monitor ? "Authorize Monitor" : "Show Panel";
         TogglePanelButton.IsEnabled = viewing || CaptureSupported && _ready;
-        AllowControlButton.IsEnabled = _ready && active && viewing && report.State == DesktopCaptureState.Viewing;
+        AllowControlButton.IsEnabled = panel.Source == DesktopSourceKind.Application && _ready && active && viewing
+            && report.State == DesktopCaptureState.Viewing;
         ViewOnlyButton.IsEnabled = authorized;
+    }
+
+    private void UpdatePreview(DesktopWorkspaceSnapshot snapshot)
+    {
+        var next = snapshot.Panels.Select(p => new PanelPreview(p.Id, p.Title, p.Source, p.Placement, p.Id == snapshot.Selected)).ToArray();
+        if (_preview.SequenceEqual(next))
+            return;
+        _preview = next;
+        LayoutPreview.Children.Clear();
+        LayoutPreview.Visibility = next.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var panel in next)
+        {
+            var size = panel.Placement;
+            var rectangle = new System.Windows.Shapes.Rectangle
+            {
+                Width = Math.Max(14, size.Width * .24),
+                Height = Math.Max(10, size.Height * .19),
+                StrokeThickness = panel.Selected ? 2 : 1,
+                RadiusX = 3,
+                RadiusY = 3,
+                ToolTip = $"{panel.Source} · {panel.Title}"
+            };
+            rectangle.SetResourceReference(Shape.StrokeProperty, panel.Selected ? "AppAccentBrush" : "AppMutedBrush");
+            rectangle.SetResourceReference(Shape.FillProperty, "AppBorderBrush");
+            WpfCanvas.SetLeft(rectangle, Math.Clamp(124 + size.X * .25 - rectangle.Width / 2, 0, 248 - rectangle.Width));
+            WpfCanvas.SetTop(rectangle, Math.Clamp(36 - size.Y * .16 - rectangle.Height / 2, 0, 72 - rectangle.Height));
+            LayoutPreview.Children.Add(rectangle);
+        }
     }
 
     private DesktopWorkspaceOptions ReadOptions() => new(MaximumPanelsBox.SelectedIndex + 1,
@@ -378,6 +451,8 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         DesktopCaptureState.Restricted => "Restricted",
         DesktopCaptureState.Unsupported => "Unsupported",
         DesktopCaptureState.GraphicsChanged => "Graphics changed",
+        DesktopCaptureState.TopologyChanged => "Display changed",
+        DesktopCaptureState.Unavailable => "Unavailable",
         DesktopCaptureState.TooLarge => "Capture limit",
         DesktopCaptureState.ResourceLimited => "Budget limit",
         DesktopCaptureState.Failed => "Capture failed",
@@ -392,14 +467,30 @@ public partial class VrDesktopPage : System.Windows.Controls.UserControl, IShell
         DesktopCaptureState.Restricted => "Windows or the application restricted this source.",
         DesktopCaptureState.Unsupported => "Windows Graphics Capture is unavailable.",
         DesktopCaptureState.GraphicsChanged => "The display or graphics device changed. Show the panel to retry.",
-        DesktopCaptureState.TooLarge => "The source exceeds the capture size limit. Resize the application window.",
-        DesktopCaptureState.ResourceLimited => "The workspace texture budget is full. Lower quality or hide another panel before retrying.",
+        DesktopCaptureState.TopologyChanged => "Display topology changed. Refresh monitors and authorize this display again.",
+        DesktopCaptureState.Unavailable => "The saved monitor is unavailable. Reconnect that display and refresh monitors.",
+        DesktopCaptureState.TooLarge => "The source exceeds the capture size limit. Reduce its resolution before retrying.",
+        DesktopCaptureState.ResourceLimited => "The source and other panels exceed this workspace’s texture budget. Hide another panel or choose a larger budget.",
         DesktopCaptureState.Failed => "Capture or SteamVR presentation failed. Check the source and show the panel to retry.",
         DesktopCaptureState.Disconnected => "Viewing ended when the workspace or companion disconnected.",
         _ => PanelStatus(state, viewing)
     };
 
     private sealed record PanelRow(Guid Id, string Application, string Title, string Status, string Interaction);
+    private sealed record PanelPreview(Guid Id, string Title, DesktopSourceKind Source, DesktopPlacement Placement, bool Selected);
+    private static string MonitorMode(DesktopMonitorInfo m) => $"{m.Width} × {m.Height}"
+        + (m.RefreshMilliHz > 0 ? $" · {m.RefreshMilliHz / 1000.0:0.##} Hz" : "");
+    private static string MonitorArrangement(DesktopMonitorInfo m) =>
+        $"({m.X}, {m.Y}) · {m.Rotation}°" + (m.ScalePercent is { } scale ? $" · {scale}%" : "");
+    private sealed record MonitorRow(DesktopMonitorCandidate Candidate)
+    {
+        public Guid Id => Candidate.Id;
+        public string Title => Candidate.Info.Name + (Candidate.Info.Primary ? " (primary)" : "");
+        public string Mode => MonitorMode(Candidate.Info);
+        public string Arrangement => MonitorArrangement(Candidate.Info);
+        public bool Eligible => Candidate.Eligible;
+        public string Eligibility => Eligible ? "View only" : "Unavailable";
+    }
     private sealed record CandidateRow(DesktopWorkspaceCandidate Candidate)
     {
         public Guid Id => Candidate.Id;

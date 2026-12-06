@@ -52,3 +52,6 @@
 - **Desktop Phases 2 and 3:** The companion owns independent OpenVR handles for up to four workspace panels.
   It supports headset-relative and standing placement and routes controller events to the one authorized panel.
   The management page shares its workspace and selections with the tray. [Workspaces](../VR-WORKSPACES.md)
+- **Desktop Phase 4:** Existing floating overlays present application or monitor textures from the same
+  compositor path. The dashboard offers separate monitor selection and confirmation, monitor hover and
+  immediate panel stop. Installed presentation and mixed-display acceptance remain pending. [Workspaces](../VR-WORKSPACES.md)

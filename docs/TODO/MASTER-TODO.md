@@ -284,9 +284,10 @@ The PFVR items are tracked separately from the summary above. The dashboard and 
 PFVR-006 and PFVR-007 are implemented locally with physical acceptance open. PFVR-004 now has a shared installed
 inventory and both library surfaces. PFVR-005 has conditional Steam launch, session monitoring and an opt-in
 reversible Windows power plan. Meta launching, broader settings, and physical acceptance remain on these items.
-PFVR-013 implements native Windows capture, foreground-only Phase 2 controller actions, and shared Phase 3
-workspaces with up to four independent application panels on local Experimental. Physical headset presentation,
-controller and gameside resource acceptance remain open under PFVR-024 and OVL-001.
+PFVR-013 implements native Windows capture, foreground-only application control, and mixed workspaces with up
+to four independent application or physical monitor panels on local Experimental. Phase 4 includes separate
+monitor consent and topology invalidation. Disposable-display capture, physical headset presentation, and
+game-side resource acceptance remain open under PFVR-024 and OVL-001.
 See [PCVR Game Library and game sessions](../PCVR-GAME-LIBRARY.md).
 
 ## Recommended next stage
@@ -300,5 +301,6 @@ See [PCVR Game Library and game sessions](../PCVR-GAME-LIBRARY.md).
 2d. 2026-12-05: The shared PCVR library and the Steam launch and restoration slice advanced PFVR-004 and PFVR-005 on local `experimental`. Use the PFVR-024 checklist for installed Steam and headset evidence. The PFVR-013 foundation is in place.
 2e. 2026-12-05: PFVR-013 Desktop Phase 1 added a native capture backend, tray authorization and visible-only dashboard presentation. Keep the existing deferrals in place. The next implementation slice is separately authorized focus and cancel/release behavior for controller-driven application input. [VR Desktop](../VR-DESKTOP.md)
 2f. 2026-12-06: Desktop Phase 2 completed the foreground controller authorization path. Phase 3 added bounded application workspaces and display topology groundwork. The next implementation slice is monitor capture with separate display consent and topology invalidation. Existing physical and installed-system deferrals remain open. [Workspaces](../VR-WORKSPACES.md)
+2g. 2026-12-06: Desktop Phase 4 adds separately authorized physical monitor capture, mixed panels and saved monitor preferences. Preserve the established deferred acceptance requirements. Begin hardware-aware optimization next, using shared telemetry and measured workload changes. [Workspaces](../VR-WORKSPACES.md)
 3. Then TEL-003/TEL-005 (PC GPU counters without process spawns), NET-002 (user-started latency/jitter probe), USB-003 (disconnect history), LEG-003 (Rift session state), UI-009 (capability-driven Headset page).
 

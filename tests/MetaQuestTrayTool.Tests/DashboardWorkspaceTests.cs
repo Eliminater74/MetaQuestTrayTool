@@ -22,7 +22,7 @@ public sealed class DashboardWorkspaceTests
         Assert.Equal(request.Reports, decoded.Reports);
         Assert.Equal(request.Command, decoded.Command);
         Assert.Null(DashboardWire.ReadWorkspaceRequest(wire + " extra"));
-        Assert.Null(DashboardWire.ReadWorkspaceRequest(wire.Replace("4096", "4500", StringComparison.Ordinal)));
+        Assert.Null(DashboardWire.ReadWorkspaceRequest(wire.Replace("4096", "9000", StringComparison.Ordinal)));
         Assert.Equal("ERR auth rejected", OverlayCommands.Handle(authenticated, expectedToken: "different"));
     }
 

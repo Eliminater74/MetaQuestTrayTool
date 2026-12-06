@@ -41,7 +41,7 @@ Cross-cutting from Milestone 1 on: PFVR-020 (security and entitlements), PFVR-02
 | PFVR-010 | Performance Mode | P3 | RESEARCH | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
 | PFVR-011 | Meta-native dashboard feasibility | P3 | RESEARCH | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
 | PFVR-012 | OpenXR overlay and runtime expansion | P3 | RESEARCH | [RUNTIME-INTEGRATION](RUNTIME-INTEGRATION.md) |
-| PFVR-013 | VR desktop and productivity modules | P4 | IN PROGRESS · native application windows, foreground controller actions and up to four workspace panels implemented locally · physical and monitor expansion open | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
+| PFVR-013 | VR desktop and productivity modules | P4 | IN PROGRESS · native application and monitor viewing, foreground application control, and four-panel mixed workspaces implemented locally · physical acceptance and virtual displays open | [DASHBOARD-INPUT-AND-LIBRARY](DASHBOARD-INPUT-AND-LIBRARY.md) |
 | PFVR-014 | Full edition modular installation | P4 | PLANNED | [PRODUCT-AND-ARCHITECTURE](PRODUCT-AND-ARCHITECTURE.md) |
 | PFVR-015 | AutoTune integration | P3 | PLANNED | [LINK-AUTOTUNE-DOCTOR](LINK-AUTOTUNE-DOCTOR.md) |
 | PFVR-016 | PCVR Doctor integration | P2 | PLANNED | [LINK-AUTOTUNE-DOCTOR](LINK-AUTOTUNE-DOCTOR.md) |

@@ -55,6 +55,18 @@ internal sealed class DesktopGpuPipeline : IDisposable
 
     public void BindPointer(ID3D11DeviceContext context) => context.PSSetShader(_pointer);
 
+    public void Downscale(ID3D11DeviceContext context, ID3D11ShaderResourceView source,
+        ID3D11RenderTargetView destination, int width, int height)
+    {
+        context.OMSetRenderTargets(destination);
+        Bind(context);
+        context.PSSetShaderResource(0, source);
+        context.RSSetViewport(0, 0, width, height);
+        context.Draw(3, 0);
+        context.PSSetShaderResource(0, null!);
+        context.UnsetRenderTargets();
+    }
+
     public void Dispose()
     {
         _sampler?.Dispose();

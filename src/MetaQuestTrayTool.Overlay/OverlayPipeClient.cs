@@ -33,7 +33,8 @@ public sealed record OverlayPipeResult(OverlayPipeOutcome Outcome, string Reply,
 /// </summary>
 public static class OverlayPipeClient
 {
-    public const int MaxReplyBytes = 16 * 1024;
+    // Bounds the reply including four monitor metadata rows and worst-case escaped, local window labels.
+    public const int MaxReplyBytes = 24 * 1024;
 
     /// <summary>The tray executable a companion in <paramref name="companionDirectory"/> trusts: <c>..\MetaQuestTrayTool.exe</c> from <c>overlay\</c>, else beside it.</summary>
     public static string ExpectedTrayPath(string companionDirectory)

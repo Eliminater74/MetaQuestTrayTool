@@ -137,7 +137,7 @@ internal sealed class DesktopInputRouter(Func<DesktopWindowKey, DesktopAction, C
         DesktopActionKind.BeginText => action.Text is null,
         DesktopActionKind.ReplaceText => action.Text is { Length: > 0 and <= MaximumTextLength } text && !text.Any(char.IsControl),
         DesktopActionKind.Invoke or DesktopActionKind.ScrollUp or DesktopActionKind.ScrollDown =>
-            DesktopReport.FitsSource(action.Width, action.Height)
+            DesktopReport.FitsWindowSource(action.Width, action.Height)
             && action.X >= 0 && action.X < action.Width && action.Y >= 0 && action.Y < action.Height,
         _ => false
     };

@@ -51,6 +51,9 @@
         <StackPanel>
           <TextBlock Text="Workspace layout" Style="{StaticResource SectionHeading}"/>
           <TextBlock x:Name="CurrentWorkspaceText" Margin="0,0,0,8" Foreground="{DynamicResource AppMutedBrush}"/>
+          <Canvas x:Name="LayoutPreview" Width="248" Height="72" Margin="0,0,0,8"
+                  HorizontalAlignment="Left" ClipToBounds="True" Visibility="Collapsed"
+                  Background="{DynamicResource AppFieldBrush}" AutomationProperties.Name="Current panel placement preview"/>
           <WrapPanel>
             <ComboBox x:Name="LayoutsBox" MinWidth="183" MaxWidth="245" Margin="0,0,8,8"
                       DisplayMemberPath="Name" AutomationProperties.Name="Saved workspace layout"
@@ -81,13 +84,15 @@
                     Style="{StaticResource WorkspaceButton}"/>
             <Button x:Name="RenameLayoutButton" Content="Rename Current" Tag="Rename" Click="Action_Click" VerticalAlignment="Bottom"
                     Style="{StaticResource WorkspaceButton}"/>
+            <Button x:Name="DuplicateLayoutButton" Content="Duplicate Layout" Tag="Duplicate" Click="Action_Click" VerticalAlignment="Bottom"
+                    Style="{StaticResource WorkspaceButton}" ToolTip="Copy the selected layout into a new workspace with the name above."/>
           </WrapPanel>
         </StackPanel>
       </Border>
 
       <Border Style="{StaticResource WorkspaceCard}">
         <StackPanel>
-          <TextBlock Text="Application panels" Style="{StaticResource SectionHeading}"/>
+          <TextBlock Text="Active panels" Style="{StaticResource SectionHeading}"/>
           <TextBlock x:Name="MetricsText" Margin="0,0,0,8" TextWrapping="Wrap"
                      Foreground="{DynamicResource AppMutedBrush}"/>
           <WrapPanel>
@@ -98,11 +103,11 @@
           </WrapPanel>
           <ListView x:Name="PanelsList" Height="137" SelectionMode="Single"
                     Style="{StaticResource ThemedListViewStyle}" Margin="0,0,0,8"
-                    SelectionChanged="Picker_Changed" AutomationProperties.Name="Workspace application panels">
+                    SelectionChanged="Picker_Changed" AutomationProperties.Name="Workspace panels">
             <ListView.View>
               <GridView ColumnHeaderContainerStyle="{StaticResource ThemedGridViewColumnHeaderStyle}">
-                <GridViewColumn Header="Application" Width="100" DisplayMemberBinding="{Binding Application}"/>
-                <GridViewColumn Header="Window" Width="198" CellTemplate="{StaticResource WindowTitleCell}"/>
+                <GridViewColumn Header="Source type" Width="100" DisplayMemberBinding="{Binding Application}"/>
+                <GridViewColumn Header="Window or display" Width="198" CellTemplate="{StaticResource WindowTitleCell}"/>
                 <GridViewColumn Header="Capture" Width="102" DisplayMemberBinding="{Binding Status}"/>
                 <GridViewColumn Header="Control" Width="100" DisplayMemberBinding="{Binding Interaction}"/>
               </GridView>
@@ -216,6 +221,39 @@
 
       <Border Style="{StaticResource WorkspaceCard}">
         <StackPanel>
+          <TextBlock Text="Add a physical monitor" Style="{StaticResource SectionHeading}"/>
+          <TextBlock Text="The full display can include other applications and notifications. Monitor panels are view only."
+                     TextWrapping="Wrap" Margin="0,0,0,8" Foreground="{DynamicResource AppMutedBrush}"/>
+          <WrapPanel>
+            <Button x:Name="RefreshMonitorsButton" Content="Refresh Monitors" Tag="RefreshMonitors" Click="Action_Click"
+                    Style="{StaticResource WorkspaceButton}"/>
+            <Button x:Name="AddMonitorButton" Content="Add Monitor" Tag="RequestMonitor" Click="Action_Click"
+                    Style="{StaticResource WorkspaceButton}"/>
+          </WrapPanel>
+          <ListView x:Name="MonitorsList" Height="137" SelectionMode="Single" Style="{StaticResource ThemedListViewStyle}"
+                    Margin="0,0,0,8" SelectionChanged="Picker_Changed" AutomationProperties.Name="Available physical monitors">
+            <ListView.View>
+              <GridView ColumnHeaderContainerStyle="{StaticResource ThemedGridViewColumnHeaderStyle}">
+                <GridViewColumn Header="Monitor" Width="160" CellTemplate="{StaticResource WindowTitleCell}"/>
+                <GridViewColumn Header="Resolution and refresh" Width="162" DisplayMemberBinding="{Binding Mode}"/>
+                <GridViewColumn Header="Arrangement and scale" Width="155" DisplayMemberBinding="{Binding Arrangement}"/>
+                <GridViewColumn Header="Eligibility" Width="100" DisplayMemberBinding="{Binding Eligibility}"/>
+              </GridView>
+            </ListView.View>
+          </ListView>
+          <WrapPanel>
+            <Button x:Name="PreviousMonitorsButton" Content="Previous" Tag="PreviousMonitors" Click="Action_Click"
+                    Style="{StaticResource WorkspaceButton}"/>
+            <Button x:Name="NextMonitorsButton" Content="Next" Tag="NextMonitors" Click="Action_Click"
+                    Style="{StaticResource WorkspaceButton}"/>
+            <TextBlock x:Name="MonitorPageText" Margin="0,0,0,8" VerticalAlignment="Center"
+                       Foreground="{DynamicResource AppMutedBrush}"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <Border Style="{StaticResource WorkspaceCard}">
+        <StackPanel>
           <TextBlock Text="Capture performance" Style="{StaticResource SectionHeading}"/>
           <WrapPanel>
             <StackPanel Style="{StaticResource FieldGroup}">
@@ -228,7 +266,7 @@
             </StackPanel>
             <StackPanel Style="{StaticResource FieldGroup}">
               <TextBlock Text="Maximum panels" Style="{StaticResource FieldName}"/>
-              <ComboBox x:Name="MaximumPanelsBox" Width="108" AutomationProperties.Name="Maximum application panels">
+              <ComboBox x:Name="MaximumPanelsBox" Width="108" AutomationProperties.Name="Maximum capture panels">
                 <ComboBoxItem Content="1"/>
                 <ComboBoxItem Content="2"/>
                 <ComboBoxItem Content="3"/>
@@ -244,7 +282,7 @@
                      TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" Margin="0,0,0,6"/>
         </StackPanel>
       </Border>
-      <TextBlock Text="Capture stays local and stops when you leave Desktop in SteamVR. Loading a layout restores placement and quality. Add a window to start viewing. Stop viewing before entering credentials in the Windows app."
+      <TextBlock Text="Capture stays local and stops when you leave Desktop in SteamVR. Loading a layout restores presentation preferences. Authorize each source before viewing, and stop viewing before entering credentials."
                  TextWrapping="Wrap" Foreground="{DynamicResource AppMutedBrush}" Margin="0,0,0,10"/>
     </StackPanel>
   </ScrollViewer>

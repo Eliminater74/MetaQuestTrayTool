@@ -42,6 +42,8 @@ internal static class DesktopCaptureQueue
 internal sealed class WindowsDesktopSession : IDesktopWindowSession
 {
     private readonly DesktopWindowKey _window;
+    private readonly DesktopMonitorKey? _display;
+    private readonly DesktopMonitorCaptureGuard? _displayGuard;
     private DesktopPreset _preset;
     private readonly nint _monitor;
     private readonly bool _ownsGraphics;
@@ -53,41 +55,59 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
     private DesktopGpuCanvas? _canvas;
     private ID3D11Texture2D? _image;
     private ID3D11ShaderResourceView? _imageView;
+    private DesktopMonitorFrame? _monitorFrame;
     private Func<Direct3D11CaptureFrame?>? _take;
     private SizeInt32 _size;
     private int _closed;
 
-    private WindowsDesktopSession(DesktopWindowKey window, DesktopPreset preset, bool ownsGraphics)
+    private WindowsDesktopSession(DesktopWindowKey window, DesktopMonitorKey? display, DesktopPreset preset,
+        bool ownsGraphics, Func<DesktopMonitorKey, DesktopCaptureState>? validateDisplay, Func<bool>? isLeaseFresh)
     {
         _window = window;
+        _display = display;
         _preset = preset;
         _ownsGraphics = ownsGraphics;
-        _monitor = DesktopWindowCatalog.Monitor(window);
+        if (display is { } target)
+            _displayGuard = new(target, DesktopWindowCatalog.IsDefaultInputDesktop, DesktopDisplayCatalog.HasSameBounds,
+                validateDisplay ?? DesktopDisplayCatalog.ValidateCapture, forceValidateTopology: DesktopDisplayCatalog.ValidateCapture,
+                isLeaseFresh: isLeaseFresh);
+        else
+            _monitor = DesktopWindowCatalog.Monitor(window);
     }
 
-    public nint ImageTexture => _image?.NativePointer ?? 0;
+    public nint ImageTexture => _monitorFrame?.Texture ?? _image?.NativePointer ?? 0;
     public nint CanvasTexture => _canvas?.Texture ?? 0;
     public int FramesPerSecond => _preset.FramesPerSecond;
     internal ID3D11Device Device => _graphics!.Device;
     internal ID3D11DeviceContext Context => _graphics!.Context;
 
     public static WindowsDesktopSession Open(DesktopWindowKey window, DesktopPreset preset, int? adapterIndex) =>
-        OpenCore(window, preset, () => DesktopGraphicsDevice.Create(adapterIndex), null, true);
+        OpenCore(window, null, preset, () => DesktopGraphicsDevice.Create(adapterIndex), null, true);
 
     public static WindowsDesktopSession OpenShared(DesktopWindowKey window, DesktopPreset preset,
         Func<DesktopGraphicsDevice> getDevice, DesktopTextureBudget budget) =>
-        OpenCore(window, preset, getDevice, budget, false);
+        OpenCore(window, null, preset, getDevice, budget, false);
 
-    private static WindowsDesktopSession OpenCore(DesktopWindowKey window, DesktopPreset preset,
-        Func<DesktopGraphicsDevice> getDevice, DesktopTextureBudget? budget, bool ownsGraphics)
+    public static WindowsDesktopSession OpenShared(DesktopGrant grant, DesktopPreset preset,
+        Func<DesktopGraphicsDevice> getDevice, DesktopTextureBudget budget,
+        Func<DesktopMonitorKey, DesktopCaptureState>? validateDisplay, Func<bool>? isLeaseFresh = null)
     {
-        var capture = new WindowsDesktopSession(window, preset, ownsGraphics);
+        if (!grant.IsValid)
+            throw new DesktopCaptureException(DesktopCaptureState.Restricted);
+        return OpenCore(grant.Window, grant.Monitor, preset, getDevice, budget, false, validateDisplay, isLeaseFresh);
+    }
+
+    private static WindowsDesktopSession OpenCore(DesktopWindowKey window, DesktopMonitorKey? monitor, DesktopPreset preset,
+        Func<DesktopGraphicsDevice> getDevice, DesktopTextureBudget? budget, bool ownsGraphics,
+        Func<DesktopMonitorKey, DesktopCaptureState>? validateDisplay = null, Func<bool>? isLeaseFresh = null)
+    {
+        var capture = new WindowsDesktopSession(window, monitor, preset, ownsGraphics, validateDisplay, isLeaseFresh);
         try
         {
             var identity = BridgeTokenInspector.CurrentProcess();
             if (identity.Elevated || identity.IntegrityRid >= IntegrityLevels.High)
                 throw new DesktopCaptureException(DesktopCaptureState.Restricted);
-            EnsureEligible(window);
+            capture.EnsureEligible();
             if (!GraphicsCaptureSession.IsSupported())
                 throw new DesktopCaptureException(DesktopCaptureState.Unsupported);
             capture.Initialize(getDevice, budget);
@@ -112,14 +132,16 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
 
     private void Initialize(Func<DesktopGraphicsDevice> getDevice, DesktopTextureBudget? budget)
     {
-        _item = DesktopCaptureInterop.ForWindow((nint)_window.Handle);
+        _item = _display is { } display ? DesktopCaptureInterop.ForMonitor((nint)display.Handle)
+            : DesktopCaptureInterop.ForWindow((nint)_window.Handle);
         _item.Closed += OnClosed;
-        EnsureEligible(_window);
+        EnsureEligible();
         _size = _item.Size;
         CheckSize(_size);
+        EnsureDisplaySize(_size);
 
         _memory = budget?.CreateLease();
-        if (_memory?.TrySet(EstimateBytes(_size, _preset, false)) == false)
+        if (_memory?.TrySet(EstimateCaptureBytes(_size, _preset, false)) == false)
             throw new DesktopCaptureException(DesktopCaptureState.ResourceLimited);
         _graphics = getDevice();
         _pool = Direct3D11CaptureFramePool.CreateFreeThreaded(_graphics.CaptureDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized,
@@ -130,10 +152,14 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
             _session.IsCursorCaptureEnabled = false;
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 26100))
         {
-            _session.IncludeSecondaryWindows = false;
+            if (_display is null)
+                _session.IncludeSecondaryWindows = false;
             _session.MinUpdateInterval = TimeSpan.FromSeconds(1.0 / _preset.FramesPerSecond);
         }
-        // Preserve Windows' capture indicator and use only the explicitly validated HWND.
+        // Resource creation may take time. Revalidate the monitor immediately before enabling capture.
+        if (_display is not null)
+            EnsureEligible();
+        // Windows owns the indicator and protection policy. No borderless or access bypass is requested.
         _session.StartCapture();
     }
 
@@ -141,6 +167,12 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
     {
         if (Volatile.Read(ref _closed) != 0)
             return DesktopCaptureState.Closed;
+        if (_displayGuard is not null)
+        {
+            var displayState = _displayGuard.Check();
+            return displayState == DesktopCaptureState.Waiting && !_graphics!.IsCurrent
+                ? DesktopCaptureState.GraphicsChanged : displayState;
+        }
         var state = DesktopWindowCatalog.CheckWindow(_window);
         if (state != DesktopCaptureState.Waiting)
             return state;
@@ -152,6 +184,8 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
     {
         try
         {
+            if (_displayGuard is not null && _displayGuard.Check() is var state && state != DesktopCaptureState.Waiting)
+                return new(state);
             SizeInt32 nextSize;
             using (var frame = DesktopCaptureQueue.Latest(_take!))
             {
@@ -159,11 +193,14 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
                     return null;
 
                 nextSize = frame.ContentSize;
+                EnsureDisplaySize(nextSize);
                 CheckSize(nextSize);
                 if (nextSize.Width == _size.Width && nextSize.Height == _size.Height)
                 {
                     using var surface = frame.Surface;
                     using var texture = DesktopCaptureInterop.UnwrapSurface(surface);
+                    if (_display is not null)
+                        return StoreDisplayFrame(texture);
                     if (texture.Description.Width < nextSize.Width || texture.Description.Height < nextSize.Height)
                         return new(DesktopCaptureState.Failed);
                     if (_image is null)
@@ -175,13 +212,13 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
                     Context.CopySubresourceRegion(_image, 0, 0, 0, 0, texture, 0,
                         new Box(0, 0, 0, _size.Width, _size.Height, 1));
 
-                    var pixelBytes = _memory?.Bytes ?? EstimateBytes(_size, _preset, true);
+                    var pixelBytes = _memory?.Bytes ?? EstimateCaptureBytes(_size, _preset, true);
                     return new(DesktopCaptureState.Viewing, _size.Width, _size.Height, (int)((pixelBytes + 1048575) / 1048576));
                 }
             }
 
             ReleaseImage();
-            var requested = EstimateBytes(nextSize, _preset, false);
+            var requested = EstimateCaptureBytes(nextSize, _preset, false);
             // Reserve both sets of pool buffers while WGC replaces its old allocations.
             var oldPool = DesktopCaptureQueue.Capacity * DesktopTextureBudget.TextureBytes(_size.Width, _size.Height);
             if (_memory?.TrySet(checked(requested + oldPool)) == false)
@@ -197,6 +234,28 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
         }
     }
 
+    private DesktopSample StoreDisplayFrame(ID3D11Texture2D texture)
+    {
+        var description = texture.Description;
+        if (description.Width != _size.Width || description.Height != _size.Height)
+            return new(DesktopCaptureState.TopologyChanged);
+        if (description.Format != Format.B8G8R8A8_UNorm || description.SampleDescription.Count != 1
+            || description.MipLevels != 1 || description.ArraySize != 1)
+            return new(DesktopCaptureState.Failed);
+        if (_monitorFrame is null)
+        {
+            var canSample = (description.BindFlags & BindFlags.ShaderResource) != 0;
+            var size = DesktopMonitorFrame.ImageSize(_size.Width, _size.Height, canSample);
+            var bytes = DesktopTextureBudget.EstimateCapture(_size.Width, _size.Height, size.Width, size.Height, _preset);
+            if (_memory?.TrySet(bytes) == false)
+                return new(DesktopCaptureState.ResourceLimited);
+            _monitorFrame = new(Device, Context, _graphics!.Pipeline, _size.Width, _size.Height, canSample);
+        }
+        _monitorFrame.Store(texture);
+        var reservation = _memory?.Bytes ?? EstimateCaptureBytes(_size, _preset, false);
+        return new(DesktopCaptureState.Viewing, _size.Width, _size.Height, (int)((reservation + 1048575) / 1048576));
+    }
+
     public void UploadChrome(byte[] pixels)
     {
         _canvas ??= NewCanvas();
@@ -209,7 +268,7 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
             return _preset;
         if (_preset.CanvasWidth != preset.CanvasWidth || _preset.CanvasHeight != preset.CanvasHeight)
         {
-            if (_memory?.TrySet(EstimateBytes(_size, preset, false)) == false)
+            if (_memory?.TrySet(EstimateCaptureBytes(_size, preset, false)) == false)
                 preset = _preset with { FramesPerSecond = preset.FramesPerSecond };
             else
             {
@@ -226,20 +285,22 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
 
     public nint Compose(DesktopRect image, DesktopPoint? pointer, bool floating = false)
     {
-        if (_imageView is null)
+        if (_displayGuard is not null && _displayGuard.Check() is var state && state != DesktopCaptureState.Waiting)
+            throw new DesktopCaptureException(state);
+        var imageView = _monitorFrame?.View ?? _imageView;
+        if (imageView is null)
             return 0;
         _canvas ??= NewCanvas();
-        var texture = _canvas.Render(_imageView, image, pointer, floating);
+        var texture = _canvas.Render(imageView, image, pointer, floating);
         Context.Flush(); // Make writes to the shared texture visible before the compositor reads it.
         return texture;
     }
 
     private DesktopGpuCanvas NewCanvas() => new(Device, Context, _graphics!.Pipeline, _preset);
 
-    private static long EstimateBytes(SizeInt32 source, DesktopPreset preset, bool chrome) =>
-        DesktopTextureBudget.TextureBytes(source.Width, source.Height) * (DesktopCaptureQueue.Capacity + 1)
-        + DesktopTextureBudget.TextureBytes(preset.CanvasWidth, preset.CanvasHeight)
-        + (chrome ? DesktopTextureBudget.TextureBytes(DashboardLayout.Width, DashboardLayout.Height) : 0);
+    private long EstimateCaptureBytes(SizeInt32 source, DesktopPreset preset, bool chrome) =>
+        DesktopTextureBudget.EstimateCapture(source.Width, source.Height, _monitorFrame?.Width ?? source.Width,
+            _monitorFrame?.Height ?? source.Height, preset, chrome);
 
     public void Dispose()
     {
@@ -282,6 +343,8 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
 
     private void ReleaseImage()
     {
+        _monitorFrame?.Dispose();
+        _monitorFrame = null;
         _imageView?.Dispose();
         _imageView = null;
         _image?.Dispose();
@@ -290,15 +353,22 @@ internal sealed class WindowsDesktopSession : IDesktopWindowSession
 
     private void OnClosed(GraphicsCaptureItem sender, object args) => Interlocked.Exchange(ref _closed, 1);
 
-    private static void CheckSize(SizeInt32 size)
+    private void CheckSize(SizeInt32 size)
     {
-        if (!DesktopReport.FitsSource(size.Width, size.Height))
+        if (!(_display is null ? DesktopReport.FitsWindowSource(size.Width, size.Height)
+                : DesktopReport.FitsSource(size.Width, size.Height)))
             throw new DesktopCaptureException(DesktopCaptureState.TooLarge);
     }
 
-    private static void EnsureEligible(DesktopWindowKey window)
+    private void EnsureDisplaySize(SizeInt32 size)
     {
-        var state = DesktopWindowCatalog.Revalidate(window);
+        if (_display is { } monitor && (size.Width != monitor.Width || size.Height != monitor.Height))
+            throw new DesktopCaptureException(DesktopCaptureState.TopologyChanged);
+    }
+
+    private void EnsureEligible()
+    {
+        var state = _displayGuard?.Check(force: true) ?? DesktopWindowCatalog.Revalidate(_window);
         if (state != DesktopCaptureState.Waiting)
             throw new DesktopCaptureException(state);
     }
@@ -326,14 +396,17 @@ internal static class DesktopCaptureInterop
     private static readonly Guid CaptureItem = new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
     private static readonly Guid DxgiInterfaceAccess = new("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1");
 
-    public static unsafe GraphicsCaptureItem ForWindow(nint window)
+    public static GraphicsCaptureItem ForWindow(nint window) => CreateItem(window, 3);
+    public static GraphicsCaptureItem ForMonitor(nint monitor) => CreateItem(monitor, 4);
+
+    private static unsafe GraphicsCaptureItem CreateItem(nint target, int method)
     {
         using var factory = ActivationFactory.Get("Windows.Graphics.Capture.GraphicsCaptureItem", CaptureItemInterop);
-        // First IUnknown-derived method in IGraphicsCaptureItemInterop.
-        var create = (delegate* unmanaged[Stdcall]<nint, nint, Guid*, nint*, int>)(*(nint**)factory.ThisPtr)[3];
+        // IGraphicsCaptureItemInterop extends IUnknown with CreateForWindow, then CreateForMonitor.
+        var create = (delegate* unmanaged[Stdcall]<nint, nint, Guid*, nint*, int>)(*(nint**)factory.ThisPtr)[method];
         var id = CaptureItem;
         nint item;
-        Marshal.ThrowExceptionForHR(create(factory.ThisPtr, window, &id, &item));
+        Marshal.ThrowExceptionForHR(create(factory.ThisPtr, target, &id, &item));
         try { return GraphicsCaptureItem.FromAbi(item); }
         finally { Marshal.Release(item); }
     }

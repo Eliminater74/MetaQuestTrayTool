@@ -115,7 +115,7 @@ internal static class DesktopWindowCatalog
     private static bool IsCloaked(nint window) =>
         DwmGetWindowAttribute(window, 14, out var cloaked, sizeof(int)) == 0 && cloaked != 0;
 
-    private static bool IsDefaultInputDesktop()
+    internal static bool IsDefaultInputDesktop()
     {
         var desktop = OpenInputDesktop(0, false, 0x0001);
         if (desktop == 0)

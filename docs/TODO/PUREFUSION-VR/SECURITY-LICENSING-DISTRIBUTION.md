@@ -25,6 +25,8 @@ an account, pays a fee or submits an application.
 - **Desktop Phases 2 and 3:** One selected, explicitly authorized foreground panel can request scoped Windows
   UI Automation actions. Credentials, elevated and protected targets, unidentified controls and raw input are
   outside the action boundary. Workspace files contain no window identities or authorization. [Workspaces](../../VR-WORKSPACES.md#interaction-and-privacy)
+- **Desktop Phase 4:** Full-monitor viewing uses separate visit-bound consent and fails closed on display
+  invalidation. The application keeps monitor input unavailable. [Monitor consent](../../VR-WORKSPACES.md#monitor-identity-and-consent)
 - **Dependencies:** SEC-xxx items in [18-SECURITY-AND-RELIABILITY.md](../18-SECURITY-AND-RELIABILITY.md).
 - **Acceptance:** threat model per milestone; security review before each public module.
 

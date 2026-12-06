@@ -123,7 +123,7 @@ during Steam Link sessions).
   running session the user did not ask to stop. **Hardware:** PFVR-024.
 
 ### PFVR-013 · VR desktop and productivity modules (Milestone 8)
-- **Priority / Status:** P4 · IN PROGRESS · Desktop Phases 1–3 implemented locally, physical acceptance open.
+- **Priority / Status:** P4 · IN PROGRESS · Desktop Phases 1–4 implemented locally, physical acceptance open.
 - **Delivered foundation:** Display and window enumeration contracts, selection and capture consent, pull-based
   frames, focused pointer mapping with revocable authorization, and cleanup on hide or cancellation. Candidate
   selection filters unknown and restricted surfaces. Three synthetic fixtures exercise selection, mapping,
@@ -135,8 +135,11 @@ during Steam Link sessions).
 - **Phase 2 and 3 implementation:** Foreground-only UI Automation actions and keyboard entry are scoped to
   the selected approved window. Four bounded capture sessions share one D3D11 device. Panels have independent
   placement, visibility and quality in tray-owned saved workspaces. [Workspaces](../../VR-WORKSPACES.md)
-- **Remaining:** Physical floating presentation, tracking and controller focus, mixed-DPI and multi-GPU tests,
-  in-game resource measurements, live monitor capture and persistent or pinned panels.
+- **Phase 4 implementation:** Mixed application and physical display panels, separate monitor consent,
+  topology invalidation, view-only monitor hover, layout duplication and hashed monitor preferences.
+  [Phase 4 workspace details](../../VR-WORKSPACES.md#monitor-identity-and-consent)
+- **Remaining:** Physical floating presentation, tracking and controller focus, disposable monitor capture
+  and mixed-DPI/multi-GPU measurements, in-game resource impact, and persistent or pinned panels.
 - **Requirements:** on-demand capture (Windows Graphics Capture per window; DXGI Desktop Duplication per monitor);
   GPU-resident textures shared with the renderer, no CPU copies; floating, movable, resizable windows; multiple
   monitors; virtual keyboard with two-handed input; audio mixer (per-app volume via Windows audio sessions).

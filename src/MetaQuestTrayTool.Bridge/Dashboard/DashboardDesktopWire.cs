@@ -5,7 +5,7 @@ public enum DesktopQuality { Low, Balanced, High }
 public enum DesktopCaptureState
 {
     Idle, Starting, Waiting, Viewing, Stopped, Closed, Minimized, Restricted,
-    Unsupported, GraphicsChanged, TooLarge, Failed, Disconnected, ResourceLimited
+    Unsupported, GraphicsChanged, TooLarge, Failed, Disconnected, ResourceLimited, TopologyChanged, Unavailable
 }
 
 public readonly record struct DesktopWindowKey(long Handle, uint ProcessId, uint ThreadId, long Created)
@@ -13,27 +13,32 @@ public readonly record struct DesktopWindowKey(long Handle, uint ProcessId, uint
     public bool IsValid => Handle > 0 && ProcessId is > 0 and <= int.MaxValue && ThreadId != 0 && Created > 0;
 }
 
-public sealed record DesktopGrant(Guid Id, DesktopWindowKey Window, DesktopQuality Quality, Guid? Interaction = null)
+public sealed record DesktopGrant(Guid Id, DesktopWindowKey Window, DesktopQuality Quality, Guid? Interaction = null,
+    DesktopMonitorKey? Monitor = null)
 {
-    public bool IsValid => Id != Guid.Empty && Window.IsValid && Enum.IsDefined(Quality) && Interaction != Guid.Empty;
+    public bool IsValid => Id != Guid.Empty && Enum.IsDefined(Quality) && (Monitor is { } monitor
+        ? Window == default && Interaction is null && monitor.IsValid : Window.IsValid && Interaction != Guid.Empty);
 }
 
 public readonly record struct DesktopReport(Guid Grant, DesktopCaptureState State,
     int SourceWidth = 0, int SourceHeight = 0, int FpsTenths = 0, int TextureMiB = 0)
 {
-    public const int MaximumDimension = 4096;
-    public const long MaximumPixels = 4096L * 2160;
+    public const int MaximumDimension = 8192;
+    public const long MaximumPixels = 7680L * 4320;
 
     public static bool FitsSource(int width, int height) =>
         width is > 0 and <= MaximumDimension && height is > 0 and <= MaximumDimension
         && (long)width * height <= MaximumPixels;
 
-    public bool IsTerminal => State is >= DesktopCaptureState.Stopped and <= DesktopCaptureState.ResourceLimited;
+    public static bool FitsWindowSource(int width, int height) =>
+        width is > 0 and <= 4096 && height is > 0 and <= 4096 && (long)width * height <= 4096L * 2160;
+
+    public bool IsTerminal => State is >= DesktopCaptureState.Stopped and <= DesktopCaptureState.Unavailable;
 
     public bool IsValid => Enum.IsDefined(State)
         && (State == DesktopCaptureState.Idle ? Grant == Guid.Empty : Grant != Guid.Empty)
         && (State == DesktopCaptureState.Viewing
-            ? FitsSource(SourceWidth, SourceHeight) && FpsTenths is >= 0 and <= 300 && TextureMiB is >= 0 and <= 192
+            ? FitsSource(SourceWidth, SourceHeight) && FpsTenths is >= 0 and <= 300 && TextureMiB is >= 0 and <= 384
             : SourceWidth == 0 && SourceHeight == 0 && FpsTenths == 0 && TextureMiB == 0);
 }
 

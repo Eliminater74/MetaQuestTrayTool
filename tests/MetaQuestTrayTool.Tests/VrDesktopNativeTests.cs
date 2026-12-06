@@ -43,6 +43,104 @@ public sealed class VrDesktopNativeTests(ITestOutputHelper output)
         MeasureWorkspace();
     }
 
+    [NativeDesktopFact]
+    public void Generated4KAndWindowSizedTexturesComposeOnOneDevice()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362))
+            throw new PlatformNotSupportedException("The shared graphics fixture requires Windows 10 version 1903.");
+        MeasureGeneratedMonitorPath();
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.18362")]
+    private void MeasureGeneratedMonitorPath()
+    {
+        // Only render generated GPU textures. Never open native monitor capture on the test desktop.
+        const int width = 3840;
+        const int height = 2160;
+        var preset = DesktopPreset.For(DesktopQuality.Balanced);
+        var profile = DesktopWorkspacePerformance.For(DesktopWorkspacePreset.Balanced);
+        var budget = new DesktopTextureBudget(profile.MemoryMiB * 1048576L);
+        using var device = DesktopGraphicsDevice.Create(null);
+        const int windowWidth = 1280;
+        const int windowHeight = 720;
+        using var windowReservation = budget.CreateLease();
+        Assert.True(windowReservation.TrySet(DesktopTextureBudget.EstimateCapture(windowWidth, windowHeight,
+            windowWidth, windowHeight, preset)));
+        using var generatedWindow = device.Device.CreateTexture2D(Format.B8G8R8A8_UNorm, windowWidth, windowHeight,
+            bindFlags: BindFlags.RenderTarget);
+        using var generatedWindowView = device.Device.CreateRenderTargetView(generatedWindow);
+        using var windowFrame = new DesktopMonitorFrame(device.Device, device.Context, device.Pipeline, windowWidth, windowHeight,
+            shaderSampleable: false);
+        using var windowCanvas = new DesktopGpuCanvas(device.Device, device.Context, device.Pipeline, preset);
+        var windowFit = OpenVrFloatingDesktop.Fit(windowWidth, windowHeight, new());
+        device.Context.ClearRenderTargetView(generatedWindowView, new Vortice.Mathematics.Color4(.25f, .5f, .125f, 1));
+        using var monitorReservation = budget.CreateLease();
+        var size = DesktopMonitorFrame.ImageSize(width, height, shaderSampleable: true);
+        var worstCase = DesktopTextureBudget.EstimateCapture(width, height, width, height, preset);
+        var scaledReservation = DesktopTextureBudget.EstimateCapture(width, height, size.Width, size.Height, preset);
+        Assert.True(monitorReservation.TrySet(worstCase));
+        Assert.True(monitorReservation.TrySet(scaledReservation));
+        Assert.True(scaledReservation < worstCase);
+        using var sourceA = device.Device.CreateTexture2D(Format.B8G8R8A8_UNorm, width, height,
+            bindFlags: BindFlags.RenderTarget | BindFlags.ShaderResource);
+        using var sourceB = device.Device.CreateTexture2D(Format.B8G8R8A8_UNorm, width, height,
+            bindFlags: BindFlags.RenderTarget | BindFlags.ShaderResource);
+        using var sourceAView = device.Device.CreateRenderTargetView(sourceA);
+        using var sourceBView = device.Device.CreateRenderTargetView(sourceB);
+        using var frame = new DesktopMonitorFrame(device.Device, device.Context, device.Pipeline, width, height, shaderSampleable: true);
+        using var canvas = new DesktopGpuCanvas(device.Device, device.Context, device.Pipeline, preset);
+        device.Context.ClearRenderTargetView(sourceAView, new Vortice.Mathematics.Color4(.75f, .25f, .125f, 1));
+        device.Context.ClearRenderTargetView(sourceBView, new Vortice.Mathematics.Color4(.125f, .25f, .75f, 1));
+        var fit = OpenVrFloatingDesktop.Fit(width, height, new());
+        frame.Store(sourceA);
+        Assert.Equal(canvas.Texture, canvas.Render(frame.View, fit, null, true));
+        Assert.Equal((1536, 864), (frame.Width, frame.Height));
+        var outputTexture = canvas.Texture;
+        var intermediate = frame.Texture;
+        using var process = Process.GetCurrentProcess();
+        process.Refresh();
+        var cpu = process.TotalProcessorTime;
+        var clock = Stopwatch.StartNew();
+        var frames = 0;
+        while (clock.ElapsedMilliseconds < 1500)
+        {
+            frame.Store(frames % 2 == 0 ? sourceA : sourceB);
+            Assert.Equal(outputTexture, canvas.Render(frame.View, fit, null, true));
+            windowFrame.Store(generatedWindow);
+            Assert.Equal(windowCanvas.Texture, windowCanvas.Render(windowFrame.View, windowFit, null, true));
+            frames++;
+            device.Context.Flush();
+            Thread.Sleep(50);
+        }
+        clock.Stop();
+        process.Refresh();
+        Assert.InRange(frames, 8, 31);
+        Assert.Equal(intermediate, frame.Texture);
+        var dxgi = device.LocalMemory();
+        output.WriteLine($"Generated 3840x2160 textures downscaled to {frame.Width}x{frame.Height} and composed at "
+            + $"{frames / clock.Elapsed.TotalSeconds:0.0} FPS alongside a generated {windowWidth}x{windowHeight} source using GPU copy. "
+            + $"Mixed reservations {budget.UsedBytes / 1048576d:0.0} MiB; "
+            + $"conservative versus sampleable monitor path {worstCase / 1048576d:0.0}/{scaledReservation / 1048576d:0.0} MiB. "
+            + $"{(process.TotalProcessorTime - cpu).TotalMilliseconds / clock.Elapsed.TotalMilliseconds * 100:0.0}% of one logical CPU; "
+            + (dxgi is { } memory ? $"DXGI local process usage {memory.CurrentUsage / 1048576d:0.0} MiB." : "DXGI local usage unavailable."));
+
+        // Read back only one pixel from the generated texture to verify the GPU output, outside the timing loop.
+        frame.Store(sourceA);
+        Assert.Equal(outputTexture, canvas.Render(frame.View, fit, null, true));
+        var color = ReadCanvasPixel(device.Device, device.Context, outputTexture, preset.CanvasWidth / 2, preset.CanvasHeight / 2);
+        Assert.InRange(color.Red, 189, 193);
+        Assert.InRange(color.Green, 62, 66);
+        Assert.InRange(color.Blue, 30, 34);
+        var windowColor = ReadCanvasPixel(device.Device, device.Context, windowCanvas.Texture,
+            preset.CanvasWidth / 2, preset.CanvasHeight / 2);
+        Assert.InRange(windowColor.Red, 62, 66);
+        Assert.InRange(windowColor.Green, 126, 130);
+        Assert.InRange(windowColor.Blue, 30, 34);
+        windowReservation.Dispose();
+        monitorReservation.Dispose();
+        Assert.Equal(0, budget.UsedBytes);
+    }
+
     [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.18362")]
     private void MeasureWorkspace()
     {
@@ -236,20 +334,28 @@ public sealed class VrDesktopNativeTests(ITestOutputHelper output)
     [System.Runtime.Versioning.SupportedOSPlatform("windows10.0.18362")]
     private static void AssertFixturePixel(WindowsDesktopSession session, int x, int y)
     {
-        Marshal.AddRef(session.CanvasTexture);
-        using var composed = new ID3D11Texture2D(session.CanvasTexture);
-        using var staging = session.Device.CreateTexture2D(Format.R8G8B8A8_UNorm, 1, 1,
+        var color = ReadCanvasPixel(session.Device, session.Context, session.CanvasTexture, x, y);
+        Assert.InRange(color.Red, 155, 190);
+        Assert.InRange(color.Green, 48, 80);
+        Assert.InRange(color.Blue, 24, 57);
+        Assert.Equal(255, color.Alpha);
+    }
+
+    private static (int Red, int Green, int Blue, int Alpha) ReadCanvasPixel(ID3D11Device device,
+        ID3D11DeviceContext context, nint texture, int x, int y)
+    {
+        Marshal.AddRef(texture);
+        using var composed = new ID3D11Texture2D(texture);
+        using var staging = device.CreateTexture2D(Format.R8G8B8A8_UNorm, 1, 1,
             bindFlags: BindFlags.None, usage: ResourceUsage.Staging, cpuAccessFlags: CpuAccessFlags.Read);
-        session.Context.CopySubresourceRegion(staging, 0, 0, 0, 0, composed, 0, new Box(x, y, 0, x + 1, y + 1, 1));
-        var pixel = session.Context.Map(staging, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
+        context.CopySubresourceRegion(staging, 0, 0, 0, 0, composed, 0, new Box(x, y, 0, x + 1, y + 1, 1));
+        var pixel = context.Map(staging, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
         try
         {
-            Assert.InRange((int)Marshal.ReadByte(pixel.DataPointer, 0), 155, 190);
-            Assert.InRange((int)Marshal.ReadByte(pixel.DataPointer, 1), 48, 80);
-            Assert.InRange((int)Marshal.ReadByte(pixel.DataPointer, 2), 24, 57);
-            Assert.Equal(255, Marshal.ReadByte(pixel.DataPointer, 3));
+            return (Marshal.ReadByte(pixel.DataPointer, 0), Marshal.ReadByte(pixel.DataPointer, 1),
+                Marshal.ReadByte(pixel.DataPointer, 2), Marshal.ReadByte(pixel.DataPointer, 3));
         }
-        finally { session.Context.Unmap(staging, 0); }
+        finally { context.Unmap(staging, 0); }
     }
 
     private sealed class TestWindow : IDisposable

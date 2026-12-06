@@ -391,6 +391,21 @@ acceptance. Record the installed build, SteamVR version, provider and headset, g
 The existing Recovery Center, live REC-001, SEC-015, HW-036, HW-037, dashboard, game-launch and power-plan
 deferrals stay on their existing rows. [Workspaces](../VR-WORKSPACES.md)
 
+## PureFusion VR monitor acceptance
+
+**Physical, installed, and disposable full-monitor execution deferred.** Use displays dedicated to generated
+non-sensitive content for capture measurements. Keep the existing Recovery Center, live REC-001, SEC-015,
+HW-036, HW-037, dashboard, game-launch and power-plan deferrals open.
+
+| Area | Check |
+| --- | --- |
+| Consent | Verify explicit confirmation on each surface, Cancel, expiry, capture indicator, Stop Viewing, and fresh authorization after load or reconnect. Exercise secure desktop, Windows capture exclusions and protected content with approved fixtures. |
+| Topology | Compare identities, refresh, orientation, scale and negative desktop coordinates on mixed-DPI landscape, portrait and ultrawide monitors. Disconnect/reconnect, mirror, change mode and move displays with capture active. Verify the old grant ends. |
+| Presentation and control | Verify independent floating placement and correct aspect and hover mapping for mixed application/monitor panels. Confirm monitor interaction is unavailable and app authorization remains scoped. |
+| Resources | Record acquisition, headset presentation, latency, CPU, estimated textures, DXGI process memory and GPU/frame-time impact for single, multiple and mixed sources. Check high-resolution admission, downscaling and repeated hide/show/teardown. |
+
+[Monitor architecture and safeguards](../VR-WORKSPACES.md#monitor-identity-and-consent)
+
 ## Unsupported or not claimed
 
 - Wavelet encode/decode, parallel USB video, and Pyrowave fresh-FPS inside Quest Link.

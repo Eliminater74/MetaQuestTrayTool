@@ -41,9 +41,11 @@ internal sealed class DesktopCaptureException(DesktopCaptureState state) : Excep
 }
 
 /// <summary>Single-threaded capture owner. A spent grant never reopens from a cached heartbeat.</summary>
-internal sealed class DesktopPlayer(Func<DesktopWindowKey, DesktopPreset, IDesktopWindowSession> open, Action clear) : IDisposable
+internal sealed class DesktopPlayer(Func<DesktopGrant, DesktopPreset, IDesktopWindowSession> open, Action clear) : IDisposable
 {
     private Guid _used;
+    private DesktopWindowKey _window;
+    private DesktopMonitorKey? _monitor;
     private DesktopPreset _preset;
     private DesktopFramePacer _pacer;
     private long _fpsTime;
@@ -70,14 +72,21 @@ internal sealed class DesktopPlayer(Func<DesktopWindowKey, DesktopPreset, IDeskt
             {
                 Stop(DesktopCaptureState.Stopped);
                 _used = grant.Id;
+                _window = grant.Window;
+                _monitor = grant.Monitor;
                 _preset = preset ?? DesktopPreset.For(grant.Quality);
                 Report = new(_used, DesktopCaptureState.Waiting);
-                Session = open(grant.Window, _preset);
+                Session = open(grant, _preset);
                 _pacer = default;
                 _fpsTime = now;
                 _initialFrameDue = now + 4000;
                 _frames = 0;
                 _fps = 0;
+            }
+            if (_window != grant.Window || _monitor != grant.Monitor)
+            {
+                Stop(DesktopCaptureState.Restricted);
+                return;
             }
             if (Session is not { } session)
                 return;
@@ -137,12 +146,19 @@ internal sealed class DesktopPlayer(Func<DesktopWindowKey, DesktopPreset, IDeskt
         }
     }
 
-    public void Stop(DesktopCaptureState state)
+    public void Stop(DesktopCaptureState state, DesktopGrant? retired = null)
     {
         var session = Session;
         Session = null;
         FreshFrame = false;
-        if (_used != Guid.Empty && !Report.IsTerminal)
+        if (retired is { IsValid: true } grant && grant.Id != _used)
+        {
+            _used = grant.Id;
+            _window = grant.Window;
+            _monitor = grant.Monitor;
+            Report = new(_used, state);
+        }
+        else if (_used != Guid.Empty && !Report.IsTerminal)
             Report = new(_used, state);
         if (session is null)
             return;

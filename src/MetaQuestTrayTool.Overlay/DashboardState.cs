@@ -12,7 +12,7 @@ public enum DashboardControl
     LibraryPrevious, LibraryNext, LibraryBack, LibraryLaunch, LibraryFavorite, LibraryProfiles, LibraryClearProfile,
     LibraryProfile1, LibraryProfile2, LibraryProfile3, LibraryProfile4, LibraryProfilePrevious, LibraryProfileNext,
     LibraryConfirmPrimary, LibraryConfirmSecondary, LibraryCancelLaunch, Desktop, DesktopSmaller, DesktopLarger, DesktopStop, DesktopFloat, DesktopKeyboard,
-    WsPanels, WsWindows, WsLayouts, WsRow1, WsRow2, WsRow3, WsRow4, WsLeft, WsMidLeft, WsMidRight, WsRight,
+    WsPanels, WsWindows, WsMonitors, WsLayouts, WsRow1, WsRow2, WsRow3, WsRow4, WsLeft, WsMidLeft, WsMidRight, WsRight,
     WsBottomLeft, WsBottomMid, WsBottomRight
 }
 

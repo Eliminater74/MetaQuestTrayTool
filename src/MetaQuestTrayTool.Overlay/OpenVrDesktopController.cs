@@ -8,6 +8,7 @@ namespace MetaQuestTrayTool.Overlay;
 internal sealed partial class OpenVrDashboardSession
 {
     private readonly DesktopInputRouter _desktopInput = new(new WindowsDesktopActions().Execute);
+    private readonly WorkspaceStopFence _workspaceStops = new();
     private Guid _workspaceVisit;
     private bool _workspaceHadLease;
     private DesktopKeyboardIntent _keyboard;
@@ -22,6 +23,7 @@ internal sealed partial class OpenVrDashboardSession
             {
                 CancelDesktopControl();
                 _workspace.Tick(null, now);
+                _workspaceStops.Filter(null, null);
                 _workspaceVisit = Guid.Empty;
                 _workspaceHadLease = false;
                 state.SetWorkspace(null);
@@ -46,11 +48,29 @@ internal sealed partial class OpenVrDashboardSession
         }
         _workspaceHadLease = model is not null;
 
-        _workspace.Tick(model, now);
+        var command = state.Workspace.TakeCommand();
+        if (command is not null)
+        {
+            if (command.Operation == DesktopWorkspaceOperation.Select && command.Target != model?.Selected
+                || command.Operation is DesktopWorkspaceOperation.Add or DesktopWorkspaceOperation.ConfirmMonitor or DesktopWorkspaceOperation.Hide
+                or DesktopWorkspaceOperation.Close or DesktopWorkspaceOperation.CloseAll or DesktopWorkspaceOperation.HideAll
+                or DesktopWorkspaceOperation.Place or DesktopWorkspaceOperation.ResetPlacement or DesktopWorkspaceOperation.Switch
+                or DesktopWorkspaceOperation.Reset or DesktopWorkspaceOperation.Quality or DesktopWorkspaceOperation.Options)
+                CancelDesktopControl();
+            _workspaceStops.Stop(command, model, lease?.RequestedAt ?? 0);
+            if (command.Operation is DesktopWorkspaceOperation.Hide or DesktopWorkspaceOperation.Close)
+                _workspace.StopPanel(command.Target, DesktopCaptureState.Stopped);
+            else if (command.Operation is DesktopWorkspaceOperation.HideAll or DesktopWorkspaceOperation.CloseAll)
+                _workspace.Stop(DesktopCaptureState.Stopped);
+            pipe.QueueWorkspaceCommand(command);
+        }
+        model = _workspaceStops.Filter(model, command is null ? lease?.CompletedOperation : null, lease?.RequestedAt ?? 0);
+        _workspace.Tick(model, now, lease is null ? 0 : lease.RequestedAt + DashboardWire.DesktopLeaseMilliseconds);
         if (model is not null && lease?.IsCurrent(_workspaceVisit, Environment.TickCount64) != true)
         {
             CancelDesktopControl();
             _workspace.Tick(null, Environment.TickCount64);
+            _workspaceStops.Filter(null, null);
             _workspaceVisit = Guid.NewGuid();
             _workspaceHadLease = false;
             model = null;
@@ -58,19 +78,9 @@ internal sealed partial class OpenVrDashboardSession
         state.SetWorkspace(model);
         var reports = model is null ? [] : _workspace.Reports;
         pipe.SetDemand(DashboardDemand.Desktop, workspace: new(_workspaceVisit, reports, Pressure: _workspace.Pressure));
-        if (state.Workspace.TakeCommand() is { } command)
-        {
-            if (command.Operation == DesktopWorkspaceOperation.Select && command.Target != model?.Selected
-                || command.Operation is DesktopWorkspaceOperation.Add or DesktopWorkspaceOperation.Hide
-                or DesktopWorkspaceOperation.Close or DesktopWorkspaceOperation.CloseAll or DesktopWorkspaceOperation.HideAll
-                or DesktopWorkspaceOperation.Place or DesktopWorkspaceOperation.ResetPlacement or DesktopWorkspaceOperation.Switch
-                or DesktopWorkspaceOperation.Reset or DesktopWorkspaceOperation.Quality or DesktopWorkspaceOperation.Options)
-                CancelDesktopControl();
-            pipe.QueueWorkspaceCommand(command);
-        }
 
         var panel = model?.Panels.FirstOrDefault(candidate => candidate.Id == model.Selected);
-        var current = panel?.Capture is { Interaction: not null } grant
+        var current = panel is { Source: DesktopSourceKind.Application, Capture: { Interaction: not null, Monitor: null } grant }
             && reports.Any(report => report.Grant == grant.Id && report.State == DesktopCaptureState.Viewing)
             && WindowsDesktopActions.IsForeground(grant.Window) ? grant : null;
         var selected = current is not null ? panel?.Id : null;

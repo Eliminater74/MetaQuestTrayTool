@@ -16,6 +16,13 @@ internal sealed class DesktopTextureBudget(long capacityBytes)
         return (stride * height + 65535) / 65536 * 65536;
     }
 
+    internal static long EstimateCapture(int sourceWidth, int sourceHeight, int imageWidth, int imageHeight,
+        DesktopPreset preset, bool chrome = false) =>
+        TextureBytes(sourceWidth, sourceHeight) * DesktopCaptureQueue.Capacity
+        + TextureBytes(imageWidth, imageHeight)
+        + TextureBytes(preset.CanvasWidth, preset.CanvasHeight)
+        + (chrome ? TextureBytes(DashboardLayout.Width, DashboardLayout.Height) : 0);
+
     internal sealed class Lease(DesktopTextureBudget owner) : IDisposable
     {
         private bool _disposed;

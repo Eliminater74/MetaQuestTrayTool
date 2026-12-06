@@ -204,7 +204,7 @@ internal sealed class WindowsDesktopActions
     {
         point = default;
         // A stale frame must never be scaled into a changed target window.
-        if (!DesktopReport.FitsSource(width, height) || (uint)x >= (uint)width || (uint)y >= (uint)height
+        if (!DesktopReport.FitsWindowSource(width, height) || (uint)x >= (uint)width || (uint)y >= (uint)height
             || (long)frame.Right - frame.Left != width || (long)frame.Bottom - frame.Top != height)
             return false;
         point = new(frame.Left + x, frame.Top + y);

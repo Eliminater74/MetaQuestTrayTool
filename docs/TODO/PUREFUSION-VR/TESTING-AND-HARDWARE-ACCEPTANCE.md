@@ -30,6 +30,9 @@ checklist is [19-TESTING-AND-HARDWARE-VALIDATION.md](../19-TESTING-AND-HARDWARE-
   the [Desktop acceptance checklist](../../research/HARDWARE-ACCEPTANCE.md#purefusion-vr-desktop-acceptance).
 - **Desktop Phase 3:** Track native concurrent-capture behavior separately from installed headset placement,
   input focus transfer, GPU budgets and active gameplay. [Workspace checklist](../../research/HARDWARE-ACCEPTANCE.md#purefusion-vr-workspace-acceptance)
+- **Desktop Phase 4:** Metadata-only monitor enumeration and synthetic GPU tests complement the native
+  generated application fixtures. Disposable full-monitor performance and headset testing remain pending.
+  [Monitor checklist](../../research/HARDWARE-ACCEPTANCE.md#purefusion-vr-monitor-acceptance)
 - **Physical acceptance (community testers, never fabricated, nothing overheated on purpose):**
 
 | Area | Rows |

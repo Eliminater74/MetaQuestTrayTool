@@ -22,14 +22,18 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
     private long _nextTelemetry;
     private bool _dxgiPressure;
     private int _count;
+    private IReadOnlyList<(DesktopMonitorKey Key, DesktopMonitorInfo Info, bool Eligible)>? _monitorTopology;
+    private long _monitorTopologyUntil;
+    private long _leaseExpiresAt;
 
     public DesktopReport[] Reports => _reports;
     public bool HasActiveSessions => _budget.UsedBytes > 0;
     public long TextureBytes => _budget.UsedBytes;
     public bool Pressure { get; private set; }
 
-    public void Tick(DesktopWorkspaceSnapshot? workspace, long now)
+    public void Tick(DesktopWorkspaceSnapshot? workspace, long now, long leaseExpiresAt = long.MaxValue)
     {
+        _leaseExpiresAt = workspace is null ? 0 : leaseExpiresAt;
         if (workspace is null)
         {
             if (_workspace is not null)
@@ -77,7 +81,7 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
             if (!_slots.TryGetValue(panel.Id, out var slot))
                 _slots[panel.Id] = slot = new(panel, Open);
             if (slot.Panel.Placement != panel.Placement || slot.Panel.Capture?.Id != panel.Capture?.Id
-                || slot.Panel.Capture?.Interaction != panel.Capture?.Interaction)
+                || slot.Panel.Capture?.Interaction != panel.Capture?.Interaction || slot.Panel.Source != panel.Source)
                 slot.ResetInput();
             slot.Panel = panel;
             if (panel is not { Visible: true, Capture: not null })
@@ -100,7 +104,7 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
         _budget.CapacityBytes = profile.MemoryMiB * 1048576L;
         _frameLimiter.Update(now, profile.AggregateFps);
         for (var i = _count - 1; i >= 0 && _budget.UsedBytes > _budget.CapacityBytes; i--)
-            _ordered[i]!.Player.Stop(DesktopCaptureState.ResourceLimited);
+            StopSlot(_ordered[i]!, DesktopCaptureState.ResourceLimited);
 
         if (_device is { } device && now >= _nextTelemetry)
         {
@@ -120,22 +124,23 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
         for (var i = 0; i < _count; i++)
         {
             var slot = _ordered[i]!;
-            if (slot.Panel.Id != workspace.Selected || slot.Panel.Capture?.Interaction is null)
+            var selected = slot.Panel.Id == workspace.Selected;
+            if (!selected || (slot.Panel.Source == DesktopSourceKind.Application && slot.Panel.Capture?.Interaction is null))
                 slot.ResetInputIfEnabled();
-            TickSlot(slot, schedule[i], now);
+            TickSlot(slot, schedule[i], selected, now);
         }
         if (!HasActiveSessions)
             ReleaseDevice();
     }
 
     [SupportedOSPlatform("windows10.0.18362")]
-    private void TickSlot(Slot slot, DesktopPreset preset, long now)
+    private void TickSlot(Slot slot, DesktopPreset preset, bool selected, long now)
     {
         try
         {
             if (slot.Presentation?.WasHidden == true)
             {
-                slot.Player.Stop(DesktopCaptureState.Stopped);
+                StopSlot(slot, DesktopCaptureState.Stopped);
                 return;
             }
             if (slot.Player.Session is WindowsDesktopSession existing)
@@ -161,20 +166,54 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
             if (!slot.Presentation.Place(system, slot.Panel.Placement))
                 throw new DesktopCaptureException(DesktopCaptureState.Failed);
             slot.Placed = slot.Panel.Placement;
-            if (slot.Player.FreshFrame || changed || capture.CanvasTexture == 0)
+            var image = OpenVrFloatingDesktop.Fit(report.SourceWidth, report.SourceHeight, slot.Panel.Placement);
+            var compose = slot.Player.FreshFrame || changed || capture.CanvasTexture == 0;
+            if (slot.Panel.Capture?.Monitor is { } monitor)
             {
-                var image = OpenVrFloatingDesktop.Fit(report.SourceWidth, report.SourceHeight, slot.Panel.Placement);
-                var handle = capture.Compose(image, null, true);
+                if (selected)
+                    ReadMonitorHover(slot, monitor, image);
+                // A pointer-only repaint uses the captured image, obeys the panel cadence and keeps the frame budget.
+                compose = compose || slot.MonitorMarker != slot.PresentedMonitorMarker && now >= slot.NextMonitorPresentation
+                    && _frameLimiter.Take();
+            }
+            if (compose)
+            {
+                var handle = capture.Compose(image, slot.MonitorMarker, true);
                 var texture = new Texture_t { handle = handle, eType = ETextureType.DirectX, eColorSpace = EColorSpace.Gamma };
                 if (handle == 0 || !slot.Presentation.Submit(ref texture))
                     throw new DesktopCaptureException(DesktopCaptureState.Failed);
                 slot.Image = image;
+                slot.PresentedMonitorMarker = slot.MonitorMarker;
+                slot.NextMonitorPresentation = now + 1000 / preset.FramesPerSecond;
             }
         }
         catch (Exception ex) when (DesktopGraphicsError.Classify(ex) is { } state)
         {
             slot.Player.Stop(state);
             slot.DestroyPresentation();
+        }
+    }
+
+    private static void ReadMonitorHover(Slot slot, DesktopMonitorKey monitor, DesktopRect image)
+    {
+        var presentation = slot.Presentation!;
+        slot.MonitorHoverEnabled = presentation.SetInput(true);
+        if (!slot.MonitorHoverEnabled)
+            return;
+
+        var native = default(VREvent_t);
+        for (var i = 0; i < 32 && presentation.ReadEvent(ref native); i++)
+        {
+            if (native.eventType == (uint)EVREventType.VREvent_OverlayGamepadFocusLost)
+                slot.MonitorMarker = null;
+            else if (OpenVrDashboardInput.TryTranslate(native, out var input))
+            {
+                if (input.Kind == DashboardInputKind.Move)
+                    slot.MonitorMarker = DesktopMonitorPresentation.Hover(monitor, image, input.X, input.Y)?.Marker;
+                else if (input.Kind is DashboardInputKind.Leave or DashboardInputKind.Disconnect or DashboardInputKind.Reset)
+                    slot.MonitorMarker = null;
+                // Monitor hover consumes overlay events here. It never yields application input.
+            }
         }
     }
 
@@ -194,6 +233,7 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
             if (candidate.Panel.Id != selected && candidate.InputEnabled)
                 candidate.DisableInput();
         if (_workspace?.Selected != selected || selected is not { } id || !_slots.TryGetValue(id, out var slot)
+            || slot.Panel.Source != DesktopSourceKind.Application || slot.Panel.Capture?.Monitor is not null
             || slot.Panel.Capture?.Interaction is null || slot.Presentation is not { } panel
             || slot.Player.Report is not { State: DesktopCaptureState.Viewing } report)
             yield break;
@@ -227,11 +267,24 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
         }
     }
 
-    private IDesktopWindowSession Open(DesktopWindowKey window, DesktopPreset preset)
+    private IDesktopWindowSession Open(DesktopGrant grant, DesktopPreset preset)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362))
             throw new DesktopCaptureException(DesktopCaptureState.Unsupported);
-        return WindowsDesktopSession.OpenShared(window, preset, GetDevice, _budget);
+        return WindowsDesktopSession.OpenShared(grant, preset, GetDevice, _budget, ValidateMonitor, MonitorLeaseIsFresh);
+    }
+
+    private bool MonitorLeaseIsFresh() => Environment.TickCount64 < _leaseExpiresAt;
+
+    private DesktopCaptureState ValidateMonitor(DesktopMonitorKey target)
+    {
+        var now = Environment.TickCount64;
+        if (_monitorTopology is null || now >= _monitorTopologyUntil)
+        {
+            _monitorTopology = DesktopDisplayCatalog.CaptureTargets();
+            _monitorTopologyUntil = now + 40;
+        }
+        return DesktopDisplayCatalog.ValidateCapture(target, _monitorTopology);
     }
 
     [SupportedOSPlatform("windows10.0.18362")]
@@ -247,12 +300,25 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
     public void Stop(DesktopCaptureState reason)
     {
         foreach (var slot in _slots.Values)
-        {
-            slot.Player.Stop(reason);
-            slot.DestroyPresentation();
-        }
+            StopSlot(slot, reason);
         ReleaseDevice();
         UpdateReports();
+    }
+
+    public void StopPanel(Guid id, DesktopCaptureState reason)
+    {
+        if (!_slots.TryGetValue(id, out var slot))
+            return;
+        StopSlot(slot, reason);
+        if (!HasActiveSessions)
+            ReleaseDevice();
+        UpdateReports();
+    }
+
+    private static void StopSlot(Slot slot, DesktopCaptureState reason)
+    {
+        slot.Player.Stop(reason, slot.Panel.Capture);
+        slot.DestroyPresentation();
     }
 
     private void ReleaseDevice()
@@ -262,6 +328,7 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
         _device = null;
         _nextTelemetry = 0;
         _dxgiPressure = false;
+        _monitorTopology = null;
     }
 
     private void UpdateReports()
@@ -293,10 +360,14 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
         public DesktopRect Image { get; set; }
         public long InteractionEpoch { get; private set; }
         public bool InputEnabled { get; set; }
+        public bool MonitorHoverEnabled { get; set; }
+        public DesktopPoint? MonitorMarker { get; set; }
+        public DesktopPoint? PresentedMonitorMarker { get; set; }
+        public long NextMonitorPresentation { get; set; }
         public readonly Hover?[] Hovers = new Hover?[2];
         public readonly record struct Hover(uint Device, DesktopPoint Point);
 
-        public Slot(DesktopWorkspacePanel panel, Func<DesktopWindowKey, DesktopPreset, IDesktopWindowSession> open)
+        public Slot(DesktopWorkspacePanel panel, Func<DesktopGrant, DesktopPreset, IDesktopWindowSession> open)
         {
             Panel = panel;
             Player = new(open, ClearContent);
@@ -321,13 +392,15 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
         public void DisableInput()
         {
             InputEnabled = false;
+            MonitorHoverEnabled = false;
+            MonitorMarker = null;
             Presentation?.SetInput(false);
             Array.Clear(Hovers);
         }
 
         public void ResetInputIfEnabled()
         {
-            if (InputEnabled)
+            if (InputEnabled || MonitorHoverEnabled)
                 ResetInput();
         }
 
@@ -340,13 +413,15 @@ internal sealed class DesktopWorkspaceRenderer(CVRSystem system, CVROverlay over
 
         public void DestroyPresentation()
         {
-            if (Presentation is null && !InputEnabled)
+            if (Presentation is null && !InputEnabled && !MonitorHoverEnabled)
                 return;
             ResetInput();
             Presentation?.Dispose();
             Presentation = null;
             Placed = null;
             Image = default;
+            PresentedMonitorMarker = null;
+            NextMonitorPresentation = 0;
         }
 
         public void Dispose()

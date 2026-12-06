@@ -245,6 +245,16 @@ mode reduces secondary resolution and refresh under estimated allocation or DXGI
 releases its capture pool and textures. Closing the last capture releases the shared graphics device.
 [Budget and scheduling](VR-WORKSPACES.md#graphics-and-budgets)
 
+### Physical monitors
+
+Monitor capture shares the same four panel slots, adapter, immediate context, renderer and Gaming, Balanced
+and Productivity ceilings. Full-resolution frame pools and a bounded fallback copy count toward admission.
+Shader-readable frames can use a smaller reusable intermediate. The estimate describes application texture
+reservations. DXGI local process memory includes other allocations and can be higher. Full monitor topology
+queries occur on demand and at a bounded cadence while a monitor is live. Closing the last capture releases
+its GPU resources. The generated 4K and 720p texture fixture measured 85.5 MiB of budget reservations and
+90.9 MiB of DXGI local process usage. [Monitor budgets and validation](VR-WORKSPACES.md#evidence-and-remaining-work)
+
 ## Module lifecycle
 
 Implemented: `OnDemandModuleHost` and `IOnDemandModule` in

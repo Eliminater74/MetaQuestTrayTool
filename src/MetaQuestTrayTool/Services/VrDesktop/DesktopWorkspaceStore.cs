@@ -5,7 +5,10 @@ using MetaQuestTrayTool.Bridge.Dashboard;
 
 namespace MetaQuestTrayTool.Services.VrDesktop;
 
-internal sealed record DesktopWorkspaceSlot(DesktopQuality Quality, DesktopPlacement Placement);
+internal sealed record DesktopSavedMonitor(Guid Identity, string Name);
+
+internal sealed record DesktopWorkspaceSlot(DesktopQuality Quality, DesktopPlacement Placement,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DesktopSavedMonitor? Monitor = null);
 
 internal sealed record DesktopWorkspacePreference(Guid Id, string Name, DesktopWorkspaceOptions Options, DesktopWorkspaceSlot[] Slots)
 {
@@ -14,7 +17,7 @@ internal sealed record DesktopWorkspacePreference(Guid Id, string Name, DesktopW
 
 internal sealed record DesktopWorkspaceDocument(int Version, Guid Active, DesktopWorkspacePreference[] Layouts);
 
-/// <summary>Layout persistence has no representation for a HWND, window label, live panel, or authorization.</summary>
+/// <summary>Layouts store presentation preferences and opaque monitor identities. Live handles and consent stay in memory.</summary>
 internal sealed class DesktopWorkspaceStore(string path)
 {
     private const int SchemaVersion = 1;
@@ -97,7 +100,13 @@ internal sealed class DesktopWorkspaceStore(string path)
     private static bool IsValidLayout(DesktopWorkspacePreference? layout) => layout is not null && layout.Id != Guid.Empty
         && layout.Options?.IsValid == true && layout.Slots is { Length: >= 1 and <= 4 }
         && new DesktopWorkspaceCommand(DesktopWorkspaceOperation.Create, Value: layout.Slots.Length, Name: layout.Name).IsValid
-        && layout.Slots.All(slot => slot is not null && Enum.IsDefined(slot.Quality) && slot.Placement?.IsValid == true);
+        && layout.Slots.All(slot => slot is not null && Enum.IsDefined(slot.Quality) && slot.Placement?.IsValid == true
+            && (slot.Monitor is null || slot.Monitor.Identity != Guid.Empty && IsValidMonitorName(slot.Monitor.Name)))
+        && layout.Slots.Where(slot => slot.Monitor is not null).Select(slot => slot.Monitor!.Identity).Distinct().Count()
+            == layout.Slots.Count(slot => slot.Monitor is not null);
+
+    private static bool IsValidMonitorName(string? name) => name is { Length: > 0 and <= 48 } && !string.IsNullOrWhiteSpace(name)
+        && !name.Any(c => char.IsControl(c) || c is >= '\u202a' and <= '\u202e' or >= '\u2066' and <= '\u2069');
 
     private static DesktopWorkspaceDocument Defaults()
     {
