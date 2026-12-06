@@ -10,6 +10,12 @@ public enum GamePlatform
     Meta
 }
 
+internal enum SteamVrMode
+{
+    OpenVr,
+    OpenXr
+}
+
 public enum ProfileScope
 {
     /// <summary>Per-app override for one game/process.</summary>
@@ -32,6 +38,9 @@ public sealed class LibraryGame : INotifyPropertyChanged
     public bool IsThirdParty { get; init; }
     public string? CanonicalName { get; init; }
     public string? ArtworkUrl { get; init; }
+    internal SteamVrMode? SteamVrMode { get; init; }
+    internal string? ProviderManifestPath { get; init; }
+    internal string? ProviderExecutablePath { get; init; }
 
     public string? ArtworkPath
     {

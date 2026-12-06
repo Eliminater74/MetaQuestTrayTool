@@ -86,7 +86,7 @@ public partial class AdvancedPage : System.Windows.Controls.UserControl, IShellP
         }
 
         App.Instance.Settings.Current.Profiles.Clear();
-        App.Instance.Settings.Save();
+        App.Instance.Profiles.Save();
         App.Instance.Log.Info("Removed all profiles.");
         Refresh();
     }

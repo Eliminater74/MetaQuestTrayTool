@@ -8,7 +8,7 @@ public sealed class PowerWatchService : IDisposable
     private readonly App _app;
     private readonly DispatcherTimer _timer;
     private bool? _wasRunning;
-    private bool _vrPlanActive;
+    private volatile bool _vrPlanActive;
     private PowerPlanService.UsbSelectiveSuspendState? _usbSuspendBaseline;
 
     public PowerWatchService(App app)
@@ -26,6 +26,8 @@ public sealed class PowerWatchService : IDisposable
     {
         SyncTimer();
     }
+
+    internal bool OwnsAutomaticPowerSettings => _vrPlanActive;
 
     public void Dispose()
     {
@@ -73,13 +75,18 @@ public sealed class PowerWatchService : IDisposable
             return;
         }
 
+        if (_app.GameSessions.HasPendingRecovery)
+        {
+            IdleCadence.Set(_timer, IdleCadence.Quiet);
+            return;
+        }
+
         var running = IsVrPowerSessionActive(settings);
         if (_wasRunning is null)
         {
-            _wasRunning = running;
-            if (running && !_vrPlanActive)
+            if (!running || _vrPlanActive || ApplyVr("VR power session already active."))
             {
-                ApplyVr("VR power session already active.");
+                _wasRunning = running;
             }
 
             SyncTimer();
@@ -92,19 +99,15 @@ public sealed class PowerWatchService : IDisposable
             return;
         }
 
-        _wasRunning = running;
-        if (running)
-        {
-            ApplyVr(settings.ApplyOn == Models.PowerPlanTrigger.OculusService
+        var transitionApplied = running
+            ? ApplyVr(settings.ApplyOn == Models.PowerPlanTrigger.OculusService
                 ? "Oculus service started."
-                : "PCVR / Link session started.");
-        }
-        else
-        {
-            Restore(settings.ApplyOn == Models.PowerPlanTrigger.OculusService
+                : "PCVR / Link session started.")
+            : Restore(settings.ApplyOn == Models.PowerPlanTrigger.OculusService
                 ? "Oculus service stopped."
                 : "PCVR / Link session ended.");
-        }
+        if (transitionApplied)
+            _wasRunning = running;
 
         SyncTimer();
     }
@@ -134,34 +137,52 @@ public sealed class PowerWatchService : IDisposable
         }
     }
 
-    private void ApplyVr(string reason)
+    private bool ApplyVr(string reason)
     {
-        var settings = _app.Settings.Current.Power;
-        if (settings.DisableUsbSelectiveSuspendWhileRunning && _usbSuspendBaseline is null)
+        lock (_app.Power.OperationGate)
         {
-            _usbSuspendBaseline = _app.Power.CaptureUsbSelectiveSuspend();
-        }
+            if (_app.GameSessions.HasPendingRecovery)
+                return false;
 
-        var planResult = _app.Power.ApplyVrPlan(settings);
-        _app.Settings.Save();
-        _vrPlanActive = true;
-        SessionFlightRecorder.Mutation("power", "ApplyVrPlan", $"{reason} {planResult}", nameof(PowerWatchService));
-        _app.Log.Info($"{reason} {planResult}");
+            var settings = _app.Settings.Current.Power;
+            if (!settings.AutoSwitchEnabled || settings.ApplyOn == Models.PowerPlanTrigger.ToolStartExit)
+                return false;
 
-        if (settings.DisableUsbSelectiveSuspendWhileRunning)
-        {
-            _app.Log.Info(_app.Power.SetUsbSelectiveSuspend(enabled: false));
+            if (settings.DisableUsbSelectiveSuspendWhileRunning && _usbSuspendBaseline is null)
+            {
+                _usbSuspendBaseline = _app.Power.CaptureUsbSelectiveSuspend();
+            }
+
+            var planResult = _app.Power.ApplyVrPlan(settings);
+            _app.Settings.Save();
+            _vrPlanActive = true;
+            SessionFlightRecorder.Mutation("power", "ApplyVrPlan", $"{reason} {planResult}", nameof(PowerWatchService));
+            _app.Log.Info($"{reason} {planResult}");
+
+            if (settings.DisableUsbSelectiveSuspendWhileRunning)
+            {
+                _app.Log.Info(_app.Power.SetUsbSelectiveSuspend(enabled: false));
+            }
+
+            return true;
         }
     }
 
-    private void Restore(string reason)
+    private bool Restore(string reason)
     {
-        var result = _app.Power.RestoreFallbackPlan(_app.Settings.Current.Power);
-        var usbResult = _app.Power.RestoreUsbSelectiveSuspend(_usbSuspendBaseline);
-        _usbSuspendBaseline = null;
-        _vrPlanActive = false;
-        SessionFlightRecorder.Mutation("power", "RestorePlan", $"{reason} {result} {usbResult}", nameof(PowerWatchService));
-        _app.Log.Info($"{reason} {result} {usbResult}");
+        lock (_app.Power.OperationGate)
+        {
+            if (_app.GameSessions.HasPendingRecovery)
+                return false;
+
+            var result = _app.Power.RestoreFallbackPlan(_app.Settings.Current.Power);
+            var usbResult = _app.Power.RestoreUsbSelectiveSuspend(_usbSuspendBaseline);
+            _usbSuspendBaseline = null;
+            _vrPlanActive = false;
+            SessionFlightRecorder.Mutation("power", "RestorePlan", $"{reason} {result} {usbResult}", nameof(PowerWatchService));
+            _app.Log.Info($"{reason} {result} {usbResult}");
+            return true;
+        }
     }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)

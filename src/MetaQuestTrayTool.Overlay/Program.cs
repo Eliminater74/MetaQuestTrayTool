@@ -83,6 +83,7 @@ internal static class Program
                 if (!session.Tick(state, pipe, now))
                 {
                     state.SetActive(false);
+                    pipe.SetScene(null, DashboardSteamSceneState.Offline);
                     pipe.SetDemand(DashboardDemand.Hidden);
                     pipe.DiscardFrames();
                     runtime.Disconnect(now);

@@ -12,6 +12,7 @@ public sealed class ProfileService
     }
 
     public IList<GameProfile> All => _settings.Current.Profiles;
+    internal event Action? Changed;
 
     public GameProfile? FindByName(string name) =>
         All.FirstOrDefault(profile => profile.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -26,16 +27,20 @@ public sealed class ProfileService
     public void Add(GameProfile profile)
     {
         All.Add(profile);
-        _settings.Save();
+        Save();
     }
 
     public void Remove(GameProfile profile)
     {
         All.Remove(profile);
-        _settings.Save();
+        Save();
     }
 
-    public void Save() => _settings.Save();
+    public void Save()
+    {
+        _settings.Save();
+        Changed?.Invoke();
+    }
 
     public static string NormalizeProcessName(string? processName)
     {

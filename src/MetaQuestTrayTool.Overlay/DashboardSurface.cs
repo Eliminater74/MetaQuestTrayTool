@@ -19,7 +19,7 @@ public sealed record DashboardView(
     bool InputAvailable = true);
 
 /// <summary>One reusable main texture buffer. Hidden dashboards own no main surface and submit no frames.</summary>
-public sealed class DashboardSurface : IDisposable
+public sealed partial class DashboardSurface : IDisposable
 {
     private const uint Ink = 0xfff4f2e9;
     private const uint Muted = 0xffc9bbaa;
@@ -92,11 +92,17 @@ public sealed class DashboardSurface : IDisposable
             DashboardPage.Performance => DashboardControl.Performance,
             DashboardPage.QuickSettings => DashboardControl.QuickSettings,
             DashboardPage.System => DashboardControl.System,
+            DashboardPage.GameLibrary => DashboardControl.GameLibrary,
             _ => DashboardControl.None
         };
         foreach (var control in DashboardLayout.Navigation)
         {
-            var label = control == DashboardControl.QuickSettings ? "QUICK SETTINGS" : control.ToString();
+            var label = control switch
+            {
+                DashboardControl.QuickSettings => "QUICK SETTINGS",
+                DashboardControl.GameLibrary => "GAME LIBRARY",
+                _ => control.ToString()
+            };
             DrawButton(canvas, state, control, label, tile, control == current);
         }
 
@@ -126,9 +132,15 @@ public sealed class DashboardSurface : IDisposable
                 Row(canvas, 333, "Controllers", view.ControllerStatus);
                 Row(canvas, 375, "Module status", view.Host?.Modules);
                 break;
+            case DashboardPage.GameLibrary:
+                DrawLibrary(canvas, state, view, tile);
+                break;
         }
 
-        canvas.Text(24, 450, view.InputAvailable ? "CLOSE WITH THE STEAMVR DASHBOARD BUTTON" : "STEAMVR POINTER INPUT UNAVAILABLE", Muted);
+        var footer = !view.InputAvailable ? "STEAMVR POINTER INPUT UNAVAILABLE"
+            : state.Page == DashboardPage.GameLibrary && state.Library.Snapshot?.Session?.CanReturn == true
+                ? "RETURN TO GAME WITH THE STEAMVR DASHBOARD BUTTON" : "CLOSE WITH THE STEAMVR DASHBOARD BUTTON";
+        canvas.Text(24, 450, footer, Muted);
     }
 
     private static void DrawPerformance(OverlaySurface canvas, DashboardState state, DashboardView view, uint tile)
@@ -176,7 +188,7 @@ public sealed class DashboardSurface : IDisposable
         canvas.Fill(rect.X, rect.Y, rect.Width, rect.Height, selected ? Accent : color);
         if (hovered)
             canvas.Fill(rect.X, rect.Y, 4, rect.Height, selected ? OnAccent : Accent);
-        canvas.Text(rect.X + 10, rect.Y + 15, label, selected ? OnAccent : Ink, 2, rect.Width - 18);
+        canvas.Text(rect.X + 10, rect.Y + (rect.Height - 14) / 2, label, selected ? OnAccent : Ink, 2, rect.Width - 18);
         if (on is bool enabled)
             canvas.Text(rect.Right - 58, rect.Y + 15, enabled ? "ON" : "OFF", enabled ? Accent : Muted);
     }

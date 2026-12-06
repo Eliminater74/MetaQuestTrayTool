@@ -505,7 +505,7 @@ public sealed class InstallationTrustTests
     // ---- program and library resolution ----------------------------------------------------------------------------
 
     private static readonly string[] SystemLibraries =
-        ["advapi32.dll", "cfgmgr32.dll", "iphlpapi.dll", "kernel32", "kernel32.dll", "setupapi.dll", "user32.dll", "wlanapi.dll", "wtsapi32.dll"];
+        ["advapi32.dll", "cfgmgr32.dll", "iphlpapi.dll", "kernel32", "kernel32.dll", "setupapi.dll", "user32.dll", "wintrust.dll", "wlanapi.dll", "wtsapi32.dll"];
 
     [Fact]
     public void ElevatedAssembliesImportOnlySystemLibrariesFromSystem32()

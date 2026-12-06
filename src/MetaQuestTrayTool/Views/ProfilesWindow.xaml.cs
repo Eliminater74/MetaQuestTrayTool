@@ -24,7 +24,7 @@ public partial class ProfilesWindow : Window
 
     private void AddFromLibrary_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new LibraryPickerWindow
+        var picker = new LibraryPickerWindow(chooseGame: true)
         {
             Owner = this
         };
@@ -34,7 +34,11 @@ public partial class ProfilesWindow : Window
             return;
         }
 
-        var existing = App.Instance.Profiles.FindByProcess(game.ProcessName);
+        var existing = App.Instance.Profiles.All.FirstOrDefault(profile => profile.Platform == game.Platform
+            && (game.AppId is not null && string.Equals(profile.AppId, game.AppId, StringComparison.OrdinalIgnoreCase)
+                || game.Platform == GamePlatform.Meta && game.InstallPath is not null
+                   && string.Equals(profile.InstallPath, game.InstallPath, StringComparison.OrdinalIgnoreCase)
+                || game.Platform == GamePlatform.Custom && game.AppId == profile.LibraryId.ToString("N")));
         if (existing is not null)
         {
             var overwrite = System.Windows.MessageBox.Show(
@@ -154,6 +158,12 @@ public partial class ProfilesWindow : Window
     {
         if (SelectedProfile() is not { } profile)
         {
+            return;
+        }
+
+        if (profile.Platform != GamePlatform.Custom)
+        {
+            new LibraryPickerWindow(chooseGame: false, preferred: profile) { Owner = this }.ShowDialog();
             return;
         }
 

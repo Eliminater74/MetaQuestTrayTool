@@ -11,10 +11,10 @@ public sealed class GameLibraryService
     public IReadOnlyList<string> GetMetaStoreAssetRoots() => _meta.GetStoreAssetRoots();
     public string? DetectSteamRoot() => _steam.DetectSteamRoot();
 
-    public IReadOnlyList<LibraryGame> GetAllGames()
+    public IReadOnlyList<LibraryGame> GetAllGames(bool includeArtwork = true)
     {
-        return _steam.GetInstalledGames()
-            .Concat(_meta.GetInstalledGames())
+        return _steam.GetInstalledGames(includeArtwork)
+            .Concat(_meta.GetInstalledGames(includeArtwork))
             .OrderBy(game => game.Platform)
             .ThenBy(game => game.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();

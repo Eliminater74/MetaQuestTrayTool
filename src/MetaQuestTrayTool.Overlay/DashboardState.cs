@@ -1,12 +1,17 @@
+#nullable enable
 using MetaQuestTrayTool.Bridge.Dashboard;
 
 namespace MetaQuestTrayTool.Overlay;
 
-public enum DashboardPage { Home, Performance, QuickSettings, System }
+public enum DashboardPage { Home, Performance, QuickSettings, System, GameLibrary }
 
 public enum DashboardControl
 {
-    None, Home, Performance, QuickSettings, System, PcMetrics, PointerHighlights, Brightness, CancelBenchmark, More
+    None, Home, Performance, QuickSettings, System, PcMetrics, PointerHighlights, Brightness, CancelBenchmark, More,
+    GameLibrary, LibraryAll, LibraryFavorites, LibraryRecent, LibraryGame1, LibraryGame2, LibraryGame3, LibraryGame4,
+    LibraryPrevious, LibraryNext, LibraryBack, LibraryLaunch, LibraryFavorite, LibraryProfiles, LibraryClearProfile,
+    LibraryProfile1, LibraryProfile2, LibraryProfile3, LibraryProfile4, LibraryProfilePrevious, LibraryProfileNext,
+    LibraryConfirmPrimary, LibraryConfirmSecondary, LibraryCancelLaunch
 }
 
 public enum DashboardInputKind { Move, Down, Up, Scroll, Leave, Disconnect, Reset }
@@ -26,7 +31,7 @@ public static class DashboardLayout
     public const int Height = 480;
 
     internal static readonly DashboardControl[] Navigation =
-        [DashboardControl.Home, DashboardControl.Performance, DashboardControl.QuickSettings, DashboardControl.System];
+        [DashboardControl.Home, DashboardControl.Performance, DashboardControl.QuickSettings, DashboardControl.System, DashboardControl.GameLibrary];
 
     internal static readonly DashboardControl[] Settings =
         [DashboardControl.PcMetrics, DashboardControl.PointerHighlights, DashboardControl.Brightness, DashboardControl.CancelBenchmark];
@@ -37,11 +42,29 @@ public static class DashboardLayout
         DashboardControl.Performance => new(24, 181, 184, 46),
         DashboardControl.QuickSettings => new(24, 236, 184, 46),
         DashboardControl.System => new(24, 291, 184, 46),
+        DashboardControl.GameLibrary => new(24, 346, 184, 46),
         DashboardControl.PcMetrics => new(234, 130, 510, 47),
         DashboardControl.PointerHighlights => new(234, 189, 510, 47),
         DashboardControl.Brightness => new(234, 248, 510, 47),
         DashboardControl.CancelBenchmark => new(234, 316, 510, 47),
         DashboardControl.More => new(234, 381, 244, 47),
+        DashboardControl.LibraryAll => new(234, 117, 153, 42),
+        DashboardControl.LibraryFavorites => new(393, 117, 167, 42),
+        DashboardControl.LibraryRecent => new(566, 117, 166, 42),
+        >= DashboardControl.LibraryGame1 and <= DashboardControl.LibraryGame4 =>
+            new(234, 166 + (control - DashboardControl.LibraryGame1) * 42, 498, 39),
+        DashboardControl.LibraryPrevious or DashboardControl.LibraryProfilePrevious => new(234, 336, 100, 42),
+        DashboardControl.LibraryNext or DashboardControl.LibraryProfileNext => new(632, 336, 100, 42),
+        DashboardControl.LibraryBack => new(234, 117, 102, 42),
+        DashboardControl.LibraryLaunch => new(234, 336, 160, 42),
+        DashboardControl.LibraryFavorite => new(400, 336, 163, 42),
+        DashboardControl.LibraryProfiles => new(569, 336, 163, 42),
+        DashboardControl.LibraryClearProfile => new(234, 383, 214, 43),
+        >= DashboardControl.LibraryProfile1 and <= DashboardControl.LibraryProfile4 =>
+            new(234, 166 + (control - DashboardControl.LibraryProfile1) * 42, 498, 39),
+        DashboardControl.LibraryConfirmPrimary => new(234, 290, 242, 51),
+        DashboardControl.LibraryConfirmSecondary => new(484, 290, 248, 51),
+        DashboardControl.LibraryCancelLaunch => new(544, 383, 188, 43),
         _ => default
     };
 }
@@ -65,6 +88,7 @@ public sealed class DashboardState
     public int Brightness { get; private set; } = 55;
     public bool ShowFrameDetails { get; private set; }
     public Guid? BenchmarkId { get; private set; }
+    public DashboardLibraryState Library { get; } = new();
     public long Revision { get; private set; }
 
     public DashboardDemand Demand => !Active ? DashboardDemand.Hidden : Page switch
@@ -73,6 +97,7 @@ public sealed class DashboardState
         DashboardPage.Performance => LivePcMetrics ? DashboardDemand.Performance : DashboardDemand.PerformancePaused,
         DashboardPage.QuickSettings => DashboardDemand.QuickSettings,
         DashboardPage.System => DashboardDemand.System,
+        DashboardPage.GameLibrary => DashboardDemand.Library,
         _ => DashboardDemand.Hidden
     };
 
@@ -82,6 +107,8 @@ public sealed class DashboardState
             return;
 
         Active = active;
+        if (!active)
+            Library.Reset();
         ResetPointers();
         Revision++;
     }
@@ -103,6 +130,21 @@ public sealed class DashboardState
 
     public bool IsHovered(DashboardControl control) => _pointers.Any(pointer => pointer.Hover == control);
 
+    public void SetLibrary(DashboardLibrarySnapshot? snapshot)
+    {
+        if (Page != DashboardPage.GameLibrary || !Active || !Library.SetSnapshot(snapshot, out var controlsChanged))
+            return;
+        if (controlsChanged)
+            ResetPointers();
+        Revision++;
+    }
+
+    public void SetLibraryFeedback(string? feedback)
+    {
+        if (Active && Page == DashboardPage.GameLibrary && Library.SetFeedback(feedback))
+            Revision++;
+    }
+
     /// <returns>True only when the user confirms cancellation of an active desktop PC benchmark.</returns>
     public bool Apply(DashboardInput input)
     {
@@ -111,6 +153,11 @@ public sealed class DashboardState
 
         if (input.Kind is DashboardInputKind.Disconnect or DashboardInputKind.Leave or DashboardInputKind.Reset)
         {
+            if (input.Kind == DashboardInputKind.Reset && Page == DashboardPage.GameLibrary)
+            {
+                Library.Reset();
+                Revision++;
+            }
             for (var i = 0; i < _pointers.Length; i++)
             {
                 if (input.Kind == DashboardInputKind.Reset || _pointers[i].Device == input.Device
@@ -184,6 +231,14 @@ public sealed class DashboardState
                     return control;
             }
         }
+        if (Page == DashboardPage.GameLibrary)
+        {
+            for (var control = DashboardControl.LibraryAll; control <= DashboardControl.LibraryCancelLaunch; control++)
+            {
+                if (Library.IsAvailable(control) && DashboardLayout.Bounds(control).Contains(x, y))
+                    return control;
+            }
+        }
 
         return Page == DashboardPage.Performance && DashboardLayout.Bounds(DashboardControl.More).Contains(x, y)
             ? DashboardControl.More : DashboardControl.None;
@@ -205,6 +260,9 @@ public sealed class DashboardState
             case DashboardControl.System:
                 Navigate(DashboardPage.System);
                 break;
+            case DashboardControl.GameLibrary:
+                Navigate(DashboardPage.GameLibrary);
+                break;
             case DashboardControl.PcMetrics:
                 LivePcMetrics = !LivePcMetrics;
                 Revision++;
@@ -218,6 +276,13 @@ public sealed class DashboardState
                 break;
             case DashboardControl.CancelBenchmark:
                 return BenchmarkId is not null;
+            case >= DashboardControl.LibraryAll and <= DashboardControl.LibraryCancelLaunch:
+                if (Library.Activate(control))
+                {
+                    ResetPointers();
+                    Revision++;
+                }
+                break;
         }
 
         return false;
@@ -227,6 +292,8 @@ public sealed class DashboardState
     {
         if (Page == page)
             return;
+        if (Page == DashboardPage.GameLibrary)
+            Library.Reset();
 
         Page = page;
         ShowFrameDetails = false;

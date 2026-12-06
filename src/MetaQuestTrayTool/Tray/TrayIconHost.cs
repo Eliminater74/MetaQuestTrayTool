@@ -563,7 +563,7 @@ public sealed class TrayIconHost : IDisposable
             _app.Settings.Save();
         };
 
-        var autoApply = new ToolStripMenuItem("Auto-apply when a game launches")
+        var autoApply = new ToolStripMenuItem("Auto-apply custom process profiles")
         {
             Name = "AutoApplyProfiles",
             CheckOnClick = true,

@@ -6,6 +6,8 @@ namespace MetaQuestTrayTool.Services;
 
 public sealed class PowerPlanService
 {
+    internal object OperationGate { get; } = new();
+
     public sealed record UsbSelectiveSuspendState(int? AcValue, int? DcValue);
 
     private static readonly Regex PlanLine = new(
@@ -40,15 +42,26 @@ public sealed class PowerPlanService
 
     public string SetActivePlan(Guid planGuid)
     {
-        try
+        lock (OperationGate)
         {
-            RunPowerCfg($"/setactive {planGuid}");
-            var name = ListPlans().FirstOrDefault(plan => plan.Guid == planGuid)?.Name ?? planGuid.ToString();
-            return $"Power plan set to '{name}'.";
+            try
+            {
+                ChangeActivePlan(planGuid);
+                var name = ListPlans().FirstOrDefault(plan => plan.Guid == planGuid)?.Name ?? planGuid.ToString();
+                return $"Power plan set to '{name}'.";
+            }
+            catch (Exception ex)
+            {
+                return $"Could not change power plan: {ex.Message}";
+            }
         }
-        catch (Exception ex)
+    }
+
+    internal void ChangeActivePlan(Guid planGuid)
+    {
+        lock (OperationGate)
         {
-            return $"Could not change power plan: {ex.Message}";
+            RunPowerCfg($"/setactive {planGuid:D}");
         }
     }
 
@@ -119,6 +132,14 @@ public sealed class PowerPlanService
 
     private string SetUsbSelectiveSuspend(UsbSelectiveSuspendState state, bool restoring)
     {
+        lock (OperationGate)
+        {
+            return SetUsbSelectiveSuspendCore(state, restoring);
+        }
+    }
+
+    private static string SetUsbSelectiveSuspendCore(UsbSelectiveSuspendState state, bool restoring)
+    {
         try
         {
             if (state.AcValue is int ac)
@@ -187,6 +208,7 @@ public sealed class PowerPlanService
             try
             {
                 process.Kill(entireProcessTree: true);
+                process.WaitForExit(1_000);
             }
             catch
             {

@@ -5,6 +5,7 @@ namespace MetaQuestTrayTool.Models;
 /// </summary>
 public sealed class GameProfile
 {
+    public Guid LibraryId { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = string.Empty;
     public string ProcessName { get; set; } = string.Empty;
     public GamePlatform Platform { get; set; } = GamePlatform.Custom;
@@ -31,6 +32,7 @@ public sealed class GameProfile
 
     public OpenXrRuntimeKind OpenXrRuntime { get; set; } = OpenXrRuntimeKind.Inherit;
     public string CpuPriority { get; set; } = "Normal";
+    public Guid? PowerPlanGuid { get; set; }
     public string? Comments { get; set; }
     private CustomCommandSet _customCommands = new();
     public CustomCommandSet CustomCommands
@@ -43,6 +45,7 @@ public sealed class GameProfile
 
     public GameProfile Clone() => new()
     {
+        LibraryId = LibraryId,
         Name = Name,
         ProcessName = ProcessName,
         Platform = Platform,
@@ -59,6 +62,7 @@ public sealed class GameProfile
         Link = Link?.Clone() ?? new(),
         OpenXrRuntime = OpenXrRuntime,
         CpuPriority = CpuPriority,
+        PowerPlanGuid = PowerPlanGuid,
         Comments = Comments,
         CustomCommands = CustomCommands?.Clone() ?? new(),
         Pcvr = Pcvr?.Clone()
@@ -67,6 +71,7 @@ public sealed class GameProfile
     public void CopyFrom(GameProfile other)
     {
         var copy = other.Clone();
+        LibraryId = copy.LibraryId;
         Name = copy.Name;
         ProcessName = copy.ProcessName;
         Platform = copy.Platform;
@@ -83,6 +88,7 @@ public sealed class GameProfile
         Link = copy.Link;
         OpenXrRuntime = copy.OpenXrRuntime;
         CpuPriority = copy.CpuPriority;
+        PowerPlanGuid = copy.PowerPlanGuid;
         Comments = copy.Comments;
         CustomCommands = copy.CustomCommands;
         Pcvr = copy.Pcvr;

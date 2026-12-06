@@ -44,7 +44,14 @@ internal static class ProcessIdentity
         }
     }
 
-    public static int CurrentSessionId => Process.GetCurrentProcess().SessionId;
+    public static int CurrentSessionId
+    {
+        get
+        {
+            using var current = Process.GetCurrentProcess();
+            return current.SessionId;
+        }
+    }
 
     public static bool IsUnderDirectory(string? path, string? directory)
     {

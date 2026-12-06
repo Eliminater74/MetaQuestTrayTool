@@ -16,7 +16,8 @@ public static class OverlayCommands
 
     public static string Handle(string? line, Func<string>? snapshot = null, string? expectedToken = null,
         Action<SteamVrFrameBatch>? frames = null, Func<DashboardDemand, DashboardSnapshot>? dashboard = null,
-        Action<Guid>? cancelDashboardBenchmark = null)
+        Action<Guid>? cancelDashboardBenchmark = null, DashboardLibraryAccess? library = null,
+        Action<DashboardSteamScene?, DashboardSteamSceneState>? observeSteamScene = null)
     {
         if (string.IsNullOrWhiteSpace(line) || line.Length > MaxLineLength || line.Contains('\n') || line.Contains('\r') || line.Contains('\0'))
         {
@@ -41,6 +42,26 @@ public static class OverlayCommands
         {
             return "ERR auth rejected";
         }
+        if (DashboardWire.ReadLibraryCommand(command) is { } libraryCommand)
+            return library?.TryDispatch(libraryCommand) == true ? "OK dashboard library action accepted" : "ERR dashboard library action rejected";
+
+        var hasScene = DashboardWire.TryReadStatusScene(command, out var status, out var scene, out var sceneState);
+        if (DashboardWire.ReadLibraryRequest(status) is { } query)
+        {
+            if (hasScene)
+                observeSteamScene?.Invoke(scene, sceneState);
+            return dashboard is null || library is null ? "ERR dashboard library not available"
+                : DashboardWire.WriteReply(dashboard(DashboardDemand.Library) with { Library = library.Read(query) });
+        }
+
+        if (DashboardWire.ReadRequest(status) is { } demand && demand != DashboardDemand.Library)
+        {
+            library?.Clear();
+            if (hasScene)
+                observeSteamScene?.Invoke(scene, sceneState);
+            return dashboard is null ? "ERR dashboard not available" : DashboardWire.WriteReply(dashboard(demand));
+        }
+
         if (command.Contains("..", StringComparison.Ordinal)
             || command.Contains(';', StringComparison.Ordinal)
             || command.Contains('|', StringComparison.Ordinal)
@@ -85,11 +106,6 @@ public static class OverlayCommands
             var text = snapshot?.Invoke() ?? "no-sample";
             text = text.Replace("\r", " ", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
             return "OK " + text;
-        }
-
-        if (DashboardWire.ReadRequest(command) is { } demand)
-        {
-            return dashboard is null ? "ERR dashboard not available" : DashboardWire.WriteReply(dashboard(demand));
         }
 
         if (DashboardWire.ReadBenchmarkCancellation(command) is { } run)
@@ -183,6 +199,8 @@ public sealed class OverlayIpcServer : IDisposable
     private Action<SteamVrFrameBatch>? _frames;
     private Func<DashboardDemand, DashboardSnapshot>? _dashboard;
     private Action<Guid>? _cancelDashboardBenchmark;
+    private DashboardLibraryAccess? _library;
+    private Action<DashboardSteamScene?, DashboardSteamSceneState>? _observeSteamScene;
     private string _token = string.Empty;
     private long _rejected;
 
@@ -210,7 +228,9 @@ public sealed class OverlayIpcServer : IDisposable
     public string? LastError { get; private set; }
 
     public void Start(Func<string> snapshot, Action<string>? command = null, Action<SteamVrFrameBatch>? frames = null,
-        Func<DashboardDemand, DashboardSnapshot>? dashboard = null, Action<Guid>? cancelDashboardBenchmark = null)
+        Func<DashboardDemand, DashboardSnapshot>? dashboard = null, Action<Guid>? cancelDashboardBenchmark = null,
+        Func<DashboardLibraryQuery, DashboardLibrarySnapshot>? library = null, Func<DashboardLibraryCommand, bool>? libraryCommand = null,
+        Action<DashboardSteamScene?, DashboardSteamSceneState>? observeSteamScene = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         Stop();
@@ -219,6 +239,8 @@ public sealed class OverlayIpcServer : IDisposable
         _frames = frames;
         _dashboard = dashboard;
         _cancelDashboardBenchmark = cancelDashboardBenchmark;
+        _library = library is not null && libraryCommand is not null ? new(library, libraryCommand) : null;
+        _observeSteamScene = observeSteamScene;
         _token = OverlayCommands.CreateToken();
         _cancel = new CancellationTokenSource();
         IsRunning = true;
@@ -250,6 +272,8 @@ public sealed class OverlayIpcServer : IDisposable
         _loop = null;
         _dashboard = null;
         _cancelDashboardBenchmark = null;
+        _library = null;
+        _observeSteamScene = null;
     }
 
     public void Dispose() => Stop();
@@ -332,7 +356,8 @@ public sealed class OverlayIpcServer : IDisposable
         }
         else
         {
-            response = OverlayCommands.Handle(line, _snapshot, _token, _frames, _dashboard, _cancelDashboardBenchmark);
+            response = OverlayCommands.Handle(line, _snapshot, _token, _frames, _dashboard, _cancelDashboardBenchmark,
+                _library, _observeSteamScene);
             if (response.StartsWith("OK benchmark-stop", StringComparison.OrdinalIgnoreCase))
             {
                 _command?.Invoke("benchmark-stop");
@@ -351,25 +376,22 @@ public sealed class OverlayIpcServer : IDisposable
         var buffer = new byte[maxLength + 1];
         var one = new byte[1];
         var count = 0;
-        while (count <= maxLength)
+        while (count < buffer.Length)
         {
             if (await stream.ReadAsync(one, token).ConfigureAwait(false) == 0 || one[0] == '\n')
             {
                 break;
             }
 
-            if (one[0] == '\r')
-            {
-                continue;
-            }
-
             buffer[count++] = one[0];
-            if (count > maxLength)
-            {
+            if (count == buffer.Length && (one[0] != '\r'
+                || await stream.ReadAsync(one, token).ConfigureAwait(false) != 0 && one[0] != '\n'))
                 return null;
-            }
         }
 
+        // Support one CR in CRLF while preserving malformed embedded CR for the command validator.
+        if (count > 0 && buffer[count - 1] == '\r')
+            count--;
         return Encoding.UTF8.GetString(buffer, 0, count);
     }
 

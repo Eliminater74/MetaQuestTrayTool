@@ -91,6 +91,7 @@ public partial class App : System.Windows.Application
     public PcvrReadyService PcvrReady { get; }
     public SessionRecoverService SessionRecover { get; }
     public GameLaunchService GameLaunch { get; }
+    internal PcvrGameLibrary GameSessions { get; }
     public ExperimentalMsfsVrService ExperimentalMsfsVr { get; }
     public OverlayCloseService OverlayClose { get; }
     public SteamVrInstallService SteamVrInstall { get; } = new();
@@ -125,7 +126,7 @@ public partial class App : System.Windows.Application
     /// <summary>PCVR Display Management (automatic monitor sleep); null until startup creates it.</summary>
     public Services.DisplaySleep.MonitorSleepService? MonitorSleep => _monitorSleep;
     public bool IsGameProfileActive => _processWatcher?.IsProfileActive == true;
-    public string? ActiveProfileName => _processWatcher?.ActiveProfileName;
+    public string? ActiveProfileName => GameSessions.ActiveProfileName ?? _processWatcher?.ActiveProfileName;
     public GameProfile? ActiveProfile => _processWatcher?.GetActiveProfile();
 
     public App()
@@ -170,6 +171,8 @@ public partial class App : System.Windows.Application
         SessionFlightRecorder.Current = SessionTrace;
         Automation = new AutomationPolicy(message => Log.Info(message));
         Bridge = new PrivilegedBridgeHost(this);
+        GameSessions = new PcvrGameLibrary(this);
+        Profiles.Changed += GameSessions.LoadProfiles;
         Telemetry = new Services.Modules.SharedTelemetryHub("PC telemetry", PcTelemetry.Sample, message => Log.Info(message));
         Modules.Register(Telemetry.Host);
     }
@@ -414,7 +417,7 @@ public partial class App : System.Windows.Application
 
         Log.Info(OpenXr.Describe());
 
-        if (Settings.Current.Power is { AutoSwitchEnabled: true, ApplyOn: PowerPlanTrigger.ToolStartExit })
+        if (!GameSessions.HasPendingRecovery && Settings.Current.Power is { AutoSwitchEnabled: true, ApplyOn: PowerPlanTrigger.ToolStartExit })
         {
             Log.Info(Power.ApplyVrPlan(Settings.Current.Power));
         }
@@ -433,7 +436,9 @@ public partial class App : System.Windows.Application
         }
 
         _processWatcher = new ProcessWatcherService(this);
+        GameSessions.LoadProfiles();
         _processWatcher.Start();
+        _ = GameSessions.RefreshAsync();
 
         _audioWatcher = new AudioSwitchWatcher(this);
         _audioWatcher.Start();
@@ -649,6 +654,7 @@ public partial class App : System.Windows.Application
         _audioWatcher?.SyncTimer();
         _powerWatcher?.SyncTimer();
         _headsetWatcher?.SyncWatch();
+        GameSessions.LoadProfiles();
         if (Settings.Current.AutoApplyProfiles)
         {
             _processWatcher?.Start();
@@ -817,6 +823,8 @@ public partial class App : System.Windows.Application
         _steamLinkAssist?.Dispose();
         _updateWatcher?.Dispose();
         _powerWatcher?.Dispose();
+        if (GameSessions.Current is { CanCancel: true } pendingGameLaunch)
+            GameSessions.Cancel(pendingGameLaunch.Id);
         _processWatcher?.Dispose();
         Log.Info($"Shutdown: automatic work stopped after {exitClock.Elapsed.TotalSeconds:0.0}s; cleanup in progress (profiles, CPU/GPU pins, HDR, audio, companions, Meta exit).");
 
@@ -900,7 +908,7 @@ public partial class App : System.Windows.Application
         Log.Info(meta.Summary);
 
         watchdog.Step("restore the power plan", TimeSpan.FromSeconds(15));
-        if (Settings.Current.Power is { AutoSwitchEnabled: true, ApplyOn: PowerPlanTrigger.ToolStartExit })
+        if (!GameSessions.HasPendingRecovery && Settings.Current.Power is { AutoSwitchEnabled: true, ApplyOn: PowerPlanTrigger.ToolStartExit })
         {
             Log.Info(Power.RestoreFallbackPlan(Settings.Current.Power));
         }

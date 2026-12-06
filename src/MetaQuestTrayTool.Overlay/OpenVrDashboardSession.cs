@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using MetaQuestTrayTool.Bridge.Dashboard;
 using Valve.VR;
 
 namespace MetaQuestTrayTool.Overlay;
@@ -23,6 +24,7 @@ internal sealed class OpenVrDashboardSession : IDisposable
     private readonly DashboardSurface _surface = new();
     private readonly Action<byte[]> _submit;
     private readonly string? _runtimeVersion;
+    private readonly StringBuilder _sceneKey = new(128);
     private DashboardView _view = new();
     private Compositor_FrameTiming[]? _timings;
     private FrameTimingCollector? _forwarder;
@@ -162,20 +164,28 @@ internal sealed class OpenVrDashboardSession : IDisposable
         if (!wasActive && state.Active)
             _statusDue = now;
 
+        if (now >= _statusDue)
+        {
+            var applications = OpenVR.Applications;
+            var scene = applications?.GetSceneApplicationState();
+            var (game, sceneState) = ReadSteamScene(applications, scene);
+            pipe.SetScene(game, sceneState);
+            if (state.Active)
+                RefreshStatus(scene);
+            _statusDue = now + (state.Active ? 1000 : 2000);
+        }
+
         var host = pipe.Latest;
+        state.SetLibrary(host?.Library);
+        if (pipe.TakeLibraryFeedback() is { } feedback)
+            state.SetLibraryFeedback(feedback);
         PollOverlay(state, pipe, now);
-        pipe.SetDemand(state.Demand);
+        pipe.SetDemand(state.Demand, state.Library.Query);
 
         var showTimings = state.Active && state.Page == DashboardPage.Performance;
         UpdateTimings(pipe, now, showTimings, host?.CaptureDesktopFrames == true);
         if (state.Active)
         {
-            if (now >= _statusDue)
-            {
-                RefreshStatus();
-                _statusDue = now + 1000;
-            }
-
             if (_view.Host != host)
                 _view = _view with { Host = host };
             if (now >= _textureRetryAt)
@@ -209,27 +219,61 @@ internal sealed class OpenVrDashboardSession : IDisposable
     private void PollOverlay(DashboardState state, DashboardPipePump pipe, long now)
     {
         var ev = default(VREvent_t);
+        var acceptInput = state.Active;
+        DashboardLibraryCommand? libraryAction = null;
         for (var i = 0; i < 64 && _overlay.PollNextOverlayEvent(_main, ref ev, EventSize); i++)
         {
             var type = (EVREventType)ev.eventType;
             if (type is EVREventType.VREvent_OverlayHidden or EVREventType.VREvent_DashboardDeactivated)
+            {
+                acceptInput = false;
+                libraryAction = null;
                 state.Apply(new(DashboardInputKind.Reset, 0, 0));
+            }
             else if (type == EVREventType.VREvent_ImageFailed && state.Active)
             {
                 _surface.Invalidate();
                 _textureRetryAt = now + 500;
             }
-            else if (_inputAvailable && state.Active && OpenVrDashboardInput.TryTranslate(ev, out var input)
-                && state.Apply(input) && state.BenchmarkId is { } run)
-                pipe.CancelBenchmark(run);
+            else if (_inputAvailable && acceptInput && OpenVrDashboardInput.TryTranslate(ev, out var input))
+            {
+                if (state.Apply(input) && state.BenchmarkId is { } run)
+                    pipe.CancelBenchmark(run);
+                libraryAction = state.Library.TakeCommand() ?? libraryAction;
+            }
         }
+        if (libraryAction is not null && state.Page == DashboardPage.GameLibrary && _overlay.IsActiveDashboardOverlay(_main)
+            && !pipe.QueueLibraryCommand(libraryAction))
+            state.SetLibraryFeedback("Wait for the tray to update, then try again.");
     }
 
-    private void RefreshStatus()
+    private (DashboardSteamScene? Game, DashboardSteamSceneState State) ReadSteamScene(CVRApplications? applications, EVRSceneApplicationState? scene)
+    {
+        if (applications is null)
+            return (null, DashboardSteamSceneState.Offline);
+        if (scene == EVRSceneApplicationState.None)
+            return (null, DashboardSteamSceneState.Idle);
+        if (scene != EVRSceneApplicationState.Running)
+            return (null, DashboardSteamSceneState.Uncertain);
+
+        var pid = applications.GetCurrentSceneProcessId();
+        if (pid == 0)
+            return (null, DashboardSteamSceneState.Uncertain);
+        _sceneKey.Clear();
+        if (applications.GetApplicationKeyByProcessId(pid, _sceneKey, (uint)_sceneKey.Capacity) != EVRApplicationError.None
+            || applications.GetCurrentSceneProcessId() != pid)
+            return (null, DashboardSteamSceneState.Uncertain);
+        var key = _sceneKey.ToString();
+        if (key == "openvr.tool.steamvr_environments")
+            return (null, DashboardSteamSceneState.Idle);
+        return DashboardWire.ReadSteamScene(pid, key) is { } game
+            ? (game, DashboardSteamSceneState.Game) : (null, DashboardSteamSceneState.Uncertain);
+    }
+
+    private void RefreshStatus(EVRSceneApplicationState? state)
     {
         var connected = _system.IsTrackedDeviceConnected(OpenVR.k_unTrackedDeviceIndex_Hmd);
-        var applications = OpenVR.Applications;
-        var scene = applications?.GetSceneApplicationState() switch
+        var scene = state switch
         {
             EVRSceneApplicationState.Running => "Scene active",
             EVRSceneApplicationState.Starting => "Scene starting",

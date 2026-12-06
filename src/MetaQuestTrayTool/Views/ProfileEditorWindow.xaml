@@ -115,6 +115,16 @@
         <ComboBox x:Name="PriorityBox" Margin="0,0,0,16"
                   ToolTip="Windows process priority for the game while this profile is active."/>
 
+        <TextBlock Text="Game session power plan" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,6"/>
+        <ComboBox x:Name="GamePowerPlanBox" Margin="0,0,0,4"
+                  ToolTip="Windows power plan available to this profile when used by the PCVR Game Library."/>
+        <TextBlock x:Name="GamePowerPlanHint"
+                   Text="Loading Windows power plans…"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource AppMutedBrush}"
+                   FontSize="12"
+                   Margin="0,0,0,16"/>
+
         <TextBlock Text="OpenXR runtime" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,6"/>
         <ComboBox x:Name="OpenXrBox" Margin="0,0,0,4"
                   ToolTip="HKLM OpenXR ActiveRuntime for this game. Inherit keeps global Meta / SteamVR; switching may need Admin."/>

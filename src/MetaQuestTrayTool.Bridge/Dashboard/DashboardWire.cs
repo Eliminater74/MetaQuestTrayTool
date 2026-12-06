@@ -9,7 +9,8 @@ public enum DashboardDemand
     Performance,
     PerformancePaused,
     QuickSettings,
-    System
+    System,
+    Library
 }
 
 public sealed record DashboardSnapshot(
@@ -27,10 +28,11 @@ public sealed record DashboardSnapshot(
     double? VramUsedMiB = null,
     double? VramTotalMiB = null,
     double? MemoryUsedMiB = null,
-    double? MemoryTotalMiB = null);
+    double? MemoryTotalMiB = null,
+    DashboardLibrarySnapshot? Library = null);
 
-/// <summary>Read-only data on the existing authenticated overlay pipe. The request also declares current sampling demand.</summary>
-public static class DashboardWire
+/// <summary>Dashboard demand, snapshots and explicitly allowlisted actions on the authenticated overlay pipe.</summary>
+public static partial class DashboardWire
 {
     private const string Request = "dashboard v1 ";
     private const string Reply = "OK dashboard v1 ";
@@ -44,6 +46,7 @@ public static class DashboardWire
         DashboardDemand.PerformancePaused => "performance-paused",
         DashboardDemand.QuickSettings => "settings",
         DashboardDemand.System => "system",
+        DashboardDemand.Library => "library",
         _ => throw new ArgumentOutOfRangeException(nameof(demand))
     });
 
@@ -55,6 +58,7 @@ public static class DashboardWire
         Request + "performance-paused" => DashboardDemand.PerformancePaused,
         Request + "settings" => DashboardDemand.QuickSettings,
         Request + "system" => DashboardDemand.System,
+        Request + "library" => DashboardDemand.Library,
         _ => null
     };
 

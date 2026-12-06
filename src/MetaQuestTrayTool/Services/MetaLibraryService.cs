@@ -8,6 +8,8 @@ namespace MetaQuestTrayTool.Services;
 public sealed class MetaLibraryService
 {
     private readonly LibraryArtworkService _artwork = new();
+    private static readonly string DefaultRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Oculus");
 
     public IReadOnlyList<string> GetLibraryRoots()
     {
@@ -21,9 +23,10 @@ public sealed class MetaLibraryService
                 foreach (var name in key.GetSubKeyNames())
                 {
                     using var sub = key.OpenSubKey(name);
-                    if (sub?.GetValue("OriginalPath") is string path && Directory.Exists(path))
+                    if (PcvrProviderPaths.LocalPath(sub?.GetValue("OriginalPath") as string) is { } path
+                        && Directory.Exists(path))
                     {
-                        roots.Add(path.TrimEnd('\\'));
+                        roots.Add(path);
                     }
                 }
             }
@@ -33,37 +36,46 @@ public sealed class MetaLibraryService
             // Fall through to defaults.
         }
 
-        if (Directory.Exists(@"C:\Program Files\Oculus"))
+        if (Directory.Exists(DefaultRoot))
         {
-            roots.Add(@"C:\Program Files\Oculus");
+            roots.Add(DefaultRoot);
         }
 
         return roots.ToList();
     }
 
-    public IReadOnlyList<LibraryGame> GetInstalledGames()
+    public IReadOnlyList<LibraryGame> GetInstalledGames(bool includeArtwork = true) =>
+        GetInstalledGames(GetLibraryRoots(), includeArtwork);
+
+    internal IReadOnlyList<LibraryGame> GetInstalledGames(IReadOnlyList<string> roots, bool includeArtwork)
     {
         var games = new Dictionary<string, LibraryGame>(StringComparer.OrdinalIgnoreCase);
-        var storeAssets = GetStoreAssetRoots();
+        var storeAssets = includeArtwork ? GetStoreAssetRoots(roots) : [];
 
-        foreach (var root in GetLibraryRoots())
+        foreach (var root in roots)
         {
-            var manifests = System.IO.Path.Combine(root, "Manifests");
+            var manifests = Path.Combine(root, "Manifests");
             if (!Directory.Exists(manifests))
             {
                 continue;
             }
 
-            foreach (var file in Directory.GetFiles(manifests, "*.json"))
+            string[] files;
+            try { files = Directory.GetFiles(manifests, "*.json"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var file in files)
             {
-                if (file.Contains("_assets", StringComparison.OrdinalIgnoreCase))
+                if (Path.GetFileNameWithoutExtension(file).EndsWith("_assets", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
 
                 try
                 {
-                    using var doc = JsonDocument.Parse(File.ReadAllText(file));
+                    using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (stream.Length > 2 * 1024 * 1024)
+                        continue;
+                    using var doc = JsonDocument.Parse(stream);
                     var rootElement = doc.RootElement;
                     if (!rootElement.TryGetProperty("packageType", out var packageType)
                         || !string.Equals(packageType.GetString(), "APP", StringComparison.OrdinalIgnoreCase))
@@ -77,7 +89,8 @@ public sealed class MetaLibraryService
                     var launchFile = rootElement.TryGetProperty("launchFile", out var launch)
                         ? launch.GetString()
                         : null;
-                    if (string.IsNullOrWhiteSpace(canonical) || string.IsNullOrWhiteSpace(launchFile))
+                    if (canonical is null || !PcvrProviderPaths.ValidPackageName(canonical)
+                        || string.IsNullOrWhiteSpace(launchFile))
                     {
                         continue;
                     }
@@ -89,35 +102,45 @@ public sealed class MetaLibraryService
                         continue;
                     }
 
-                    var appId = rootElement.TryGetProperty("appId", out var id) ? id.GetString() : null;
+                    var appId = rootElement.TryGetProperty("appId", out var id) ? id.ValueKind switch
+                    {
+                        JsonValueKind.String => id.GetString(),
+                        JsonValueKind.Number => id.GetRawText(),
+                        _ => null
+                    } : null;
+                    if (!PcvrLaunchProviders.IsMetaAppId(appId))
+                        appId = null;
                     var thirdParty = rootElement.TryGetProperty("thirdParty", out var third) && third.ValueKind is JsonValueKind.True;
-                    var process = System.IO.Path.GetFileNameWithoutExtension(launchFile) ?? string.Empty;
-                    var installPath = System.IO.Path.Combine(root, "Software", canonical);
+                    var packagePath = Path.Combine(root, "Software", canonical);
+                    var installPath = Directory.Exists(packagePath) ? packagePath : null;
+                    var executable = PcvrProviderPaths.ExistingExecutable(installPath, launchFile, relativeOnly: true);
+                    var process = executable is null ? string.Empty : Path.GetFileNameWithoutExtension(executable);
+                    var relativeExecutable = executable is null ? null : Path.GetRelativePath(packagePath, executable);
                     var display = rootElement.TryGetProperty("displayName", out var displayName)
                                   && !string.IsNullOrWhiteSpace(displayName.GetString())
                         ? displayName.GetString()!
                         : HumanizeCanonicalName(canonical);
-                    var artwork = _artwork.FindMetaLocal(canonical, storeAssets)
-                                  ?? _artwork.FindExeIcon(
-                                      Directory.Exists(installPath) ? installPath : null,
-                                      launchFile,
-                                      $"meta_{appId ?? canonical}");
+                    var artwork = includeArtwork ? _artwork.FindMetaLocal(canonical, storeAssets)
+                        ?? _artwork.FindExeIcon(installPath, relativeExecutable, $"meta_{appId ?? canonical}") : null;
 
                     var game = new LibraryGame
                     {
                         Name = display,
                         Platform = GamePlatform.Meta,
                         AppId = appId,
-                        InstallPath = Directory.Exists(installPath) ? installPath : null,
-                        LaunchFile = System.IO.Path.GetFileName(launchFile),
+                        InstallPath = installPath,
+                        LaunchFile = relativeExecutable,
                         ProcessName = process,
                         IsThirdParty = thirdParty,
                         CanonicalName = canonical,
-                        ArtworkPath = artwork
+                        ArtworkPath = artwork,
+                        ProviderManifestPath = file,
+                        ProviderExecutablePath = executable
                     };
 
-                    var key = appId ?? canonical;
-                    games[key] = game;
+                    var key = PcvrLaunchProviders.Key(game)!;
+                    if (!games.TryGetValue(key, out var existing) || existing.InstallPath is null)
+                        games[key] = game;
                 }
                 catch
                 {
@@ -131,14 +154,16 @@ public sealed class MetaLibraryService
             .ToList();
     }
 
-    public IReadOnlyList<string> GetStoreAssetRoots()
+    public IReadOnlyList<string> GetStoreAssetRoots() => GetStoreAssetRoots(GetLibraryRoots());
+
+    private static IReadOnlyList<string> GetStoreAssetRoots(IReadOnlyList<string> libraries)
     {
         var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            @"C:\Program Files\Oculus\CoreData\Software\StoreAssets"
+            Path.Combine(DefaultRoot, "CoreData", "Software", "StoreAssets")
         };
 
-        foreach (var library in GetLibraryRoots())
+        foreach (var library in libraries)
         {
             roots.Add(System.IO.Path.Combine(library, "Software", "StoreAssets"));
             roots.Add(System.IO.Path.Combine(library, "CoreData", "Software", "StoreAssets"));

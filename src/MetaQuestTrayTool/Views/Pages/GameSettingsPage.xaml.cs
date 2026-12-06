@@ -152,6 +152,9 @@ public partial class GameSettingsPage : System.Windows.Controls.UserControl, ISh
         window.Show();
     }
 
+    private void Library_Click(object sender, RoutedEventArgs e) =>
+        new LibraryPickerWindow { Owner = Window.GetWindow(this) }.ShowDialog();
+
     private void GlobalDefaults_Click(object sender, RoutedEventArgs e)
     {
         var window = new GlobalDefaultsWindow { Owner = Window.GetWindow(this) };

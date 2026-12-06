@@ -14,6 +14,13 @@ internal sealed class DashboardPipePump : IDisposable
     private readonly Queue<string> _frames = new();
     private readonly Task _worker;
     private DashboardDemand _demand;
+    private DashboardLibraryQuery? _libraryQuery;
+    private DashboardLibraryCommand? _libraryCommand;
+    private bool _librarySending;
+    private string? _libraryFeedback;
+    private long _demandVersion;
+    private DashboardSteamScene? _scene;
+    private DashboardSteamSceneState _sceneState;
     private DashboardSnapshot? _latest;
     private Guid? _cancelBenchmark;
     private long _sequence;
@@ -37,16 +44,55 @@ internal sealed class DashboardPipePump : IDisposable
 
     public DashboardSnapshot? Latest => Volatile.Read(ref _latest);
 
-    public void SetDemand(DashboardDemand demand)
+    public void SetDemand(DashboardDemand demand, DashboardLibraryQuery? libraryQuery = null)
     {
         lock (_gate)
         {
-            if (_demand == demand)
+            libraryQuery = demand == DashboardDemand.Library ? libraryQuery ?? new() : null;
+            if (_demand == demand && _libraryQuery == libraryQuery)
                 return;
             _demand = demand;
+            _libraryQuery = libraryQuery;
+            _demandVersion++;
+            _libraryCommand = null;
+            _libraryFeedback = null;
+            if (Latest is { Library: not null } latest)
+                Volatile.Write(ref _latest, latest with { Library = null });
             if (demand != DashboardDemand.QuickSettings)
                 _cancelBenchmark = null;
             Signal();
+        }
+    }
+
+    public void SetScene(DashboardSteamScene? scene, DashboardSteamSceneState state)
+    {
+        lock (_gate)
+        {
+            _scene = scene;
+            _sceneState = state;
+        }
+    }
+
+    public bool QueueLibraryCommand(DashboardLibraryCommand command)
+    {
+        lock (_gate)
+        {
+            if (_demand != DashboardDemand.Library || Latest?.Library?.Query != _libraryQuery ||
+                _libraryCommand is not null || _librarySending)
+                return false;
+            _libraryCommand = command;
+            Signal();
+            return true;
+        }
+    }
+
+    public string? TakeLibraryFeedback()
+    {
+        lock (_gate)
+        {
+            var feedback = _libraryFeedback;
+            _libraryFeedback = null;
+            return feedback;
         }
     }
 
@@ -110,9 +156,11 @@ internal sealed class DashboardPipePump : IDisposable
     {
         var token = _stop.Token;
         var backoff = new OverlayPipeBackoff();
-        DashboardDemand? previous = null;
+        long previousVersion = -1;
         var nextStatus = 0L;
         OverlayPipeOutcome? lastProblem = null;
+        string? lastStatusReply = null;
+        DashboardSnapshot? lastStatusSnapshot = null;
 
         OverlayPipeResult Send(string command)
         {
@@ -136,43 +184,71 @@ internal sealed class DashboardPipePump : IDisposable
             {
                 if (!backoff.MayTry)
                 {
-                    previous = null;
+                    previousVersion = -1;
                     await _wake.WaitAsync(backoff.RetryIn, token).ConfigureAwait(false);
                     continue;
                 }
 
                 DashboardDemand demand;
+                DashboardLibraryQuery? query;
+                DashboardSteamScene? scene;
+                DashboardSteamSceneState sceneState;
+                long version;
                 lock (_gate)
+                {
                     demand = _demand;
+                    query = _libraryQuery;
+                    scene = _scene;
+                    sceneState = _sceneState;
+                    version = _demandVersion;
+                }
 
                 var now = Environment.TickCount64;
-                if (demand != previous || now >= nextStatus)
+                if (version != previousVersion || now >= nextStatus)
                 {
-                    var reply = Send(DashboardWire.WriteRequest(demand));
-                    var snapshot = reply.Outcome == OverlayPipeOutcome.Ok ? DashboardWire.ReadReply(reply.Reply) : null;
+                    var request = query is not null ? DashboardWire.WriteLibraryRequest(query) : DashboardWire.WriteRequest(demand);
+                    var reply = Send(DashboardWire.WriteStatusScene(request, scene, sceneState));
+                    if (reply.Outcome != OverlayPipeOutcome.Ok)
+                    {
+                        lastStatusReply = null;
+                        lastStatusSnapshot = null;
+                    }
+                    else if (reply.Reply != lastStatusReply)
+                    {
+                        lastStatusReply = reply.Reply;
+                        lastStatusSnapshot = DashboardWire.ReadReply(reply.Reply);
+                    }
                     lock (_gate)
                     {
-                        if (_demand == demand)
-                            Volatile.Write(ref _latest, snapshot);
-                        if (snapshot?.CaptureDesktopFrames != true)
+                        if (_demandVersion == version)
+                            Volatile.Write(ref _latest, lastStatusSnapshot);
+                        if (lastStatusSnapshot?.CaptureDesktopFrames != true)
                             _frames.Clear();
                     }
 
-                    previous = demand;
+                    previousVersion = version;
                     nextStatus = Environment.TickCount64 + (demand == DashboardDemand.Hidden ? 2000 : 1000);
                     continue;
                 }
 
                 string? command = null;
+                DashboardLibraryCommand? libraryCommand = null;
                 lock (_gate)
                 {
-                    if (_demand == demand)
+                    if (_demandVersion == version)
                     {
                         if (_cancelBenchmark is { } run)
                         {
                             _cancelBenchmark = null;
                             if (Latest?.BenchmarkId == run)
                                 command = DashboardWire.WriteBenchmarkCancellation(run);
+                        }
+                        else if (_libraryCommand is not null)
+                        {
+                            libraryCommand = _libraryCommand;
+                            _libraryCommand = null;
+                            _librarySending = true;
+                            command = DashboardWire.WriteLibraryCommand(libraryCommand);
                         }
                         else if (_frames.TryDequeue(out var frame))
                         {
@@ -182,7 +258,19 @@ internal sealed class DashboardPipePump : IDisposable
                 }
 
                 if (command is not null)
-                    Send(command);
+                {
+                    var result = Send(command);
+                    if (libraryCommand is not null)
+                    {
+                        lock (_gate)
+                        {
+                            _librarySending = false;
+                            if (_demandVersion == version && libraryCommand.Operation != DashboardLibraryOperation.SelectGame)
+                                _libraryFeedback = LibraryFeedback(libraryCommand.Operation, result);
+                        }
+                        nextStatus = Environment.TickCount64;
+                    }
+                }
                 else
                     await _wake.WaitAsync(TimeSpan.FromMilliseconds(nextStatus - now), token).ConfigureAwait(false);
             }
@@ -190,5 +278,21 @@ internal sealed class DashboardPipePump : IDisposable
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
         }
+    }
+
+    private static string LibraryFeedback(DashboardLibraryOperation operation, OverlayPipeResult result)
+    {
+        if (result.Outcome != OverlayPipeOutcome.Ok)
+            return "Tray connection lost. Check the game status before retrying.";
+        if (result.Reply != "OK dashboard library action accepted")
+            return "This action is unavailable. Check the game status.";
+        return operation switch
+        {
+            DashboardLibraryOperation.Launch or DashboardLibraryOperation.LaunchWithProfile or
+                DashboardLibraryOperation.LaunchWithoutProfile => "Launch requested",
+            DashboardLibraryOperation.CancelLaunch => "Cancellation requested",
+            DashboardLibraryOperation.SetFavorite or DashboardLibraryOperation.ClearFavorite => "Favorite updated",
+            _ => "Profile association updated"
+        };
     }
 }

@@ -18,6 +18,8 @@ public sealed class ProcessWatcherService : IDisposable
     private bool _awaitingLaunchProcess;
     private DateTime _armedAwaitingProcessUtc;
     private int _pollGate;
+    private int _wakeQueued;
+    private bool _disposed;
     private static readonly TimeSpan LaunchProcessGrace = TimeSpan.FromSeconds(90);
 
     public ProcessWatcherService(App app)
@@ -48,28 +50,12 @@ public sealed class ProcessWatcherService : IDisposable
 
     public void Start()
     {
-        if (!_app.Settings.Current.AutoApplyProfiles)
-        {
-            Stop();
-            return;
-        }
-
-        if (!_timer.IsEnabled)
-        {
-            _timer.Start();
-            _app.Log.Info("Profile watcher started.");
-        }
-
         ApplyCadence();
     }
 
     public void Stop()
     {
-        if (_timer.IsEnabled)
-        {
-            _timer.Stop();
-            _app.Log.Info("Profile watcher stopped.");
-        }
+        ApplyCadence();
     }
 
     /// <summary>
@@ -164,11 +150,27 @@ public sealed class ProcessWatcherService : IDisposable
         return summary;
     }
 
-    public void Dispose() => _timer.Stop();
+    internal void Wake()
+    {
+        if (Interlocked.Exchange(ref _wakeQueued, 1) != 0)
+            return;
+        _app.Dispatcher.BeginInvoke(() =>
+        {
+            Interlocked.Exchange(ref _wakeQueued, 0);
+            ApplyCadence();
+            BeginPoll();
+        });
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _timer.Stop();
+    }
 
     private void BeginPoll()
     {
-        if (Interlocked.Exchange(ref _pollGate, 1) != 0)
+        if (_disposed || Interlocked.Exchange(ref _pollGate, 1) != 0)
         {
             return;
         }
@@ -194,25 +196,35 @@ public sealed class ProcessWatcherService : IDisposable
 
     private void ApplyCadence()
     {
-        if (!_app.Settings.Current.AutoApplyProfiles)
+        if (_disposed)
+            return;
+        var library = _app.GameSessions;
+        if (!_app.Settings.Current.AutoApplyProfiles && !library.ShouldObserve && _activeProcess is null)
         {
-            IdleCadence.Set(_timer, IdleCadence.HeavyIdle);
+            _timer.Stop();
             return;
         }
-
-        IdleCadence.Set(_timer, _activeProcess is not null ? IdleCadence.Active : IdleCadence.HeavyIdle);
+        IdleCadence.Set(_timer, _activeProcess is not null || library.Active || library.HasPendingRecovery
+            ? IdleCadence.Active : IdleCadence.HeavyIdle);
+        _timer.Start();
     }
 
     private void Poll()
     {
-        if (!_app.Settings.Current.AutoApplyProfiles)
+        var library = _app.GameSessions;
+        var legacyEnabled = _app.Settings.Current.AutoApplyProfiles;
+        var legacyActive = _activeProcess is not null;
+        var sharedNames = library.ShouldObserve
+            ? library.Poll(legacyActive || legacyEnabled && !library.Active, legacyActive)
+            : null;
+        if ((!legacyEnabled && !legacyActive) || (library.Active || library.HasPendingRecovery) && !legacyActive)
         {
             return;
         }
 
         if (_activeProcess is not null)
         {
-            if (IsProcessRunning(_activeProcess))
+            if (sharedNames?.Contains(_activeProcess) ?? IsProcessRunning(_activeProcess))
             {
                 _awaitingLaunchProcess = false;
                 return;
@@ -238,7 +250,7 @@ public sealed class ProcessWatcherService : IDisposable
         HashSet<string> running;
         try
         {
-            running = Process.GetProcesses()
+            running = sharedNames ?? Process.GetProcesses()
                 .Select(process =>
                 {
                     try
@@ -259,6 +271,8 @@ public sealed class ProcessWatcherService : IDisposable
 
         foreach (var profile in profiles)
         {
+            if (!library.ShouldUseLegacyProfile(profile))
+                continue;
             var processName = ProfileService.NormalizeProcessName(profile.ProcessName);
             if (processName.Length == 0 || !running.Contains(processName))
             {
@@ -275,7 +289,11 @@ public sealed class ProcessWatcherService : IDisposable
                 return;
             }
 
-            _app.Dispatcher.Invoke(() => ApplyProfile(profile, processName));
+            _app.Dispatcher.Invoke(() =>
+            {
+                if (!_disposed && !library.Active && !library.HasPendingRecovery && _app.Settings.Current.AutoApplyProfiles)
+                    ApplyProfile(profile, processName);
+            });
             return;
         }
     }
@@ -325,7 +343,7 @@ public sealed class ProcessWatcherService : IDisposable
         _activeProfileName = profile.Name;
         if (result.Status != ProfileApplyStatus.Failed)
             TrySetPriority(processName, profile.CpuPriority);
-        _app.Log.Info($"Detected {processName}.exe — profile '{profile.Name}': {result.Summary}");
+        _app.Log.Info($"Detected {processName}.exe â€” profile '{profile.Name}': {result.Summary}");
         Notify(result.Title, $"{profile.Name}: {result.Summary}\nGlobal defaults will return when you close the game.");
         _app.HeadsetAnnouncer.AnnounceProfileResult(profile.Name, result);
         ApplyCadence();

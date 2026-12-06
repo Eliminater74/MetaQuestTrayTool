@@ -8,7 +8,7 @@
     <StackPanel>
       <TextBlock Text="Game Settings" Style="{StaticResource PageTitleStyle}"/>
       <TextBlock Style="{StaticResource PageHintStyle}"
-                 Text="SS / ASW / FOV need Quest Link or Air Link (Meta on the PC). They do nothing if you started the Steam Link app — that streamer skips them on purpose. Want SteamVR games with those tweaks? Use Link + PreventDashLaunch (Service &amp; Startup), not the Steam Link app. Headset CPU/GPU is a separate ADB path and works on either pipe. Global defaults apply live; turn on Auto-apply profiles for per-game overrides."/>
+                 Text="SS, ASW and FOV are available through Quest Link or Air Link. Headset CPU/GPU uses ADB. Configure storefront launch profiles in the Game Library and automatic custom process profiles below."/>
       <TextBlock x:Name="SessionBanner" Margin="0,0,0,12" TextWrapping="Wrap" Visibility="Collapsed"
                  Foreground="{DynamicResource AppAccentBrush}" FontWeight="SemiBold"/>
 
@@ -28,7 +28,8 @@
 
       <TextBlock Text="Profiles" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,6"/>
       <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-        <Button Content="View &amp; Edit" Style="{StaticResource AccentButtonStyle}" Click="Profiles_Click"
+        <Button Content="Game library" Style="{StaticResource AccentButtonStyle}" Click="Library_Click"/>
+        <Button Content="View &amp; edit profiles" Style="{StaticResource GhostButtonStyle}" Click="Profiles_Click"
                 ToolTip="Open personal game profiles that override these globals while a matching process runs."/>
         <Button Content="Global defaults" Style="{StaticResource GhostButtonStyle}" Click="GlobalDefaults_Click"
                 ToolTip="Open the focused editor for SS / ASW / FOV and custom CLI / ADB defaults."/>
@@ -136,8 +137,8 @@
                 ToolTip="Launch Meta’s Oculus Debug Tool GUI (OculusDebugTool.exe). Same shortcut as classic OTT. Connect Link first; close/reopen if values look stale."/>
         <CheckBox x:Name="ApplyOnStartBox" Content="Apply on tool start" VerticalAlignment="Center" Margin="8,0,8,8"
                   ToolTip="When the tray starts, apply global defaults if no personal profile is active."/>
-        <CheckBox x:Name="AutoApplyBox" Content="Auto-apply profiles" VerticalAlignment="Center" Margin="8,0,0,8"
-                  ToolTip="When a matching game process starts, apply its personal profile; restore globals when it exits."/>
+        <CheckBox x:Name="AutoApplyBox" Content="Auto-apply custom process profiles" VerticalAlignment="Center" Margin="8,0,0,8"
+                  ToolTip="Apply a custom profile when its matching process starts and restore global defaults on exit. Storefront games use their Game Library association."/>
       </WrapPanel>
 
       <TextBlock x:Name="StatusText" Margin="0,16,0,0" Foreground="{DynamicResource AppMutedBrush}" TextWrapping="Wrap"/>

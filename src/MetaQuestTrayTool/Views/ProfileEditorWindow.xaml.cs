@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
@@ -99,7 +100,50 @@ public partial class ProfileEditorWindow : Window
         NumericControlSelection.Select(EncodeWidthBox, profile.Link.EncodeResolutionWidth);
         NumericControlSelection.Select(OpenXrBox, profile.OpenXrRuntime);
         PriorityBox.SelectedItem = Priorities.Contains(profile.CpuPriority) ? profile.CpuPriority : "Normal";
+        PopulateGamePowerPlans([]);
+        GamePowerPlanBox.IsEnabled = false;
+        Loaded += LoadGamePowerPlans;
         LoadPresets(profile.ProcessName);
+    }
+
+    private async void LoadGamePowerPlans(object sender, RoutedEventArgs e)
+    {
+        Loaded -= LoadGamePowerPlans;
+        var power = App.Instance.Power;
+        try
+        {
+            var plans = await Task.Run(power.ListPlans);
+            if (!IsLoaded)
+                return;
+
+            PopulateGamePowerPlans(plans);
+            GamePowerPlanHint.Text = plans.Count > 0
+                ? "The PCVR Game Library can apply this plan before launch and restore the active plan from before the game."
+                : "Windows did not report any power plans.";
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or TimeoutException or System.IO.IOException)
+        {
+            if (IsLoaded)
+                GamePowerPlanHint.Text = "Windows power plans could not be loaded.";
+        }
+        finally
+        {
+            if (IsLoaded)
+                GamePowerPlanBox.IsEnabled = true;
+        }
+    }
+
+    private void PopulateGamePowerPlans(IReadOnlyList<PowerPlanInfo> plans)
+    {
+        GamePowerPlanBox.Items.Clear();
+        GamePowerPlanBox.Items.Add(new ComboBoxItem { Content = "Keep current Windows power plan" });
+        foreach (var plan in plans)
+            GamePowerPlanBox.Items.Add(new ComboBoxItem { Content = plan.ToString(), Tag = plan.Guid });
+
+        if (Profile.PowerPlanGuid is Guid saved && !plans.Any(plan => plan.Guid == saved))
+            GamePowerPlanBox.Items.Add(new ComboBoxItem { Content = $"Saved plan ({saved:D})", Tag = saved });
+
+        NumericControlSelection.Select(GamePowerPlanBox, Profile.PowerPlanGuid);
     }
 
     private void LoadPresets(string? processName)
@@ -183,7 +227,7 @@ public partial class ProfileEditorWindow : Window
 
     private void BrowseLibrary_Click(object sender, RoutedEventArgs e)
     {
-        var picker = new LibraryPickerWindow
+        var picker = new LibraryPickerWindow(chooseGame: true)
         {
             Owner = this
         };
@@ -301,6 +345,9 @@ public partial class ProfileEditorWindow : Window
             ? openXr
             : OpenXrRuntimeKind.Inherit;
         Profile.CpuPriority = PriorityBox.SelectedItem as string ?? "Normal";
+        Profile.PowerPlanGuid = GamePowerPlanBox.SelectedItem is ComboBoxItem { Tag: Guid selectedPlan }
+            ? selectedPlan
+            : null;
         Profile.Comments = string.IsNullOrWhiteSpace(CommentsBox.Text) ? null : CommentsBox.Text.Trim();
         Profile.CustomCommands.SetCliFromText(CliCommandsBox.Text);
         Profile.CustomCommands.SetAdbFromText(AdbCommandsBox.Text);

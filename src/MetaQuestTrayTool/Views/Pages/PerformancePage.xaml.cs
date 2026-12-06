@@ -349,7 +349,9 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
                     if (ReferenceEquals(_overlay, server) && _benchmark is { } benchmark && benchmark.Id == run)
                         benchmark.Cancel();
                 });
-            });
+            }, library: app.GameSessions.ReadDashboardLibrary,
+            libraryCommand: app.GameSessions.HandleDashboardLibrary,
+            observeSteamScene: app.GameSessions.ObserveSteamScene);
         var companion = OverlayProcessHost.TryStart(server.Token, () =>
         {
             telemetry.Dispose();
@@ -423,6 +425,7 @@ public partial class PerformancePage : System.Windows.Controls.UserControl, IShe
             server.Dispose();
             ReleaseIdleFrameStore();
         }
+        App.Instance.GameSessions.ObserveSteamScene(null, DashboardSteamSceneState.Offline);
 
         _framesTimer.Stop();
         OverlayButton.Content = "Start PureFusion VR";

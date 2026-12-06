@@ -13,16 +13,20 @@ public sealed class SteamLibraryService
     private static readonly Regex AppIdRegex = new("\"appid\"\\s*\"(\\d+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex NameRegex = new("\"name\"\\s*\"([^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex InstallDirRegex = new("\"installdir\"\\s*\"([^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex StateFlagsRegex = new("\"StateFlags\"\\s*\"([0-9]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     public string? DetectSteamRoot()
     {
-        using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam"))
+        try
         {
-            if (key?.GetValue("SteamPath") is string steamPath && Directory.Exists(steamPath))
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam");
+            if (PcvrProviderPaths.LocalPath(key?.GetValue("SteamPath") as string) is { } steamPath
+                && Directory.Exists(steamPath))
             {
-                return steamPath.Replace('/', '\\');
+                return steamPath;
             }
         }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { }
 
         foreach (var path in new[]
                  {
@@ -39,68 +43,72 @@ public sealed class SteamLibraryService
         return null;
     }
 
-    public IReadOnlyList<LibraryGame> GetInstalledGames()
+    public IReadOnlyList<LibraryGame> GetInstalledGames(bool includeArtwork = true)
     {
         var root = DetectSteamRoot();
-        if (root is null)
-        {
-            return [];
-        }
+        return root is null ? [] : GetInstalledGames(root, includeArtwork);
+    }
 
+    internal IReadOnlyList<LibraryGame> GetInstalledGames(string root, bool includeArtwork)
+    {
         var libraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { root };
-        var libraryFolders = System.IO.Path.Combine(root, "steamapps", "libraryfolders.vdf");
+        var libraryFolders = Path.Combine(root, "steamapps", "libraryfolders.vdf");
         if (File.Exists(libraryFolders))
         {
-            foreach (Match match in PathRegex.Matches(File.ReadAllText(libraryFolders)))
+            try
             {
-                var folder = match.Groups[1].Value.Replace(@"\\", @"\").Replace('/', '\\');
-                if (Directory.Exists(folder))
+                foreach (Match match in PathRegex.Matches(File.ReadAllText(libraryFolders)))
                 {
-                    libraries.Add(folder);
+                    var folder = PcvrProviderPaths.LocalPath(match.Groups[1].Value.Replace(@"\\", @"\"));
+                    if (folder is not null && Directory.Exists(folder))
+                        libraries.Add(folder);
                 }
             }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
+        var vrEntries = SteamVrLibraryManifest.Read(root);
         var games = new List<LibraryGame>();
         foreach (var library in libraries)
         {
-            var steamApps = System.IO.Path.Combine(library, "steamapps");
+            var steamApps = Path.Combine(library, "steamapps");
             if (!Directory.Exists(steamApps))
             {
                 continue;
             }
 
-            foreach (var manifest in Directory.GetFiles(steamApps, "appmanifest_*.acf"))
+            string[] manifests;
+            try { manifests = Directory.GetFiles(steamApps, "appmanifest_*.acf"); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var manifest in manifests)
             {
                 try
                 {
-                    var content = File.ReadAllText(manifest);
-                    var appId = AppIdRegex.Match(content);
-                    var name = NameRegex.Match(content);
-                    var installDir = InstallDirRegex.Match(content);
-                    if (!appId.Success || !name.Success || !installDir.Success)
-                    {
+                    if (ReadAppManifest(manifest) is not { } app)
                         continue;
-                    }
 
-                    var installPath = System.IO.Path.Combine(steamApps, "common", installDir.Groups[1].Value);
-                    var process = GuessProcessName(installPath);
-                    var id = appId.Groups[1].Value;
-                    var artwork = _artwork.FindSteamLocal(root, id)
-                                  ?? _artwork.FindExeIcon(
-                                      Directory.Exists(installPath) ? installPath : null,
-                                      process is null ? null : process + ".exe",
-                                      $"steam_{id}");
+                    var installPath = Directory.Exists(app.InstallPath) ? app.InstallPath : null;
+                    var vrEntry = vrEntries.GetValueOrDefault(app.Id);
+                    var executable = PcvrProviderPaths.ExistingExecutable(installPath, vrEntry?.Executable);
+                    var process = executable is not null ? Path.GetFileNameWithoutExtension(executable)
+                        : includeArtwork ? GuessProcessName(app.InstallPath) : null;
+                    var launchFile = executable is not null ? Path.GetRelativePath(app.InstallPath, executable)
+                        : process is null ? null : process + ".exe";
+                    var artwork = includeArtwork ? _artwork.FindSteamLocal(root, app.Id)
+                        ?? _artwork.FindExeIcon(installPath, launchFile, $"steam_{app.Id}") : null;
                     games.Add(new LibraryGame
                     {
-                        Name = name.Groups[1].Value,
+                        Name = app.Name,
                         Platform = GamePlatform.Steam,
-                        AppId = id,
-                        InstallPath = Directory.Exists(installPath) ? installPath : null,
-                        LaunchFile = process is null ? null : process + ".exe",
+                        AppId = app.Id,
+                        InstallPath = installPath,
+                        LaunchFile = launchFile,
                         ProcessName = process ?? string.Empty,
                         ArtworkPath = artwork,
-                        ArtworkUrl = artwork is null ? _artwork.SteamCdnUrl(id) : null
+                        ArtworkUrl = includeArtwork && artwork is null ? _artwork.SteamCdnUrl(app.Id) : null,
+                        ProviderManifestPath = manifest,
+                        ProviderExecutablePath = executable,
+                        SteamVrMode = vrEntry?.Mode
                     });
                 }
                 catch
@@ -112,10 +120,41 @@ public sealed class SteamLibraryService
 
         return games
             .GroupBy(game => game.AppId ?? game.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
+            .Select(group => group.FirstOrDefault(game => game.InstallPath is not null) ?? group.First())
             .OrderBy(game => game.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    internal static bool IsStillInstalled(LibraryGame game) => game.ProviderManifestPath is { } manifest
+        && ReadAppManifest(manifest) is { FullyInstalled: true } app
+        && app.Id.Equals(game.AppId, StringComparison.Ordinal)
+        && app.InstallPath.Equals(game.InstallPath, StringComparison.OrdinalIgnoreCase)
+        && Directory.Exists(app.InstallPath);
+
+    private static AppManifest? ReadAppManifest(string path)
+    {
+        try
+        {
+            using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (stream.Length > 1024 * 1024)
+                return null;
+
+            using var reader = new StreamReader(stream);
+            var content = reader.ReadToEnd();
+            var appId = AppIdRegex.Match(content).Groups[1].Value;
+            var name = NameRegex.Match(content).Groups[1].Value;
+            var folder = InstallDirRegex.Match(content).Groups[1].Value;
+            var state = StateFlagsRegex.Match(content).Groups[1].Value;
+            return PcvrLaunchProviders.IsSteamAppId(appId) && !string.IsNullOrWhiteSpace(name)
+                && PcvrProviderPaths.ValidSegment(folder)
+                && Path.GetFileName(path).Equals($"appmanifest_{appId}.acf", StringComparison.OrdinalIgnoreCase)
+                ? new(appId, name, Path.Combine(Path.GetDirectoryName(path)!, "common", folder), state == "4")
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private sealed record AppManifest(string Id, string Name, string InstallPath, bool FullyInstalled);
 
     private static string? GuessProcessName(string installPath)
     {

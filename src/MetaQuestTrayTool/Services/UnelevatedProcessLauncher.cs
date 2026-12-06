@@ -48,6 +48,25 @@ public static class UnelevatedProcessLauncher
         out string detail) =>
         TryStart(fileName, arguments, workingDirectory, dropElevation, hideWindow: false, allowExplorerFallback: true, out detail);
 
+    /// <summary>Starts a validated executable in the current Windows user's unelevated context.</summary>
+    internal static bool TryStartStrictlyUnelevated(string fileName, string arguments, string workingDirectory, out string detail)
+    {
+        using var current = Process.GetCurrentProcess();
+        using var identity = WindowsIdentity.GetCurrent();
+        if (identity.User is not { } user || !TryIsProcessElevated(current, out var elevated, user))
+        {
+            detail = "Could not verify the tray's Windows token.";
+            return false;
+        }
+
+        return elevated
+            ? TryStartWithShellToken(fileName, arguments, workingDirectory, hideWindow: false, out detail, requiredUser: user)
+            : TryStartDirect(fileName, arguments, workingDirectory, out detail, useShellExecute: false);
+    }
+
+    internal static bool IsVerifiedUnelevated(Process process, SecurityIdentifier user) =>
+        TryIsProcessElevated(process, out var elevated, user) && !elevated;
+
     /// <summary>
     /// SEC-013: start this app again on the shell's (unelevated) token, with a normal window state and its arguments.
     /// Never via explorer.exe, which cannot pass arguments and would start a plain second copy.
@@ -309,7 +328,7 @@ public static class UnelevatedProcessLauncher
         return false;
     }
 
-    private static bool TryIsProcessElevated(Process process, out bool elevated)
+    private static bool TryIsProcessElevated(Process process, out bool elevated, SecurityIdentifier? requiredUser = null)
     {
         elevated = false;
         var handle = OpenProcess(ProcessQueryLimitedInformation, false, (uint)process.Id);
@@ -327,19 +346,7 @@ public static class UnelevatedProcessLauncher
 
             try
             {
-                var elevation = new TokenElevation();
-                if (!GetTokenInformation(
-                        token,
-                        TokenElevationType,
-                        ref elevation,
-                        Marshal.SizeOf<TokenElevation>(),
-                        out _))
-                {
-                    return false;
-                }
-
-                elevated = elevation.TokenIsElevated != 0;
-                return true;
+                return (requiredUser is null || IsTokenForUser(token, requiredUser)) && TryReadElevation(token, out elevated);
             }
             finally
             {
@@ -352,25 +359,40 @@ public static class UnelevatedProcessLauncher
         }
     }
 
+    private static bool IsTokenForUser(IntPtr token, SecurityIdentifier requiredUser)
+    {
+        using var identity = new WindowsIdentity(token);
+        return identity.User is { } user && requiredUser.Equals(user);
+    }
+
+    private static bool TryReadElevation(IntPtr token, out bool elevated)
+    {
+        var elevation = new TokenElevation();
+        var verified = GetTokenInformation(token, TokenElevationType, ref elevation, Marshal.SizeOf<TokenElevation>(), out _);
+        elevated = elevation.TokenIsElevated != 0;
+        return verified;
+    }
+
     private static bool TryStartDirect(
         string fileName,
         string? arguments,
         string? workingDirectory,
-        out string detail)
+        out string detail,
+        bool useShellExecute = true)
     {
         try
         {
-            Process.Start(new ProcessStartInfo
+            using var process = Process.Start(new ProcessStartInfo
             {
                 FileName = fileName,
                 Arguments = arguments ?? string.Empty,
                 WorkingDirectory = string.IsNullOrWhiteSpace(workingDirectory)
                     ? Environment.CurrentDirectory
                     : workingDirectory,
-                UseShellExecute = true
+                UseShellExecute = useShellExecute
             });
-            detail = "started";
-            return true;
+            detail = !useShellExecute && process is null ? "No child process was created." : "started";
+            return useShellExecute || process is not null;
         }
         catch (Exception ex)
         {
@@ -410,7 +432,8 @@ public static class UnelevatedProcessLauncher
         string? arguments,
         string? workingDirectory,
         bool hideWindow,
-        out string detail)
+        out string detail,
+        SecurityIdentifier? requiredUser = null)
     {
         var shell = GetShellWindow();
         if (shell == IntPtr.Zero)
@@ -435,7 +458,7 @@ public static class UnelevatedProcessLauncher
 
         try
         {
-            if (!OpenProcessToken(process, TokenDuplicate, out var token))
+            if (!OpenProcessToken(process, TokenDuplicate | (requiredUser is null ? 0 : TokenQuery), out var token))
             {
                 detail = Win32("OpenProcessToken(Explorer)");
                 return false;
@@ -443,6 +466,13 @@ public static class UnelevatedProcessLauncher
 
             try
             {
+                if (requiredUser is not null && (!IsTokenForUser(token, requiredUser)
+                    || !TryReadElevation(token, out var elevated) || elevated))
+                {
+                    detail = "The Explorer shell has no verified unelevated token for the current user.";
+                    return false;
+                }
+
                 if (!DuplicateTokenEx(
                         token,
                         TokenAssignPrimary | TokenDuplicate | TokenQuery | TokenAdjustDefault | TokenAdjustSessionId,
