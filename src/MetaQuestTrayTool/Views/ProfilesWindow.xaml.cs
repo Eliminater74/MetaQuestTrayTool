@@ -34,6 +34,18 @@ public partial class ProfilesWindow : Window
             return;
         }
 
+        if (AddOrEditLibraryProfile(this, game))
+        {
+            Reload();
+        }
+    }
+
+    /// <summary>
+    /// Creates a personal profile for a library game (or opens the existing one) in the profile editor. Shared by the
+    /// profile list's "Add from library" and the Steam &amp; Meta library's "Add selected". Returns true when profiles changed.
+    /// </summary>
+    internal static bool AddOrEditLibraryProfile(Window owner, LibraryGame game)
+    {
         var existing = App.Instance.Profiles.All.FirstOrDefault(profile => profile.Platform == game.Platform
             && (game.AppId is not null && string.Equals(profile.AppId, game.AppId, StringComparison.OrdinalIgnoreCase)
                 || game.Platform == GamePlatform.Meta && game.InstallPath is not null
@@ -42,19 +54,19 @@ public partial class ProfilesWindow : Window
         if (existing is not null)
         {
             var overwrite = System.Windows.MessageBox.Show(
-                this,
-                $"A personal profile for '{existing.ProcessName}' already exists ({existing.Name}). Open it?",
+                owner,
+                $"A personal profile for '{(string.IsNullOrWhiteSpace(existing.ProcessName) ? game.Name : existing.ProcessName)}' already exists ({existing.Name}). Open it?",
                 App.AppName,
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
-            if (overwrite == MessageBoxResult.Yes)
+            if (overwrite != MessageBoxResult.Yes)
             {
-                Edit(existing);
-                App.Instance.Profiles.Save();
-                Reload();
+                return false;
             }
 
-            return;
+            Edit(owner, existing);
+            App.Instance.Profiles.Save();
+            return true;
         }
 
         var profile = new GameProfile
@@ -76,12 +88,14 @@ public partial class ProfilesWindow : Window
             profile.Comments = preset.Description;
         }
 
-        if (Edit(profile) == true)
+        if (Edit(owner, profile) != true)
         {
-            App.Instance.Profiles.Add(profile);
-            App.Instance.Log.Info($"Created personal profile '{profile.Name}' from {game.PlatformLabel}.");
-            Reload();
+            return false;
         }
+
+        App.Instance.Profiles.Add(profile);
+        App.Instance.Log.Info($"Created personal profile '{profile.Name}' from {game.PlatformLabel}.");
+        return true;
     }
 
     private void New_Click(object sender, RoutedEventArgs e)
@@ -198,11 +212,13 @@ public partial class ProfilesWindow : Window
         }
     }
 
-    private bool? Edit(GameProfile profile)
+    private bool? Edit(GameProfile profile) => Edit(this, profile);
+
+    private static bool? Edit(Window owner, GameProfile profile)
     {
         var editor = new ProfileEditorWindow(profile)
         {
-            Owner = this
+            Owner = owner
         };
         return editor.ShowDialog();
     }

@@ -24,6 +24,7 @@ public sealed class LibraryArtworkService
     private static readonly string[] SteamFileNames =
     [
         "header.jpg",
+        "library_header.jpg",
         "library_600x900.jpg",
         "logo.png",
         "icon.jpg"
@@ -198,6 +199,29 @@ public sealed class LibraryArtworkService
             profile.InstallPath,
             null,
             $"{profile.Platform}_{profile.AppId ?? profile.ProcessName}");
+    }
+
+    /// <summary>
+    /// Local cover art for a library row, resolved the way the library scan with artwork always did: Steam's
+    /// librarycache or Meta's StoreAssets first, then the game's executable icon. Never contacts the network.
+    /// </summary>
+    internal string? ResolveLocal(LibraryGame game, string? steamRoot, IEnumerable<string> metaStoreAssetRoots,
+        string? processName = null)
+    {
+        var launchFile = game.LaunchFile
+            ?? (string.IsNullOrWhiteSpace(processName) ? null : processName + ".exe");
+        return game.Platform switch
+        {
+            GamePlatform.Steam when !string.IsNullOrWhiteSpace(game.AppId) =>
+                (string.IsNullOrWhiteSpace(steamRoot) ? null : FindSteamLocal(steamRoot, game.AppId))
+                ?? (File.Exists(CachedSteamPath(game.AppId)) ? CachedSteamPath(game.AppId) : null)
+                ?? FindExeIcon(game.InstallPath, launchFile, $"steam_{game.AppId}"),
+            GamePlatform.Meta when !string.IsNullOrWhiteSpace(game.CanonicalName) =>
+                FindMetaLocal(game.CanonicalName, metaStoreAssetRoots)
+                ?? FindExeIcon(game.InstallPath, launchFile, $"meta_{game.AppId ?? game.CanonicalName}"),
+            GamePlatform.Custom => FindExeIcon(game.InstallPath, launchFile, $"custom_{game.AppId ?? game.ProcessName}"),
+            _ => null
+        };
     }
 
     public async Task PrefetchSteamAsync(

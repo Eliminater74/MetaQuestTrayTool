@@ -427,12 +427,13 @@ internal sealed class PcvrGameLibrary
     {
         _ = RefreshAsync();
         var recent = RecentTimes();
+        var headset = HeadsetEntries(Entries);
         var filtered = query.Filter switch
         {
-            DashboardLibraryFilter.Favorites => Entries.Where(entry => Preference(entry).Favorite),
-            DashboardLibraryFilter.Recent => Entries.Where(entry => recent.ContainsKey(entry.Target.Key))
+            DashboardLibraryFilter.Favorites => headset.Where(entry => Preference(entry).Favorite),
+            DashboardLibraryFilter.Recent => headset.Where(entry => recent.ContainsKey(entry.Target.Key))
                 .OrderByDescending(entry => recent[entry.Target.Key]),
-            _ => Entries.AsEnumerable()
+            _ => headset
         };
         var entries = filtered.ToArray();
         var rows = entries.Skip(query.Page * DashboardWire.LibraryPageSize).Take(DashboardWire.LibraryPageSize).Select(entry =>
@@ -501,6 +502,13 @@ internal sealed class PcvrGameLibrary
             return Reject("The game library action could not be completed. Refresh and retry.");
         }
     }
+
+    /// <summary>
+    /// The in-headset library reads the same inventory as the desktop Steam &amp; Meta library, limited to confirmed VR
+    /// titles and custom entries (GameLibraryPresentation.BelongsInHeadsetLibrary).
+    /// </summary>
+    internal static IEnumerable<PcvrLibraryEntry> HeadsetEntries(IEnumerable<PcvrLibraryEntry> entries) =>
+        entries.Where(entry => GameLibraryPresentation.BelongsInHeadsetLibrary(entry.Game));
 
     public Dictionary<string, DateTimeOffset> RecentTimes() => History.Where(row => row.Started.HasValue)
         .GroupBy(row => row.Key, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Max(row => row.Started!.Value), StringComparer.Ordinal);

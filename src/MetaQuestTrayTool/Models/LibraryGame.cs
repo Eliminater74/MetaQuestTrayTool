@@ -41,6 +41,8 @@ public sealed class LibraryGame : INotifyPropertyChanged
     internal SteamVrMode? SteamVrMode { get; init; }
     internal string? ProviderManifestPath { get; init; }
     internal string? ProviderExecutablePath { get; init; }
+    /// <summary>Steam registered this app with SteamVR as a dashboard overlay (a tool, not a game).</summary>
+    internal bool IsVrOverlay { get; init; }
 
     public string? ArtworkPath
     {

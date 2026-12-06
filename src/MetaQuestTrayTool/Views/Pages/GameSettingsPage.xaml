@@ -28,7 +28,8 @@
 
       <TextBlock Text="Profiles" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,6"/>
       <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
-        <Button Content="Game library" Style="{StaticResource AccentButtonStyle}" Click="Library_Click"/>
+        <Button Content="Steam &amp; Meta library" Style="{StaticResource AccentButtonStyle}" Click="Library_Click"
+                ToolTip="Browse installed Steam and Meta games with cover art, favorites, profile associations and launch."/>
         <Button Content="View &amp; edit profiles" Style="{StaticResource GhostButtonStyle}" Click="Profiles_Click"
                 ToolTip="Open personal game profiles that override these globals while a matching process runs."/>
         <Button Content="Global defaults" Style="{StaticResource GhostButtonStyle}" Click="GlobalDefaults_Click"

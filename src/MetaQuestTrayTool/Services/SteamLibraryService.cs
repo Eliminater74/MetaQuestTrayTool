@@ -11,7 +11,7 @@ public sealed class SteamLibraryService
 
     private static readonly Regex PathRegex = new("\"path\"\\s*\"([^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex AppIdRegex = new("\"appid\"\\s*\"(\\d+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-    private static readonly Regex NameRegex = new("\"name\"\\s*\"([^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex NameRegex = new("\"name\"\\s*\"([^\"]*)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex InstallDirRegex = new("\"installdir\"\\s*\"([^\"]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex StateFlagsRegex = new("\"StateFlags\"\\s*\"([0-9]+)\"", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
@@ -67,7 +67,8 @@ public sealed class SteamLibraryService
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
 
-        var vrEntries = SteamVrLibraryManifest.Read(root);
+        var catalog = SteamVrLibraryManifest.ReadCatalog(root);
+        var vrEntries = catalog.Entries;
         var games = new List<LibraryGame>();
         foreach (var library in libraries)
         {
@@ -84,7 +85,7 @@ public sealed class SteamLibraryService
             {
                 try
                 {
-                    if (ReadAppManifest(manifest) is not { } app)
+                    if (ReadAppManifest(manifest) is not { } app || SteamAppMetadata.IsRuntimeComponent(app.Id))
                         continue;
 
                     var installPath = Directory.Exists(app.InstallPath) ? app.InstallPath : null;
@@ -98,7 +99,7 @@ public sealed class SteamLibraryService
                         ?? _artwork.FindExeIcon(installPath, launchFile, $"steam_{app.Id}") : null;
                     games.Add(new LibraryGame
                     {
-                        Name = app.Name,
+                        Name = SteamAppMetadata.ResolveName(app.Id, app.Name, app.InstallDir, catalog.Names.GetValueOrDefault(app.Id)),
                         Platform = GamePlatform.Steam,
                         AppId = app.Id,
                         InstallPath = installPath,
@@ -108,7 +109,8 @@ public sealed class SteamLibraryService
                         ArtworkUrl = includeArtwork && artwork is null ? _artwork.SteamCdnUrl(app.Id) : null,
                         ProviderManifestPath = manifest,
                         ProviderExecutablePath = executable,
-                        SteamVrMode = vrEntry?.Mode
+                        SteamVrMode = vrEntry?.Mode,
+                        IsVrOverlay = catalog.Overlays.Contains(app.Id)
                     });
                 }
                 catch
@@ -145,46 +147,82 @@ public sealed class SteamLibraryService
             var name = NameRegex.Match(content).Groups[1].Value;
             var folder = InstallDirRegex.Match(content).Groups[1].Value;
             var state = StateFlagsRegex.Match(content).Groups[1].Value;
-            return PcvrLaunchProviders.IsSteamAppId(appId) && !string.IsNullOrWhiteSpace(name)
+            // The name may be empty or Steam's "appid_N" placeholder; SteamAppMetadata.ResolveName replaces it.
+            return PcvrLaunchProviders.IsSteamAppId(appId)
                 && PcvrProviderPaths.ValidSegment(folder)
                 && Path.GetFileName(path).Equals($"appmanifest_{appId}.acf", StringComparison.OrdinalIgnoreCase)
-                ? new(appId, name, Path.Combine(Path.GetDirectoryName(path)!, "common", folder), state == "4")
+                ? new(appId, name, folder, Path.Combine(Path.GetDirectoryName(path)!, "common", folder), state == "4")
                 : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private sealed record AppManifest(string Id, string Name, string InstallPath, bool FullyInstalled);
+    private sealed record AppManifest(string Id, string Name, string InstallDir, string InstallPath, bool FullyInstalled);
 
-    private static string? GuessProcessName(string installPath)
+    /// <summary>
+    /// Best guess at a Steam title's process name, shown beside the storefront in the library list. With
+    /// <paramref name="topDirectoryOnly"/> it reads one folder listing and never walks the installation.
+    /// </summary>
+    /// <summary>Crash reporters, installers and redistributables shipped beside a game's executable.</summary>
+    private static readonly string[] HelperExecutableFragments =
+        ["UnityCrash", "CrashReport", "crashpad", "CrashHandler", "crash_handler", "installscript", "unins0", "vc_redist",
+         "vcredist", "PrereqSetup", "dxsetup", "dxwebsetup", "dotnetfx"];
+
+    internal static bool IsGameExecutableName(string? name) =>
+        !string.IsNullOrWhiteSpace(name)
+        && !HelperExecutableFragments.Any(fragment => name.Contains(fragment, StringComparison.OrdinalIgnoreCase));
+
+    internal const int ProcessSearchDepth = 4;
+    internal const int ProcessSearchDirectories = 256;
+
+    private static readonly EnumerationOptions ProcessSearchOptions = new()
     {
-        if (!Directory.Exists(installPath))
+        IgnoreInaccessible = true,
+        AttributesToSkip = FileAttributes.ReparsePoint
+    };
+
+    /// <summary>
+    /// The original library's process guess ("Steam · process"): the first game executable at the top of the
+    /// installation, otherwise the shallowest one below it (for example bin\win_x64\eurotrucks2.exe). The walk is
+    /// breadth-first, skips junctions and stops after <see cref="ProcessSearchDepth"/> levels or
+    /// <see cref="ProcessSearchDirectories"/> folders, so very large installations are never enumerated in full.
+    /// </summary>
+    internal static string? GuessProcessName(string? installPath)
+    {
+        if (string.IsNullOrWhiteSpace(installPath) || !Directory.Exists(installPath))
         {
             return null;
         }
 
-        try
+        var pending = new Queue<(string Directory, int Depth)>();
+        pending.Enqueue((installPath, 0));
+        for (var visited = 0; pending.Count > 0 && visited < ProcessSearchDirectories; visited++)
         {
-            var exe = Directory.GetFiles(installPath, "*.exe", SearchOption.TopDirectoryOnly)
-                .Select(System.IO.Path.GetFileNameWithoutExtension)
-                .FirstOrDefault(name =>
-                    !string.IsNullOrWhiteSpace(name)
-                    && !name.Contains("UnityCrash", StringComparison.OrdinalIgnoreCase)
-                    && !name.Contains("CrashReport", StringComparison.OrdinalIgnoreCase)
-                    && !name.Equals("installscript", StringComparison.OrdinalIgnoreCase));
-
-            if (exe is not null)
+            var (directory, depth) = pending.Dequeue();
+            try
             {
-                return exe;
-            }
+                var exe = Directory.EnumerateFiles(directory, "*.exe", ProcessSearchOptions)
+                    .Select(System.IO.Path.GetFileNameWithoutExtension)
+                    .Where(IsGameExecutableName)
+                    .Order(StringComparer.OrdinalIgnoreCase)
+                    .FirstOrDefault();
+                if (exe is not null)
+                {
+                    return exe;
+                }
 
-            return Directory.GetFiles(installPath, "*.exe", SearchOption.AllDirectories)
-                .Select(System.IO.Path.GetFileNameWithoutExtension)
-                .FirstOrDefault(name => !string.IsNullOrWhiteSpace(name));
+                if (depth < ProcessSearchDepth)
+                {
+                    foreach (var child in Directory.EnumerateDirectories(directory, "*", ProcessSearchOptions).Order(StringComparer.OrdinalIgnoreCase))
+                        pending.Enqueue((child, depth + 1));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                // Skip unreadable folders.
+            }
         }
-        catch
-        {
-            return null;
-        }
+
+        return null;
     }
 }
