@@ -143,3 +143,25 @@ Design constraints: keep the OTT-style shell and the Pure Black / Dark / Light p
   `Services/PcvrLaunchProviders.cs`, `Services/SteamClientLaunch.cs`,
   `Services/LibraryArtworkService.cs`, `Services/GameLibraryPresentation.cs`, `Services/PcvrGameLibrary.cs`,
   `Views/LibraryPickerWindow.xaml(.cs)`, `Views/LibraryRow.cs`, `Views/ProfilesWindow.xaml.cs`
+
+### UI-013 · Long tooltips wrap instead of being cut off
+- **Priority / Status:** P1 · AUTOMATED TESTS PASSED (installed-build visual check by the owner pending)
+- **Category:** Defect (since v1.0.10, found 2026-12-06)
+- **Description:** The shared `ToolTip` style (App.xaml) limited tooltips to 380 px from v1.0.10 (`6734bf7`) and to
+  400 px from `6b5ce38`, but neither WPF's default template nor the style's own template wrapped text. A tooltip longer
+  than one line therefore showed only its first line, cut off at the right edge: 191 of the 250 text tooltips in v1.0.10
+  and 317 of 387 on `experimental` on 2026-12-06. These included the Headset page's GPU-level safety notes and the
+  sidebar footer's version details. The template's `ContentPresenter` now gives text a wrapping `TextBlock` style, as
+  the `CheckBox` template already does (owner-approved 2026-12-06).
+- **Compatibility / safety:** Colors, font, size, padding, border, corner radius and the 400 px maximum width are
+  unchanged, and short tooltips keep their size. Tooltips whose content is an element keep that element's own
+  settings. Only tooltip popups change: the sidebar, main window, Game Settings and library evidence images are
+  pixel-identical to the previous candidate.
+- **Acceptance:** Every literal string tooltip in the shipped XAML, plus the code-behind version and **Add selected**
+  tooltips, lays out inside the panel in the shipped style.
+- **Tests:** `TooltipWrappingTests` (`EveryShippedStringTooltipWrapsInsideTheTooltipPanel`, `CodeBehindTooltipsWrapToo`,
+  `WrappingKeepsTheTooltipLookAndShortTipsCompact`). Without the wrapping style, the first two fail (317 of 387
+  tooltips); against the v1.0.10 source, 191 of 250 fail. `LibraryWindowLayoutTests.ProfileBoxSaysItListsSavedProfilesAndWhereTheBuiltInPresetsAre`
+  now lays the Profile box tooltip out in the shipped style. Screenshots:
+  `VisualEvidenceCaptureTests.CaptureRepresentativeTooltips`.
+- **Files:** `App.xaml`
